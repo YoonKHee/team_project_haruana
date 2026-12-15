@@ -71,7 +71,7 @@ class FamilyMember(models.Model):
 # - 초대코드, 가족 구성원이 이 그룹에 연결됨
 #------------------------------------------------
 class FamilyGroup(models.Model):
-    # 기본키(FK) : 자동번호
+    # 기본키(PK) : 자동번호
     group_id = models.BigAutoField(primary_key=True)
 
     # 어느 아이의 가족 그룹인지(아이 1명당 그룹도 1개)
@@ -81,7 +81,7 @@ class FamilyGroup(models.Model):
 
     # 그룹을 만든 부모(FK -> member)
     owner = models.ForeignKey(
-        'account.Member', # <- 팀원앱 이름으로 변경
+        'accounts.Member', # <- 팀원앱 이름으로 변경
         on_delete=models.CASCADE, #  부모가 탈퇴하면 그룹도 삭제
         related_name= 'owner_groups',
     )
@@ -90,7 +90,7 @@ class FamilyGroup(models.Model):
     name = models.CharField(max_length=50) # 예 : 하늘이네 가족
 
     # 만들 날 ( 처음 저장될 때 자동)
-    create_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         db_table = 'family_group'  # ERD 테이블 이름 그대로
@@ -109,7 +109,7 @@ class FamilyGroup(models.Model):
 
 # 초대 코드 기본 유효시간 : 지금부터 24시간
 # (default 에 바로 계산식을 쓰면 서버 켤때 시간으로 고정돼서, 함수로 따로 만듦
-def default_expries():
+def default_expires():
     return timezone.now() + timedelta(hours=24)
 
 
@@ -135,19 +135,20 @@ class InviteCode(models.Model):
     code_hash = models.CharField(max_length=128, unique=True)
 
     # 만료시각 (기본 24시간 뒤)
-    expries_at = models.DateTimeField(default=default_expries)
+    expires_at = models.DateTimeField(default=default_expires)
 
     # 사용 가능 여부 (새 코드 발급하면 이전 코드는 False)
     is_active = models.BooleanField(default=True)
 
     # 발급한 시각(처음 저장될 때 자동)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         db_table = 'invite_code' 
 
     # 지금 쓸 수 있는 코드인지 확인(켜져있고 + 만료 전)
     def is_usable(self):
-        return self.is_active and self.expries_at > timezone.now()
+        return self.is_active and self.expires_at > timezone.now()
 
     def __str__(self):
         return f'{self.group.name} 초대코드 (~{self.expires_at:%m/%d %H:%M})'
@@ -207,13 +208,13 @@ class Photo(models.Model):
     # 검사 상태
     REVIEW_CHOICES = [
         ('checking','검사 중'), # 올린 직후(부모에게만 보임)
-        ('pass','통과'), 가족에게 공개 가능
-        ('flagged','확인 필요') # A08 확인이 필요한 사진으로 감
+        ('pass','통과'), # 가족에게 공개 가능
+        ('flagged','확인 필요'), # A08 확인이 필요한 사진으로 감
     ]
     # 공개범위
     VISIBILITY_CHOICES = [
         ('family','가족 공개'),
-        ('prevate','나만 보기'),
+        ('private','나만 보기'),
     ]
 
     photo_id = models.BigAutoField(primary_key=True)

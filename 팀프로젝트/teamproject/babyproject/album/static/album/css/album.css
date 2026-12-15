@@ -1,0 +1,304 @@
+/* ─────────────────────────────────────────────
+   앨범 화면 공통 CSS (B안: 스크랩북 느낌 + 가이드 색)
+   - 그림자는 약하게, 애니메이션 없음
+   - 색은 PC 웹 디자인 가이드(12/14) 기준
+   ───────────────────────────────────────────── */
+
+/* 1. 가이드 색 · 글꼴 (변수로 모아 두고 아래에서 가져다 씀) */
+.album-home {
+  --deep-green: #315522;    /* 로고 · 기능 버튼 글자 */
+  --forest: #245C12;        /* 선택 메뉴 · 강조 */
+  --soft-green: #EDF5E6;    /* 기능 버튼 배경 */
+  --sage: #D5E5CB;          /* 버튼 테두리 · 테이프 */
+  --ivory: #F7F7F1;         /* 전체 배경 */
+  --white: #FFFFFF;
+  --charcoal: #151715;      /* 글자 */
+  --gray-green: #60665E;    /* 보조 글자 */
+  --box: #F8F9F5;           /* 회색 상자 */
+  --line: #DFE4DA;          /* 구분선 1px */
+  --film: #2C3A25;          /* 필름 소품 (예외 색) */
+  --film-hole: #EFE9DC;
+  --film-text: #E8E1D0;
+
+  --font-title: 'NanumSquareRound', 'Pretendard', sans-serif;  /* 제목 · 버튼 */
+  --font-body: 'Pretendard', 'NanumSquareRound', sans-serif;   /* 본문 · 숫자 */
+
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--charcoal);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.album-home a { color: inherit; text-decoration: none; }
+
+/* 밑줄 링크 (다른 컷으로 바꾸기, 달력으로 보기) */
+.link-underline {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--deep-green) !important;
+  border-bottom: 2px solid var(--sage);
+}
+
+/* 2. ①~④ 베스트 컷 카드 */
+.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 28px;
+  padding: 24px 28px;
+  background-color: var(--box);
+  /* 모눈 점 무늬 (스크랩북 종이 느낌) */
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+/* ① 폴라로이드 */
+.polaroid {
+  position: relative;
+  margin: 0;
+  padding: 12px 12px 10px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 3px rgba(21, 23, 21, 0.08);   /* 아주 약한 그림자 */
+  transform: rotate(-3deg);                        /* 살짝 기울임 (움직임 없음) */
+}
+.polaroid img,
+.polaroid .photo-empty {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+}
+.polaroid figcaption {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--gray-green);
+}
+
+/* 사진은 블록으로 (아래 빈 틈 없애기) */
+.polaroid img,
+.frame img { display: block; }
+
+/* 사진이 없을 때 빈 자리 (실제 아기 사진 대신) */
+.photo-empty,
+.frame-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  background: var(--soft-green);
+  color: var(--gray-green);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* 테이프 (폴라로이드 위, 메모 라벨) */
+.tape {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  width: 72px;
+  height: 20px;
+  margin-left: -36px;
+  background: var(--sage);
+  opacity: 0.85;
+  transform: rotate(4deg);
+}
+
+.hero-text { align-self: center; }
+.hero-text .label {
+  margin: 0 0 6px;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--deep-green);
+}
+.hero-text h2 {
+  margin: 0 0 18px;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1.45;
+}
+
+/* ③ 첫 순간 도장 (원형 테두리) */
+.stamp {
+  position: absolute;
+  top: 18px;
+  right: 24px;
+  width: 84px;
+  height: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--deep-green);
+  border-radius: 50%;
+  color: var(--deep-green);
+  transform: rotate(-8deg);
+}
+.stamp span {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 12px;
+  border-bottom: 1px solid var(--deep-green);
+}
+.stamp strong { font-size: 16px; margin-top: 2px; }
+
+/* ④ 오늘 숫자 (티켓 모양) */
+.ticket {
+  position: absolute;
+  right: 28px;
+  bottom: 22px;
+  display: flex;
+  margin: 0;
+  padding: 8px 6px;
+  background: var(--soft-green);
+  border-radius: 9px;
+}
+.ticket > div {
+  padding: 0 16px;
+  text-align: center;
+}
+.ticket > div + div { border-left: 1px dashed var(--sage); }   /* 칸 사이 점선 */
+.ticket dt { font-size: 12px; color: var(--gray-green); }
+.ticket dd { margin: 2px 0 0; font-size: 16px; font-weight: 700; }
+
+/* 3. ⑤ 이번 달 필름 */
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 4px;
+}
+.section-head h3 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 18px;
+}
+.section-head small {
+  margin-left: 6px;
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--gray-green);
+}
+
+.film {
+  display: flex;
+  gap: 6px;
+  padding: 18px 8px;
+  overflow-x: auto;     /* 사진 있는 날이 많으면 옆으로 넘김 */
+  width: 0;             /* 필름이 길어도 가운데 칸 폭을 넘지 않게 */
+  min-width: 100%;
+  box-sizing: border-box;   /* 안쪽 여백까지 폭에 포함 */
+  background-color: var(--film);
+  /* 위 · 아래 필름 구멍 */
+  background-image:
+    repeating-linear-gradient(90deg, var(--film-hole) 0 8px, transparent 8px 16px),
+    repeating-linear-gradient(90deg, var(--film-hole) 0 8px, transparent 8px 16px);
+  background-size: 100% 6px, 100% 6px;
+  background-position: 0 5px, 0 calc(100% - 5px);
+  background-repeat: no-repeat;
+  border-radius: 6px;
+}
+.frame {
+  flex: 1 0 100px;     /* 칸이 적으면 늘어나서 채우고, 많으면 옆으로 넘김 */
+  border: 2px solid transparent;
+}
+.frame img,
+.frame .frame-empty {
+  width: 100%;
+  height: 80px;
+  object-fit: cover;
+}
+.frame.is-today { border-color: var(--film-text); }   /* 오늘 칸 표시 */
+.frame-cap {
+  display: block;
+  padding: 4px 2px 0;
+  font-size: 12px;
+  color: var(--film-text);
+}
+.film-none { margin: 0; color: var(--film-text); }
+
+/* 4. ⑥ 자동 정리 메모 */
+.note {
+  position: relative;
+  padding: 18px 20px 14px;
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+.note-label {
+  position: absolute;
+  top: -9px;
+  left: 16px;
+  padding: 2px 12px;
+  background: var(--sage);
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--deep-green);
+  transform: rotate(-2deg);
+}
+.note p { margin: 4px 0 0; line-height: 1.6; }
+
+/* 5. ⑦ 메뉴 탭 (폴더 탭 모양, 3칸 × 2줄) */
+.folder-menu {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px 10px;      /* 위 탭이 보이도록 세로 간격을 더 줌 */
+  margin-top: 10px;
+}
+.folder {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  padding: 10px 16px;
+  background: var(--box);
+  border: 1px solid var(--line);
+  border-radius: 0 9px 9px 9px;
+}
+/* 폴더 위쪽 탭 */
+.folder::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: -1px;
+  width: 64px;
+  height: 11px;       /* 1px 더 길게 → 폴더 윗선을 덮어서 한 덩어리로 보임 */
+  background: inherit;
+  border: 1px solid var(--line);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+}
+.folder.is-soft { background: var(--soft-green); border-color: var(--sage); }
+.folder.is-soft::before { border-color: var(--sage); }
+
+.folder-icon {
+  width: 22px;
+  text-align: center;
+  font-size: 18px;
+  color: var(--deep-green);
+}
+.folder strong {
+  display: block;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 16px;
+}
+.folder small { font-size: 12px; color: var(--gray-green); }
+
+.footnote {
+  margin: 0;
+  text-align: right;
+  font-size: 12px;
+  color: var(--gray-green);
+}

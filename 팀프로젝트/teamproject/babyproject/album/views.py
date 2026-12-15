@@ -1,3 +1,43 @@
 from django.shortcuts import render
 
-# Create your views here.
+# A01 앨범 홈
+# 지금은 모델이 없어서 예시 데이터로 화면 모양만 확인
+# (Photo · PhotoGroup 모델을 만든 뒤 DB에서 꺼내 오도록 바꿈)
+def album_home(request):
+    context = {
+        # ① 베스트 컷 (image_url이 없으면 빈 사진 자리가 보임)
+        'best': {
+            'date': '12.07',
+            'child_name': '서아',
+            'image_url': None,
+            'similar_count': 8,
+        },
+        # ③ 첫 순간 도장 (없는 날은 None → 도장이 안 보임)
+        'first_moment': {'name': '첫 뒤집기', 'date': '12.07'},
+        # ④ 오늘 숫자
+        'stats': {'photos': 12, 'firsts': 1, 'family': 4},
+        # ⑤ 이번 달 필름
+        'month': 12,
+        'month_total': 55,
+        'month_days': 10,
+        'film': [
+            {'date': '12.01', 'count': 3, 'image_url': None, 'is_today': False},
+            {'date': '12.02', 'count': 5, 'image_url': None, 'is_today': False},
+            {'date': '12.05', 'count': 9, 'image_url': None, 'is_today': False},
+            {'date': '12.07', 'count': 12, 'image_url': None, 'is_today': True},
+            {'date': '12.09', 'count': 3, 'image_url': None, 'is_today': False},
+            {'date': '12.10', 'count': 7, 'image_url': None, 'is_today': False},
+        ],
+        # ⑥ 자동 정리 메모
+        'summary': '이번 달은 집에서 놀이하는 사진이 21장으로 제일 많았어요. 확인할 1장은 나만 보기로 뒀어요.',
+        # ⑦ 메뉴 탭 (soft=True면 연한 초록 배경)
+        'tabs': [
+            {'name': '사진 담기', 'desc': '여러 장 한 번에', 'icon': '+', 'soft': False},
+            {'name': '달력', 'desc': '개월별로 보기', 'icon': '▦', 'soft': True},
+            {'name': '장면별', 'desc': '장소 · 활동', 'icon': '◇', 'soft': False},
+            {'name': '첫 순간', 'desc': '모아 보기', 'icon': '☆', 'soft': False},
+            {'name': '가족 공유', 'desc': '초대 · 권한', 'icon': '♡', 'soft': True},
+            {'name': '휴지통', 'desc': '7일 보관', 'icon': '✕', 'soft': False},
+        ],
+    }
+    return render(request, 'album/album_home.html', context)

@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% comment %}
+  A01 앨범 홈
+  - 팀 base.html의 container-block(가운데 콘텐츠)에 들어가는 화면
+  - 왼쪽 배너 · 오른쪽 사이드 카드 · 하단 메뉴는 base.html이 그림
+  - 지금은 views.py의 예시 데이터로 모양만 확인 (모델 연결은 나중에)
+{% endcomment %}
+
+{% block script-block %}
+<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
+{% endblock script-block %}
+
+{% block container-block %}
+<section class="album-home">
+
+  <!-- ① ~ ④ 오늘의 베스트 컷 카드 -->
+  <div class="hero">
+
+    <!-- ① 베스트 컷 (폴라로이드 + 테이프) -->
+    <figure class="polaroid">
+      <span class="tape"></span>
+      {% if best.image_url %}
+        <img src="{{ best.image_url }}" alt="{{ best.date }} 베스트 컷">
+      {% else %}
+        <div class="photo-empty">사진 자리<br><small>예시</small></div>
+      {% endif %}
+      <figcaption>{{ best.date }} {{ best.child_name }}</figcaption>
+    </figure>
+
+    <div class="hero-text">
+      <p class="label">오늘 고른 한 장</p>
+      <h2>비슷한 사진 {{ best.similar_count }}장 중에<br>제일 잘 나온 한 장</h2>
+      <!-- ② 같은 묶음에서 다른 컷 고르기 (주소는 나중에 연결) -->
+      <a href="#" class="link-underline">다른 컷으로 바꾸기</a>
+    </div>
+
+    <!-- ③ 첫 순간 도장: 오늘 첫 순간 사진이 있을 때만 -->
+    {% if first_moment %}
+      <div class="stamp">
+        <span>{{ first_moment.name }}</span>
+        <strong>{{ first_moment.date }}</strong>
+      </div>
+    {% endif %}
+
+    <!-- ④ 오늘 숫자 -->
+    <dl class="ticket">
+      <div><dt>오늘 사진</dt><dd>{{ stats.photos }}</dd></div>
+      <div><dt>첫 순간</dt><dd>{{ stats.firsts }}</dd></div>
+      <div><dt>함께 보는 가족</dt><dd>{{ stats.family }}</dd></div>
+    </dl>
+  </div>
+
+  <!-- ⑤ 이번 달 필름 -->
+  <div class="section-head">
+    <h3>{{ month }}월 필름 <small>{{ month_total }}장 · {{ month_days }}일 기록</small></h3>
+    <a href="#" class="link-underline">달력으로 보기 ›</a>
+  </div>
+
+  <div class="film">
+    {% for day in film %}
+      <!-- 누르면 A03-1 날짜별 보기로 이동 (주소는 나중에 연결) -->
+      <a href="#" class="frame{% if day.is_today %} is-today{% endif %}">
+        {% if day.image_url %}
+          <img src="{{ day.image_url }}" alt="{{ day.date }} 베스트 컷">
+        {% else %}
+          <span class="frame-empty">예시</span>
+        {% endif %}
+        <span class="frame-cap">{{ day.date }} · {{ day.count }}장{% if day.is_today %} ★{% endif %}</span>
+      </a>
+    {% empty %}
+      <p class="film-none">이번 달 사진이 아직 없어요.</p>
+    {% endfor %}
+  </div>
+
+  <!-- ⑥ 자동 정리 메모 -->
+  <div class="note">
+    <span class="note-label">자동 정리</span>
+    <p>{{ summary }}</p>
+  </div>
+
+  <!-- ⑦ 메뉴 탭 (폴더 탭 모양) -->
+  <nav class="folder-menu">
+    {% for tab in tabs %}
+      <a href="#" class="folder{% if tab.soft %} is-soft{% endif %}">
+        <span class="folder-icon">{{ tab.icon }}</span>
+        <span>
+          <strong>{{ tab.name }}</strong>
+          <small>{{ tab.desc }}</small>
+        </span>
+      </a>
+    {% endfor %}
+  </nav>
+
+  <p class="footnote">사진은 AI로 만든 예시 이미지예요 · 이름 · 숫자도 예시</p>
+
+</section>
+{% endblock container-block %}

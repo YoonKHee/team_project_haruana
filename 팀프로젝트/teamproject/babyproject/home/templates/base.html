@@ -1,0 +1,257 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ko">
+<link rel='stylesheet' href='/static/css/index.css'>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>하루안아</title>
+
+{% block script-block %}
+{% endblock script-block %}
+</head>
+
+<body>
+
+    <div class="layout">
+
+        <!-- ==========================
+             왼쪽 사이드바
+        =========================== -->
+
+        <aside class="left-sidebar">
+
+            <img
+                src="{% static 'images/rabbit_banner.png' %}"
+                alt="아이의 하루를 함께 안아요">
+
+        </aside>
+
+
+        <!-- ==========================
+             중앙 메인 화면
+        =========================== -->
+
+        <div class="main-container">
+
+
+            <!-- 헤더 -->
+
+            <header class="header">
+
+                <a href="/" class="logo">
+                    하루안아
+                </a>
+
+                <div class="header-actions">
+
+                    <button
+                        class="notification"
+                        type="button"
+                        aria-label="알림"
+                        onclick="showMessage('알림')">
+
+                        ♧
+
+                    </button>
+
+                    <button
+                        class="primary"
+                        type="button"
+                        onclick="showMessage('로그인')">
+
+                        로그인
+
+                    </button>
+
+                </div>
+
+            </header>
+
+
+            <!-- 메인 콘텐츠 -->
+
+            <main class="content">
+                {% block container-block %}
+                {% endblock container-block %}
+            </main>
+
+
+            <!-- 풋터 -->
+
+            <footer class="footer">
+
+                <nav>
+
+                    <a href="/" class="nav-item active">
+
+                        <span class="nav-icon">⌂</span>
+
+                        홈
+
+                    </a>
+
+                    <button
+                        class="nav-item"
+                        type="button"
+                        onclick="showMessage('기록')">
+
+                        <span class="nav-icon">▤</span>
+
+                        기록
+
+                    </button>
+
+                    <button
+                        class="nav-item"
+                        type="button"
+                        onclick="showMessage('스토어')">
+
+                        <span class="nav-icon">♧</span>
+
+                        스토어
+
+                    </button>
+
+                    <button
+                        class="nav-item"
+                        type="button"
+                        onclick="showMessage('커뮤니티')">
+
+                        <span class="nav-icon">◯</span>
+
+                        커뮤니티
+
+                    </button>
+
+                    <button
+                        class="nav-item"
+                        type="button"
+                        onclick="showMessage('내 정보')">
+
+                        <span class="nav-icon">♙</span>
+
+                        내 정보
+
+                    </button>
+
+                </nav>
+
+            </footer>
+
+        </div>
+
+
+        <!-- ==========================
+             오른쪽 사이드바
+        =========================== -->
+
+        <aside class="right-sidebar">
+
+
+            <!-- 내 계정 -->
+
+            <section class="side-card account">
+
+                <h2>♙ 내 계정</h2>
+
+                <p>
+                    로그인하고 아이 기록을 관리해요.
+                </p>
+
+                <button
+                    class="primary"
+                    type="button"
+                    onclick="showMessage('로그인')">
+
+                    로그인
+
+                </button>
+
+                <button
+                    class="outline"
+                    type="button"
+                    onclick="showMessage('회원가입')">
+
+                    회원가입
+
+                </button>
+
+            </section>
+
+
+            <!-- 우리 아이 성장 요약 -->
+
+            <section class="side-card growth">
+
+                <h2> 우리아이 성장 요약</h2>
+
+                <div class="growth-list">
+
+                    <div class="growth-row">
+
+                        <span>🌱 키</span>
+
+                        <strong>
+                            67.4 <small>cm</small>
+                        </strong>
+
+                    </div>
+
+                    <div class="growth-row">
+
+                        <span>▣ 몸무게</span>
+
+                        <strong>
+                            7.9 <small>kg</small>
+                        </strong>
+
+                    </div>
+
+                    <div class="growth-row">
+
+                        <span>♧ 머리둘레</span>
+
+                        <strong>
+                            43.2 <small>cm</small>
+                        </strong>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+        </aside>
+
+    </div>
+
+
+    <!-- AI 챗봇 버튼 -->
+
+    <button
+        class="chatbot"
+        type="button"
+        aria-label="AI 육아 상담"
+        onclick="showMessage('AI 육아 상담')">
+
+        AI
+
+    </button>
+
+
+    <!-- JavaScript -->
+
+    <script>
+
+        function showMessage(menu) {
+
+            alert(menu + " 페이지는 준비 중입니다.");
+
+        }
+
+    </script>
+
+</body>
+</html>

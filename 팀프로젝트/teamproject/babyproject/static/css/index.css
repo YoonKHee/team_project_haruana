@@ -1,0 +1,831 @@
+
+
+        /* ==============================
+           1. 기본 설정
+        ============================== */
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --green: #315522;
+            --button-green: #608b3d;
+            --background: #f7f7f1;
+            --border: #e0e3da;
+            --text: #172019;
+            --gray: #777c75;
+        }
+
+        body {
+            font-family: "Pretendard", "Malgun Gothic", sans-serif;
+            background: radial-gradient(
+                ellipse at top,
+                #eef0e4,
+                #faf9f5 75%
+            );
+            color: var(--text);
+        }
+
+        button, a {
+            font-family: inherit;
+            font-size: inherit;
+        }
+
+        button {
+            cursor: pointer;
+            color: inherit;
+        }
+
+        a {
+            text-decoration: none;
+            color: inherit;
+        }
+
+        /* ==============================
+           2. 전체 레이아웃
+        ============================== */
+
+        .layout {
+            width: 100%;
+            max-width: 1920px;
+            margin: 0 auto;
+            padding: 16px 18px;
+
+            display: grid;
+            grid-template-columns:
+                minmax(0, 24fr)
+                minmax(0, 52fr)
+                minmax(0, 23fr);
+
+            gap: 14px;
+            align-items: start;
+        }
+
+        /* ==============================
+           3. 왼쪽 배너
+        ============================== */
+
+        .left-sidebar {
+            height: calc(100dvh - 32px);
+            position: sticky;
+            top: 16px;
+        }
+
+        .left-sidebar img {
+            width: 100%;
+            height: 100%;
+            display: block;
+            object-fit: cover;
+            border-radius: 24px;
+        }
+
+        /* ==============================
+           4. 중앙 메인 컨테이너
+        ============================== */
+
+        .main-container {
+            height: calc(100dvh - 32px);
+            min-height: 400px;
+            min-width: 0;
+
+            display: flex;
+            flex-direction: column;
+
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-radius: 28px;
+            overflow: hidden;
+
+            box-shadow: 0 5px 18px rgba(40, 55, 30, 0.04);
+        }
+
+        /* ==============================
+           5. 헤더
+        ============================== */
+
+        .header {
+            flex-shrink: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+
+            padding: 14px 28px;
+            background: white;
+            min-height: 72px;
+        }
+
+        .logo {
+            color: var(--green);
+            font-size: 30px;
+            font-weight: 800;
+            letter-spacing: -1px;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 26px;
+        }
+
+        .notification {
+            border: none;
+            background: transparent;
+            font-size: 27px;
+        }
+
+        .primary {
+            background: var(--button-green);
+            border: 1px solid var(--button-green);
+            color: white;
+
+            padding: 11px 25px;
+            border-radius: 14px;
+            font-size: 15px;
+            font-weight: 700;
+        }
+
+        .primary:hover {
+            background: #507732;
+        }
+
+        .outline {
+            background: white;
+            border: 1px solid var(--button-green);
+            color: var(--green);
+
+            padding: 11px 25px;
+            border-radius: 14px;
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        /* ==============================
+           6. 메인 콘텐츠 스크롤
+        ============================== */
+
+        .content {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+
+            padding: 3px 12px 8px;
+        }
+
+        .content::-webkit-scrollbar {
+            width: 9px;
+        }
+
+        .content::-webkit-scrollbar-track {
+            background: #f5f5f5;
+        }
+
+        .content::-webkit-scrollbar-thumb {
+            background: #929292;
+            border-radius: 10px;
+        }
+
+        .card {
+            flex-shrink: 0;
+            background: white;
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 18px;
+
+            box-shadow: 0 3px 8px rgba(40, 55, 30, 0.03);
+        }
+
+        /* ==============================
+           7. 아이 프로필
+        ============================== */
+
+        .profile {
+            display: grid;
+            grid-template-columns:
+                108px minmax(130px, 1fr)
+                minmax(0, 1.25fr) auto;
+
+            align-items: center;
+            gap: 14px;
+        }
+
+        .baby {
+            width: 108px;
+            height: 108px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+
+        .identity h2 {
+            font-size: 24px;
+            margin-bottom: 12px;
+        }
+
+        .identity strong {
+            display: block;
+            font-size: 22px;
+            margin-bottom: 6px;
+        }
+
+        .identity p {
+            font-size: 13px;
+        }
+
+        .pink {
+            color: #ee6895;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+        }
+
+        .metric {
+            text-align: center;
+            border-left: 1px solid #e1e4dc;
+            padding: 4px 8px;
+        }
+
+        .metric-icon {
+            font-size: 17px;
+            color: var(--green);
+        }
+
+        .metric small {
+            display: block;
+            font-size: 13px;
+            margin: 6px 0;
+        }
+
+        .metric strong {
+            font-size: 16px;
+            white-space: nowrap;
+        }
+
+        .metric strong small {
+            display: inline;
+            font-size: 12px;
+        }
+
+        .pill {
+            background: #edf3e3;
+            color: var(--green);
+            border: none;
+            border-radius: 15px;
+            padding: 12px 14px;
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        /* ==============================
+           8. 다가오는 일정
+        ============================== */
+
+        .schedule {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+
+            width: 100%;
+            min-height: 68px;
+            text-align: left;
+        }
+
+        .schedule-icon {
+            font-size: 29px;
+            color: var(--green);
+        }
+
+        .schedule strong {
+            font-size: 21px;
+            white-space: nowrap;
+        }
+
+        .schedule-description {
+            color: #666d64;
+            font-size: 15px;
+            flex: 1;
+        }
+
+        .arrow {
+            font-size: 25px;
+            color: var(--green);
+        }
+
+        /* ==============================
+           9. AI 육아 예측 알림
+        ============================== */
+
+        .section-heading {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+
+        .section-heading h2 {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 24px;
+        }
+
+        .ai-icon {
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+
+            width: 34px;
+            height: 34px;
+
+            border: 2px solid var(--green);
+            border-radius: 11px;
+            color: var(--green);
+            font-size: 15px;
+        }
+
+        .section-heading p {
+            font-size: 13px;
+            color: var(--gray);
+        }
+
+        .prediction-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .prediction-item {
+            min-width: 0;
+            min-height: 112px;
+
+            display: flex;
+            align-items: center;
+            gap: 12px;
+
+            padding: 15px 13px;
+            border: none;
+            border-radius: 16px;
+            text-align: left;
+
+            transition: 0.2s;
+        }
+
+        .prediction-item:hover {
+            filter: brightness(0.97);
+        }
+
+        .sleep {
+            background: #f0ebfc;
+        }
+
+        .feeding {
+            background: #fff3e1;
+        }
+
+        .diaper {
+            background: #e3f6ed;
+        }
+
+        .symbol {
+            font-size: 33px;
+            flex-shrink: 0;
+        }
+
+        .sleep .symbol {
+            color: #a36af2;
+        }
+
+        .diaper .symbol {
+            color: #13ad79;
+        }
+
+        .prediction-text {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .prediction-text small {
+            display: block;
+            font-size: 13px;
+            margin-bottom: 10px;
+        }
+
+        .prediction-text strong {
+            display: block;
+            font-size: clamp(15px, 1.2vw, 23px);
+            letter-spacing: -0.6px;
+            white-space: nowrap;
+        }
+
+        .prediction-text p {
+            margin-top: 7px;
+            font-size: 12px;
+            color: #777c75;
+        }
+
+        .prediction-arrow {
+            font-size: 16px;
+        }
+
+        /* ==============================
+           10. 육아 메뉴 6개
+        ============================== */
+
+        .menu-grid {
+            flex-shrink: 0;
+
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .menu-item {
+            min-height: 88px;
+
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+
+            background: linear-gradient(
+                180deg,
+                #f9fbf4,
+                #eaf2d9
+            );
+
+            border: 1px solid #dce5ce;
+            border-radius: 18px;
+
+            font-size: 26px;
+            font-weight: 700;
+
+            transition: 0.2s;
+        }
+
+        .menu-item:hover {
+            background: #e0edce;
+            border-color: #a7bd94;
+        }
+
+        .menu-icon {
+            font-size: 33px;
+            color: #61943b;
+        }
+
+        .demo-note {
+            flex-shrink: 0;
+            font-size: 12px;
+            color: #92968f;
+            text-align: right;
+        }
+
+        /* ==============================
+           11. 하단 고정 풋터
+        ============================== */
+
+        .footer {
+            flex-shrink: 0;
+            background: white;
+            border-top: 1px solid var(--border);
+            padding: 8px 15px 14px;
+        }
+
+        .footer nav {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 6px;
+        }
+
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+
+            min-height: 80px;
+            padding: 10px 2px;
+
+            border: none;
+            border-radius: 16px;
+            background: transparent;
+
+            font-size: 19px;
+            font-weight: 600;
+        }
+
+        .nav-icon {
+            font-size: 29px;
+            line-height: 1;
+        }
+
+        .nav-item.active {
+            background: #e7f2d4;
+            color: var(--green);
+        }
+
+        .nav-item:hover {
+            background: #edf3e7;
+        }
+
+        /* ==============================
+           12. 오른쪽 사이드바
+        ============================== */
+
+        .right-sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+
+            position: sticky;
+            top: 16px;
+        }
+
+        .side-card {
+            background: white;
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 22px 18px;
+
+            box-shadow: 0 4px 12px rgba(40, 55, 30, 0.03);
+        }
+
+        .side-card h2 {
+            font-size: 24px;
+            letter-spacing: -0.5px;
+        }
+
+        .account p {
+            font-size: 15px;
+            color: #50564e;
+            margin: 18px 0 26px;
+        }
+
+        .account button {
+            width: 100%;
+            display: block;
+            margin-top: 12px;
+        }
+
+        /* ==============================
+           13. 성장 요약
+        ============================== */
+
+        .growth-list {
+            background: #f4f1eb;
+            border-radius: 16px;
+            padding: 6px 16px;
+            margin-top: 22px;
+        }
+
+        .growth-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+
+            padding: 17px 0;
+            border-bottom: 1px solid #e3e0d8;
+            gap: 8px;
+        }
+
+        .growth-row:last-child {
+            border-bottom: none;
+        }
+
+        .growth-row span {
+            font-size: 16px;
+        }
+
+        .growth-row strong {
+            font-size: 22px;
+        }
+
+        .growth-row small {
+            font-size: 13px;
+            font-weight: 400;
+        }
+
+        /* ==============================
+           14. AI 챗봇
+        ============================== */
+
+        .chatbot {
+            position: fixed;
+            right: 20px;
+            bottom: 55px;
+            z-index: 200;
+
+            width: 66px;
+            height: 66px;
+            border-radius: 50%;
+
+            background: #527a40;
+            color: white;
+            border: 2px solid white;
+
+            font-size: 23px;
+            font-weight: bold;
+
+            box-shadow: 0 5px 18px rgba(0, 0, 0, 0.12);
+        }
+
+        /* ==============================
+           15. 작은 PC 화면
+        ============================== */
+
+        @media (max-width: 1500px) {
+
+            .profile {
+                grid-template-columns:
+                    82px minmax(100px, 1fr)
+                    minmax(0, 1.2fr);
+            }
+
+            .baby {
+                width: 82px;
+                height: 82px;
+            }
+
+            .profile .pill {
+                grid-column: 1 / -1;
+            }
+
+            .identity h2 {
+                font-size: 20px;
+            }
+
+            .identity strong {
+                font-size: 19px;
+            }
+
+            .prediction-item {
+                gap: 8px;
+                padding: 13px 9px;
+            }
+
+            .prediction-arrow {
+                display: none;
+            }
+
+            .symbol {
+                font-size: 25px;
+            }
+
+            .menu-item {
+                font-size: 22px;
+            }
+
+            .side-card h2 {
+                font-size: 21px;
+            }
+
+        }
+
+        /* ==============================
+           16. 태블릿
+        ============================== */
+
+        @media (max-width: 1200px) {
+
+            .layout {
+                grid-template-columns:
+                    minmax(0, 2fr)
+                    minmax(250px, 1fr);
+            }
+
+            .left-sidebar {
+                display: none;
+            }
+
+        }
+
+        /* ==============================
+           17. 모바일
+        ============================== */
+
+        @media (max-width: 800px) {
+
+            .layout {
+                display: block;
+                padding: 0;
+                max-width: 760px;
+            }
+
+            .left-sidebar,
+            .right-sidebar {
+                display: none;
+            }
+
+            .main-container {
+                height: 100dvh;
+                min-height: 0;
+                border: none;
+                border-radius: 0;
+            }
+
+            .header {
+                padding: 14px 18px;
+            }
+
+            .logo {
+                font-size: 26px;
+            }
+
+            .footer {
+                padding-bottom: max(
+                    8px,
+                    env(safe-area-inset-bottom)
+                );
+            }
+
+            .nav-item {
+                font-size: 12px;
+                min-height: 58px;
+            }
+
+            .nav-icon {
+                font-size: 24px;
+            }
+
+            .chatbot {
+                width: 50px;
+                height: 50px;
+                right: 12px;
+                bottom: 90px;
+                font-size: 18px;
+            }
+
+        }
+
+        @media (max-width: 550px) {
+
+            .profile {
+                grid-template-columns: 78px 1fr;
+            }
+
+            .baby {
+                width: 78px;
+                height: 78px;
+            }
+
+            .metrics {
+                grid-column: 1 / -1;
+                padding: 12px 0;
+            }
+
+            .metric:first-child {
+                border-left: none;
+            }
+
+            .schedule {
+                gap: 10px;
+            }
+
+            .schedule strong {
+                font-size: 16px;
+            }
+
+            .schedule-description {
+                font-size: 11px;
+            }
+
+            .section-heading h2 {
+                font-size: 20px;
+            }
+
+            .prediction-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .prediction-item {
+                min-height: 90px;
+                padding: 14px 18px;
+                gap: 18px;
+            }
+
+            .prediction-text strong {
+                font-size: 20px;
+            }
+
+            .menu-item {
+                flex-direction: column;
+                gap: 8px;
+                font-size: 16px;
+                min-height: 95px;
+            }
+
+            .menu-icon {
+                font-size: 28px;
+            }
+
+        }
+

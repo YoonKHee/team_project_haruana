@@ -1,0 +1,302 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block script-block %}
+{% endblock script-block %}
+{% block container-block %}
+
+                <!-- 아이 프로필 -->
+
+                <section class="card profile">
+
+                    <img
+                        class="baby"
+                        src="{% static 'images/baby_profile.png' %}"
+                        alt="아이 프로필">
+
+                    <div class="identity">
+
+                        <h2>아이 프로필</h2>
+
+                        <strong>
+                            김하루
+                            <span class="pink">♀</span>
+                        </strong>
+
+                        <p>생후 6개월 (D+186)</p>
+
+                    </div>
+
+                    <div class="metrics">
+
+                        <div class="metric">
+
+                            <span class="metric-icon">🌱</span>
+
+                            <small>키</small>
+
+                            <strong>
+                                67.4 <small>cm</small>
+                            </strong>
+
+                        </div>
+
+                        <div class="metric">
+
+                            <span class="metric-icon">▣</span>
+
+                            <small>몸무게</small>
+
+                            <strong>
+                                7.9 <small>kg</small>
+                            </strong>
+
+                        </div>
+
+                        <div class="metric">
+
+                            <span class="metric-icon">♧</span>
+
+                            <small>머리둘레</small>
+
+                            <strong>
+                                43.2 <small>cm</small>
+                            </strong>
+
+                        </div>
+
+                    </div>
+
+                    <button
+                        class="pill"
+                        type="button"
+                        onclick="showMessage('아이 정보')">
+
+                        아이 정보 보기 ›
+
+                    </button>
+
+                </section>
+
+
+                <!-- 다가오는 일정 -->
+
+                <button
+                    class="card schedule"
+                    type="button"
+                    onclick="showMessage('다가오는 일정')">
+
+                    <span class="schedule-icon">
+                        ▦
+                    </span>
+
+                    <strong>
+                        다가오는 일정
+                    </strong>
+
+                    <span class="schedule-description">
+                        예방접종 · 정기검진
+                    </span>
+
+                    <span class="arrow">
+                        ›
+                    </span>
+
+                </button>
+
+
+                <!-- AI 육아 예측 -->
+
+                <section class="card prediction">
+
+                    <div class="section-heading">
+
+                        <h2>
+
+                            <span class="ai-icon">AI</span>
+
+                            AI 육아 예측 알림
+
+                        </h2>
+
+                        <p>
+                            지금까지의 기록을 바탕으로 예측했어요.
+                        </p>
+
+                    </div>
+
+                    <div class="prediction-grid">
+
+
+                        <!-- 수면 예측 -->
+
+                        <button
+                            class="prediction-item sleep"
+                            type="button"
+                            onclick="showMessage('수면 예측')">
+
+                            <span class="symbol">☾</span>
+
+                            <div class="prediction-text">
+
+                                <small>
+                                    다음 수면 예상 시간
+                                </small>
+
+                                <strong>
+                                    13:30 ~ 14:00
+                                </strong>
+
+                                <p>(약 30분 후)</p>
+
+                            </div>
+
+                            <span class="prediction-arrow">
+                                ›
+                            </span>
+
+                        </button>
+
+
+                        <!-- 수유 예측 -->
+
+                        <button
+                            class="prediction-item feeding"
+                            type="button"
+                            onclick="showMessage('수유 예측')">
+
+                            <span class="symbol">🍼</span>
+
+                            <div class="prediction-text">
+
+                                <small>
+                                    다음 수유 예상 시간
+                                </small>
+
+                                <strong>
+                                    15:20 ~ 15:40
+                                </strong>
+
+                                <p>(약 2시간 후)</p>
+
+                            </div>
+
+                            <span class="prediction-arrow">
+                                ›
+                            </span>
+
+                        </button>
+
+
+                        <!-- 배변 예측 -->
+
+                        <button
+                            class="prediction-item diaper"
+                            type="button"
+                            onclick="showMessage('배변 예측')">
+
+                            <span class="symbol">♧</span>
+
+                            <div class="prediction-text">
+
+                                <small>
+                                    다음 배변 예상 시간
+                                </small>
+
+                                <strong>
+                                    16:00 전후
+                                </strong>
+
+                                <p>(약 2시간 30분 후)</p>
+
+                            </div>
+
+                            <span class="prediction-arrow">
+                                ›
+                            </span>
+
+                        </button>
+
+                    </div>
+
+                </section>
+
+
+                <!-- 육아 메뉴 -->
+
+                <section class="menu-grid">
+
+                    <button
+                        class="menu-item"
+                        type="button"
+                        onclick="showMessage('수면')">
+
+                        <span class="menu-icon">🌙</span>
+
+                        <a href='/test1/test2'>수면</a>
+
+                    </button>
+
+                    <button
+                        class="menu-item"
+                        type="button"
+                        onclick="showMessage('수유')">
+
+                        <span class="menu-icon">🍼</span>
+
+                        수유
+
+                    </button>
+
+                    <button
+                        class="menu-item"
+                        type="button"
+                        onclick="showMessage('기저귀')">
+
+                        <span class="menu-icon">♧</span>
+
+                        기저귀
+
+                    </button>
+
+                    <button
+                        class="menu-item"
+                        type="button"
+                        onclick="showMessage('이유식')">
+
+                        <span class="menu-icon">🥣</span>
+
+                        이유식
+
+                    </button>
+
+                    <button
+                        class="menu-item"
+                        type="button"
+                        onclick="showMessage('앨범')">
+
+                        <span class="menu-icon">▧</span>
+
+                        앨범
+
+                    </button>
+
+                    <button
+                        class="menu-item"
+                        type="button"
+                        onclick="showMessage('일정표')">
+
+                        <span class="menu-icon">▦</span>
+
+                        일정표
+
+                    </button>
+
+                </section>
+
+                <p class="demo-note">
+                    화면 구성용 예시 데이터입니다.
+                </p>
+
+            </main>
+{% endblock container-block %}

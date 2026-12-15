@@ -1,0 +1,47 @@
+/* ─────────────────────────────────────────────
+   하루안아 글꼴 (PC 웹 디자인 가이드 12/14)
+   - 나눔스퀘어라운드: 로고 · 제목 · 기능 버튼
+   - Pretendard: 본문 · 숫자 · 이름
+   - 글꼴 파일을 static/fonts/ 에 넣어 둬서 인터넷 연결 없이도 같은 글꼴로 보임
+   - 두 글꼴 모두 SIL 오픈 폰트 라이선스(OFL) → 수정 · 재배포 가능 (단독 판매만 안 됨)
+   ───────────────────────────────────────────── */
+
+/* 나눔스퀘어라운드 */
+@font-face {
+  font-family: 'NanumSquareRound';
+  src: url('../fonts/NanumSquareRoundR.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;   /* 글꼴을 받는 동안 기본 글꼴로 먼저 보여 줌 */
+}
+@font-face {
+  font-family: 'NanumSquareRound';
+  src: url('../fonts/NanumSquareRoundB.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'NanumSquareRound';
+  src: url('../fonts/NanumSquareRoundEB.woff2') format('woff2');
+  font-weight: 800;
+  font-display: swap;
+}
+
+/* Pretendard */
+@font-face {
+  font-family: 'Pretendard';
+  src: url('../fonts/Pretendard-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Pretendard';
+  src: url('../fonts/Pretendard-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Pretendard';
+  src: url('../fonts/Pretendard-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}

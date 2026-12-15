@@ -46,7 +46,7 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
         'summary': '이번 달은 집에서 놀이하는 사진이 21장으로 제일 많았어요. 확인할 1장은 나만 보기로 뒀어요.',
         # ⑦ 메뉴 탭 (soft=True면 연한 초록 배경)
         'tabs': [
-            {'name': '사진 담기', 'desc': '여러 장 한 번에', 'icon': '+', 'soft': False},
+            {'name': '사진 담기', 'desc': '여러 장 한 번에', 'icon': '+', 'soft': False, 'url': 'album:upload'},
             {'name': '달력', 'desc': '개월별로 보기', 'icon': '▦', 'soft': True},
             {'name': '장면별', 'desc': '장소 · 활동', 'icon': '◇', 'soft': False},
             {'name': '첫 순간', 'desc': '모아 보기', 'icon': '☆', 'soft': False},
@@ -57,3 +57,30 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
     # 템플릿 파일 위치: album/templates/ 아래의 album/album_home.html
     # (브라우저 주소가 아니라, 장고가 찾는 '파일 경로')
     return render(request, 'album/album_home.html', context)
+
+
+# ─────────────────────────────────────────────
+# A02 사진 담기  (주소: /album/upload/)
+# 지금은 예시 데이터로 화면 모양만 확인
+# (실제 업로드 저장은 Photo 모델 연결 후 POST 처리로 추가)
+# ─────────────────────────────────────────────
+def photo_upload(request):
+
+    # 사진별 상태 예시: done(완료) · uploading(올리는 중) · wait(대기) · fail(실패)
+    states = ['done'] * 8 + ['uploading', 'uploading', 'fail', 'wait']
+    items = [{'state': s} for s in states]
+
+    # 숫자 계산 (리스트에서 상태별 개수 세기)
+    total = len(items)
+    done_count = states.count('done')
+    fail_count = states.count('fail')
+
+    context = {
+        'items': items,
+        'total': total,
+        'done_count': done_count,
+        'fail_count': fail_count,
+        'percent': done_count * 100 // total,   # 진행 막대 길이 (%)
+        'need_consent': True,    # 사진 검사 동의 전이면 True → 동의 카드가 보임
+    }
+    return render(request, 'album/photo_upload.html', context)

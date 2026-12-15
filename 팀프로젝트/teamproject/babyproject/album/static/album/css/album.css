@@ -5,7 +5,7 @@
    ───────────────────────────────────────────── */
 
 /* 1. 가이드 색 · 글꼴 (변수로 모아 두고 아래에서 가져다 씀) */
-.album-home {
+.album-page {     /* 앨범 화면 공통 바깥 상자 (A01, A02 …) */
   --deep-green: #315522;    /* 로고 · 기능 버튼 글자 */
   --forest: #245C12;        /* 선택 메뉴 · 강조 */
   --soft-green: #EDF5E6;    /* 기능 버튼 배경 */
@@ -31,7 +31,7 @@
   gap: 14px;
 }
 
-.album-home a { color: inherit; text-decoration: none; }
+.album-page a { color: inherit; text-decoration: none; }
 
 /* 밑줄 링크 (다른 컷으로 바꾸기, 달력으로 보기) */
 .link-underline {
@@ -302,3 +302,184 @@
   font-size: 12px;
   color: var(--gray-green);
 }
+
+/* ─────────────────────────────────────────────
+   공통: 화면 제목 · 버튼
+   ───────────────────────────────────────────── */
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.back-btn {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 18px;
+}
+.page-head h2 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 20px;
+}
+.page-head p { margin: 2px 0 0; font-size: 13px; color: var(--gray-green); }
+
+/* 가이드 버튼: 약 165×50, 둥근 모서리 9, 그림자 없음 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 165px;
+  height: 50px;
+  padding: 0 20px;
+  border-radius: 9px;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 16px;
+  cursor: pointer;
+}
+.btn-primary { background: var(--deep-green); color: var(--white) !important; border: none; }
+.btn-outline { background: var(--white); color: var(--deep-green) !important; border: 1px solid var(--deep-green); }
+.btn-small { min-width: 0; height: 40px; font-size: 14px; }
+
+/* ─────────────────────────────────────────────
+   A02 사진 담기
+   ───────────────────────────────────────────── */
+
+/* ⑥ 사진 검사 동의 (처음 한 번만) */
+.consent {
+  padding: 18px 20px;
+  background: var(--soft-green);
+  border: 1px solid var(--sage);
+  border-radius: 12px;
+}
+.consent .label {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--deep-green);
+}
+.consent h3 { margin: 4px 0 6px; font-family: var(--font-title); font-size: 18px; }
+.consent p { margin: 0; line-height: 1.6; }
+.consent .actions { display: flex; gap: 10px; margin: 12px 0 8px; }
+.consent small { color: var(--gray-green); font-size: 12px; }
+
+/* ① 사진 고르기 (끌어 놓는 칸, 점선 테두리) */
+.dropzone {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  background: var(--white);
+  border: 2px dashed var(--sage);
+  border-radius: 12px;
+}
+.dropzone-icon { font-size: 24px; color: var(--deep-green); }
+.dropzone-text { flex: 1; }
+.dropzone-text strong { display: block; font-size: 15px; }
+.dropzone-text small { font-size: 12px; color: var(--gray-green); }
+.dropzone input[type="file"] { display: none; }   /* 실제 파일 선택창은 숨기고 버튼(label)으로 엶 */
+
+/* ③ 사진별 상태 (6칸 × 줄) */
+.upload-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.upload-item {
+  position: relative;
+  padding: 6px 6px 8px;
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+.upload-item .thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  background: var(--soft-green);
+  color: var(--gray-green);
+  font-size: 12px;
+}
+.upload-item .num {       /* 고른 순서 번호 */
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--deep-green);
+  color: var(--white);
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+}
+.upload-item .state {     /* 오른쪽 위 상태 표시 */
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+}
+.upload-item.is-done .state { background: var(--white); color: var(--deep-green); }
+.upload-item.is-fail .state { background: var(--deep-green); color: var(--white); }
+.upload-item.is-wait .thumb { opacity: 0.55; }
+.upload-item .state-text {
+  display: block;
+  margin-top: 6px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--gray-green);
+}
+.upload-item.is-fail .state-text { color: var(--forest); font-weight: 700; }
+/* 올리는 중: 움직이지 않는 반원 링 (애니메이션 없음) */
+.ring {
+  width: 26px;
+  height: 26px;
+  border: 3px solid var(--sage);
+  border-top-color: var(--deep-green);
+  border-right-color: var(--deep-green);
+  border-radius: 50%;
+}
+
+/* ④ 전체 진행 */
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.progress-bar {
+  flex: 1;
+  height: 10px;
+  background: var(--box);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.progress-bar span { display: block; height: 100%; background: var(--sage); }
+.progress p { margin: 0; font-size: 13px; }
+.progress strong { color: var(--deep-green); }
+
+/* ② 자동 처리 안내 (A01 자동 정리 메모와 같은 모양) */
+.note ul { margin: 6px 0 0; padding: 0; list-style: none; line-height: 1.8; }
+.note li span { display: inline-block; width: 22px; color: var(--deep-green); }
+
+/* ⑤ 다 올렸어요 */
+.done-row { display: flex; justify-content: flex-end; }

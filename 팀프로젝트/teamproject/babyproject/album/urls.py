@@ -8,6 +8,5 @@ app_name = 'album'
 # 그래서 여기 '' 는 → /album/ 이 됨
 urlpatterns = [
     path('', views.album_home, name='home'),   # A01 앨범 홈  →  /album/
-    # 다음 화면은 이렇게 추가
-    # path('upload/', views.photo_upload, name='upload'),   # A02 사진 담기 → /album/upload/
+    path('upload/', views.photo_upload, name='upload'),   # A02 사진 담기 → /album/upload/
 ]

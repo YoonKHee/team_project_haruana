@@ -9,11 +9,13 @@
 {% endcomment %}
 
 {% block script-block %}
+<!-- 글꼴 (나중에 팀 base.html로 옮기면 모든 화면에 적용) -->
+<link rel="stylesheet" href="{% static 'css/fonts.css' %}">
 <link rel="stylesheet" href="{% static 'album/css/album.css' %}">
 {% endblock script-block %}
 
 {% block container-block %}
-<section class="album-home">
+<section class="album-page album-home">
 
   <!-- ① ~ ④ 오늘의 베스트 컷 카드 -->
   <div class="hero">
@@ -83,7 +85,8 @@
   <!-- ⑦ 메뉴 탭 (폴더 탭 모양) -->
   <nav class="folder-menu">
     {% for tab in tabs %}
-      <a href="#" class="folder{% if tab.soft %} is-soft{% endif %}">
+      <!-- tab.url 이 있으면 그 화면으로, 아직 없는 화면은 # -->
+      <a href="{% if tab.url %}{% url tab.url %}{% else %}#{% endif %}" class="folder{% if tab.soft %} is-soft{% endif %}">
         <span class="folder-icon">{{ tab.icon }}</span>
         <span>
           <strong>{{ tab.name }}</strong>

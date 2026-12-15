@@ -225,3 +225,58 @@ class Photo(models.Model):
         on_delete=models.CASCADE,
         related_name='photos', #child.photo.all()
     )
+
+    # 올린 회원(부모 또는 올리기 권한이 있는 가족)
+    uploader = models.ForeignKey(
+        'acciunts.Member',     #  <- 팀원 앱이름으로 바꾸기
+        on_delete=models.CASCADE #  올린 사람이 탈퇴하면 그 사람이 올린 사진도 삭제
+        related_name='uploaded_photos', # member.uploaded_photos.all()
+    )
+
+
+    # 사진파일 / 썸네일 (둘다 GPS 지운 뒤 저장)
+    image = models.ImageField(upload_to='photo/')
+    thumbnail = models.ImageField(upload_to='photo/thumb/',null=True, blank=True) # 512px 사본
+
+    # 날짜 
+    taken_at = models.DateTimeField(null=True, blank=True) # EXIF 활영일 (없으면 비움)
+    uploaded_at = models.DateTimeField(auto_now_add= True) # 업로드일 (자동)
+
+    # 비슷한 사진 묶음 (베스트 컷 계산 후 채음)
+    photo_group = models.ForeignKey(
+        'PhotoGroup',
+        on_delete=models.SET_NULL, # 묶음이 지워져도 사진은 남김
+        null=True, blank=True,
+        related_name='photos,'     # photo_group.photos.all()
+    )
+
+    # 베스트컷 계산용 값 (화면에 표시 안 함)
+    sharpness = models.FloatField(null=True, blank=True) # 선명도 ( 라플라시안 분산 )
+    face_score = models.FloatField(null=True, blank=True)  # 얼굴점수
+    feature_file = models.CharField(max_length=200, blank=True) # CNN특징, .npy 경로
+
+    # 업로드 검사
+    review_status = models.CharField(max_length=10 , choices=REVIEW_CHOICES,default='checking')
+    review_reason = models.CharField(max_length=100, blank=True) # 모더레이션 분류
+
+    # 공개 범위 (기본: 가족 공개)
+    visibility = models.CharField(max_length=10,choices=VISIBILITY_CHOICES, default='family')
+
+    # 휴지통(delete_at이 있으면 휴지통에 있는 사진)
+    deleted_by = models.FloatField(
+        'accounts.Member',  # <-팀원 앱으로 변경
+        on_delete = models.SET_NULL, # 지운 사람이 탈퇴해도 기록만 비움
+        null=True, blank=True,
+        related_name = 'deleted_photos', # uploader와 이름이 겹치면 안됨
+    )
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'photo' # ERD 테이블 이름 그대로
+
+    # 화면에 보여줄 날짜 : 촬영일이 업으면 업로드일(ALB-02)
+    def shown_date(self):
+        return self.taken_at or self.uploader_at
+
+    def __str__(self):
+        return f'사진 # {self.photo_id}({self.get_review_status_display()})'

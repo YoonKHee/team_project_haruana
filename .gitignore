@@ -12,3 +12,4 @@ media/
 *.h5
 *.keras
 *.npy
+data/

@@ -1,6 +1,7 @@
 from django.db import models
 from datetime import timedelta
 from django.utils import timezone
+import uuid 
 
 # ─────────────────────────────────────────────
 # 가족 구성원 (family_member)
@@ -219,6 +220,9 @@ class Photo(models.Model):
 
     photo_id = models.BigAutoField(primary_key=True)
 
+    # 주소에 쓰는 무작위 번호 (자동 번호는 밖에 보이지 않게)
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+
     # 어느 아이의 사진인지
     child = models.ForeignKey(
         'children.Child', # 팀원앱으로 교체
@@ -228,8 +232,8 @@ class Photo(models.Model):
 
     # 올린 회원(부모 또는 올리기 권한이 있는 가족)
     uploader = models.ForeignKey(
-        'acciunts.Member',     #  <- 팀원 앱이름으로 바꾸기
-        on_delete=models.CASCADE #  올린 사람이 탈퇴하면 그 사람이 올린 사진도 삭제
+        'accounts.Member',     #  <- 팀원 앱이름으로 바꾸기
+        on_delete=models.CASCADE, #  올린 사람이 탈퇴하면 그 사람이 올린 사진도 삭제
         related_name='uploaded_photos', # member.uploaded_photos.all()
     )
 

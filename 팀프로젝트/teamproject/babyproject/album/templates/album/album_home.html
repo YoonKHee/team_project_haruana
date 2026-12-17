@@ -18,40 +18,49 @@
 <section class="album-page album-home">
 
   <!-- ① ~ ④ 오늘의 베스트 컷 카드 -->
-  <div class="hero">
+  <div class="hero hero-three">
 
-    <!-- ① 베스트 컷 (폴라로이드 + 테이프) -->
-    <figure class="polaroid">
-      <span class="tape"></span>
-      {% if best.image_url %}
-        <img src="{{ best.image_url }}" alt="{{ best.date }} 베스트 컷">
-      {% else %}
-        <div class="photo-empty">사진 자리<br><small>예시</small></div>
-      {% endif %}
-      <figcaption>{{ best.date }} {{ best.child_name }}</figcaption>
-    </figure>
-
-    <div class="hero-text">
-      <p class="label">오늘 고른 한 장</p>
-      <h2>비슷한 사진 {{ best.similar_count }}장 중에<br>제일 잘 나온 한 장</h2>
-      <!-- ② 같은 묶음에서 다른 컷 고르기 (주소는 나중에 연결) -->
-      <a href="#" class="link-underline">다른 컷으로 바꾸기</a>
+    <div class="hero-head">
+      <div class="hero-text">
+        <p class="label">오늘 고른 {{ best_cuts|length }}장 · 비슷한 사진끼리 묶어서</p>
+        <h2>묶음마다 제일 잘 나온 한 장</h2>
+      </div>
+      <div class="hero-side">
+        <!-- ④ 오늘 숫자 -->
+        <dl class="ticket">
+          <div><dt>오늘 사진</dt><dd>{{ stats.photos }}</dd></div>
+          <div><dt>첫 순간</dt><dd>{{ stats.firsts }}</dd></div>
+          <div><dt>함께 보는 가족</dt><dd>{{ stats.family }}</dd></div>
+        </dl>
+        <!-- ③ 첫 순간 도장: 오늘 첫 순간 사진이 있을 때만 -->
+        {% if first_moment %}
+          <div class="stamp">
+            <span>{{ first_moment.name }}</span>
+            <strong>{{ first_moment.date }}</strong>
+          </div>
+        {% endif %}
+      </div>
     </div>
 
-    <!-- ③ 첫 순간 도장: 오늘 첫 순간 사진이 있을 때만 -->
-    {% if first_moment %}
-      <div class="stamp">
-        <span>{{ first_moment.name }}</span>
-        <strong>{{ first_moment.date }}</strong>
-      </div>
-    {% endif %}
+    <!-- ① 베스트 컷 3장 (묶음마다 1장, 폴라로이드 + 테이프) -->
+    <div class="polaroid-row">
+      {% for cut in best_cuts %}
+        <figure class="polaroid">
+          <span class="tape"></span>
+          {% if cut.image_url %}
+            <img src="{{ cut.image_url }}" alt="{{ cut.time }} 베스트 컷">
+          {% else %}
+            <div class="photo-empty">사진 자리<br><small>예시</small></div>
+          {% endif %}
+          <figcaption>
+            {{ cut.time }} · {{ cut.scene }}
+            <!-- ② 이 묶음에서 다른 컷 고르기 (주소는 나중에 연결) -->
+            <a href="#" class="swap">{{ cut.group_size }}장 중 · 바꾸기</a>
+          </figcaption>
+        </figure>
+      {% endfor %}
+    </div>
 
-    <!-- ④ 오늘 숫자 -->
-    <dl class="ticket">
-      <div><dt>오늘 사진</dt><dd>{{ stats.photos }}</dd></div>
-      <div><dt>첫 순간</dt><dd>{{ stats.firsts }}</dd></div>
-      <div><dt>함께 보는 가족</dt><dd>{{ stats.family }}</dd></div>
-    </dl>
   </div>
 
   <!-- ⑤ 이번 달 필름 -->

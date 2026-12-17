@@ -483,3 +483,57 @@
 
 /* ⑤ 다 올렸어요 */
 .done-row { display: flex; justify-content: flex-end; }
+
+/* ─────────────────────────────────────────────
+   A01 베스트 컷 3장 버전 (.hero-three)
+   ───────────────────────────────────────────── */
+.hero.hero-three {
+  display: block;           /* 2칸 그리드 대신 위→아래로 쌓기 */
+  padding: 20px 26px 22px;
+}
+.hero-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.hero-three .hero-text h2 { margin: 0; font-size: 18px; line-height: 1.45; }
+.hero-three .stamp {        /* 위 제목 줄 오른쪽에 놓기 */
+  position: static;
+  width: 72px;
+  height: 72px;
+  flex: 0 0 auto;
+}
+.polaroid-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px;
+  margin: 14px 6px 0;
+}
+/* 3장을 조금씩 다른 각도로 (스크랩북 느낌, 움직임 없음) */
+.polaroid-row .polaroid:nth-child(1) { transform: rotate(-3deg); }
+.polaroid-row .polaroid:nth-child(2) { transform: rotate(1.5deg); }
+.polaroid-row .polaroid:nth-child(3) { transform: rotate(-1deg); }
+.polaroid-row .polaroid { padding: 9px 9px 8px; }
+.polaroid-row figcaption {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 7px;
+  font-size: 12px;
+}
+.swap {
+  color: var(--deep-green) !important;
+  font-weight: 600;
+  border-bottom: 1px solid var(--sage);
+}
+.hero-head { align-items: center; }
+.hero-side {                 /* 제목 줄 오른쪽: 숫자 + 도장 */
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.hero-three .ticket {
+  position: static;
+  display: flex;
+}
+.hero-three .ticket dt { white-space: nowrap; }   /* 숫자 이름이 두 줄로 꺾이지 않게 */
+.hero-three .ticket > div { padding: 0 12px; }

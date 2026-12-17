@@ -19,13 +19,13 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
     # context: 템플릿에 넘길 데이터 묶음 (딕셔너리)
     # 템플릿에서는 {{ best.date }} 처럼 '이름.키' 로 꺼내 씀
     context = {
-        # ① 베스트 컷 (image_url이 없으면 빈 사진 자리가 보임)
-        'best': {
-            'date': '12.07',
-            'child_name': '서아',
-            'image_url': None,
-            'similar_count': 8,
-        },
+        # ① 오늘의 베스트 컷 3장 (비슷한 사진 묶음마다 1장)
+        # group_size: 그 묶음에 들어 있는 사진 수 / image_url이 없으면 빈 사진 자리
+        'best_cuts': [
+            {'time': '09:12', 'scene': '식사', 'group_size': 5, 'image_url': None},
+            {'time': '13:40', 'scene': '놀이', 'group_size': 8, 'image_url': None},
+            {'time': '16:25', 'scene': '외출', 'group_size': 4, 'image_url': None},
+        ],
         # ③ 첫 순간 도장 (없는 날은 None → 도장이 안 보임)
         'first_moment': {'name': '첫 뒤집기', 'date': '12.07'},
         # ④ 오늘 숫자

@@ -1288,3 +1288,107 @@
 /* ⑤ 권한 기본값 안내 */
 .perm-note { margin-top: 10px; }
 .perm-note ul { margin: 6px 0 0; }
+
+/* ─────────────────────────────────────────────
+   A07 가족 참여 (가입) — 어르신용: 글씨 · 입력칸 크게
+   ───────────────────────────────────────────── */
+.album-join { font-size: 15px; }
+
+/* ① 초대장 (엽서) */
+.postcard {
+  position: relative;
+  padding: 18px 110px 16px 22px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-left: 6px double var(--sage);       /* 엽서 테두리 느낌 */
+  box-shadow: 0 1px 3px rgba(21, 23, 21, 0.08);
+  transform: rotate(-0.6deg);
+}
+.postcard-from { margin: 0; font-size: 14px; color: var(--gray-green); }
+.postcard h3 { margin: 4px 0 6px; font-family: var(--font-title); font-weight: 800; font-size: 22px; color: var(--deep-green); }
+.postcard small { font-size: 13px; color: var(--gray-green); }
+.postcard-stamp {
+  position: absolute;
+  top: 16px;
+  right: 22px;
+  width: 64px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--forest);
+  border-radius: 50%;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--forest);
+  transform: rotate(10deg);
+}
+
+.join-form { display: flex; flex-direction: column; gap: 14px; }
+.join-step { display: flex; flex-direction: column; gap: 8px; }
+.join-label { font-family: var(--font-title); font-weight: 800; font-size: 17px; }
+
+.big-input {
+  height: 50px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--white);
+  font: inherit;
+  font-size: 17px;
+  color: var(--charcoal);
+}
+.big-input:focus { outline: 2px solid var(--sage); border-color: var(--deep-green); }
+.code-row { display: flex; gap: 8px; }
+.code-row .big-input { flex: 1; letter-spacing: 1px; }
+.code-row .btn-small { height: 50px; }
+.code-msg { margin: 0; font-size: 13px; color: var(--gray-green); }
+.code-msg.is-ok { color: var(--deep-green); font-weight: 700; }
+.code-msg.is-wrong { padding: 8px 12px; background: #FBF3E2; border-radius: 8px; color: #6B4E10; line-height: 1.6; }
+.code-msg.is-wrong small { display: block; font-size: 12px; }
+
+/* ⑤ 관계 칩 (크게) */
+.relation-chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.relation-chip {
+  padding: 11px 0;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  text-align: center;
+  font-size: 15px;
+  cursor: pointer;
+}
+.relation-chip input { display: none; }
+.relation-chip:has(input:checked) { background: var(--soft-green); border-color: var(--deep-green); color: var(--deep-green); font-weight: 700; }
+.relation-text[hidden] { display: none; }
+
+/* ④ 회원가입 · 로그인 (팀 공통 화면으로 보내는 버튼) */
+.account-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--box);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.account-box small { font-size: 13px; color: var(--gray-green); }
+.account-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.account-btn { height: 52px; font-size: 16px; }
+.account-box.is-done { background: var(--soft-green); border-color: var(--sage); }
+.account-who { margin: 0; font-family: var(--font-title); font-weight: 800; font-size: 16px; color: var(--deep-green); }
+
+/* ⑤ 승인 요청 */
+.join-submit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  background: var(--soft-green);
+  border-radius: 12px;
+}
+.join-submit p { margin: 0; font-size: 14px; line-height: 1.6; }
+.join-submit .btn { flex-shrink: 0; min-width: 200px; }
+.join-submit .btn:disabled { opacity: 0.45; cursor: not-allowed; }

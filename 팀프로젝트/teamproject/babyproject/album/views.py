@@ -1,10 +1,11 @@
 # render: 템플릿(html)에 데이터를 채워서 완성된 화면으로 돌려주는 함수
-from django.shortcuts import render
+from django.shortcuts import render, redirect
 from django.http import Http404   # 없는 페이지(404) 알리기
 
 import calendar             # 달력 칸 만들기 (파이썬 기본 모듈)
 import uuid                 # 예시 사진 주소용 UUID (실제는 Photo.public_id)
 from datetime import date, timedelta   # 날짜 계산 · 하루씩 더하기
+from urllib.parse import urlencode     # 돌아올 주소(next) 만들기
 
 
 # ─────────────────────────────────────────────
@@ -545,3 +546,83 @@ def family_manage(request):
         'new_code_until': '12.18 21:00',
     }
     return render(request, 'album/family_manage.html', context)
+
+
+# ─────────────────────────────────────────────
+# A07 가족 참여  (주소: /album/join/?code=HARU-7K2P-Q9)
+# ① 초대장 (맞는 코드일 때만 누가 초대했는지 보여줌)  ② 추천 코드 (링크로 오면 자동 채움)
+# ③ 관계 고르기 (친가 · 외가 자동)
+# ④ 회원가입 · 로그인은 팀 공통 화면에서 → 끝나면 이 화면으로 돌아와서 승인 요청
+# ⑤ 승인 요청 (부모에게 알림 → A09 승인 대기)
+# 지금은 예시 데이터로 화면 모양만 확인 (?login=1 이면 로그인한 뒤 돌아온 화면)
+# (모델 연결 후: 다른 화면으로 가기 전에 코드 · 관계를 세션에 맡겨 두고, 돌아오면 꺼내서 채움
+#  → 코드 해시로 InviteCode 찾기 → is_usable() 확인
+#  → FamilyMember(status='wait', side=RELATION_SIDE.get(관계, 'other')) → 부모 알림)
+# ─────────────────────────────────────────────
+# 팀 공통 회원가입 · 로그인 주소 (이소윤님 accounts 앱 주소가 정해지면 바꿈)
+SIGNUP_URL = '/accounts/signup/'
+LOGIN_URL = '/accounts/login/'
+# ③ 자주 쓰는 관계 8개 (나머지는 직접 입력)
+RELATION_CHIPS = ['외할머니', '외할아버지', '친할머니', '친할아버지', '이모', '고모', '삼촌', '외삼촌']
+# 코드 틀림 제한: 5번 틀리면 10분 동안 막음
+CODE_MAX_TRIES = 5
+
+EXAMPLE_VALID_CODE = 'HARU-7K2P-Q9'
+
+
+def family_join(request):
+    # 가입 · 로그인 화면에 다녀오는 동안 코드 · 관계를 세션에 맡겨 둠
+    saved = request.session.get('album_join', {})
+    code = (request.GET.get('code') or saved.get('code', '')).strip().upper()
+    tries_left = CODE_MAX_TRIES   # 예시 (실제는 세션 · 캐시에 틀린 횟수 저장)
+
+    # ② 코드 상태: empty(안 넣음) / ok(맞음) / wrong(틀림)
+    if not code:
+        code_state = 'empty'
+    elif code == EXAMPLE_VALID_CODE:
+        code_state = 'ok'
+    else:
+        code_state = 'wrong'
+        tries_left -= 1
+
+    # 예시: ?login=1 이면 로그인(또는 가입)을 마치고 돌아온 상태 (실제는 request.user.is_authenticated)
+    logged_in = request.GET.get('login') == '1'
+
+    # ④ 가입 · 로그인 뒤 돌아올 주소 (next) — 코드를 붙여서 돌아오면 다시 채워짐
+    back = request.path + '?' + urlencode({'code': code, 'login': 1})
+    signup_url = SIGNUP_URL + '?' + urlencode({'next': back})
+    login_url = LOGIN_URL + '?' + urlencode({'next': back})
+
+    if request.method == 'POST':
+        go = request.POST.get('go')
+        # ④ 회원가입 · 로그인 버튼: 고른 관계를 세션에 맡기고 팀 공통 화면으로 보냄
+        if go in ('signup', 'login'):
+            request.session['album_join'] = {
+                'code': request.POST.get('code', '').strip().upper(),
+                'relation': request.POST.get('relation', ''),
+                'relation_text': request.POST.get('relation_text', '').strip()[:20],
+            }
+            return redirect(signup_url if go == 'signup' else login_url)
+        # ⑤ 승인 요청 (모델 연결 후: 로그인 확인 → 코드 확인 → FamilyMember(status='wait') 만들기
+        #    → 부모 알림 → 세션의 album_join 지우기 → A09 승인 대기로 이동)
+
+    context = {
+        'code': code,
+        'code_state': code_state,
+        'tries_left': tries_left,
+        # ① 초대장: 코드가 맞을 때만 (틀린 코드로 남의 가족 이름을 알 수 없게)
+        'invite': {
+            'from': '서아 엄마',
+            'group_name': '서아네 가족',
+            'until': '12.18 21:00',
+        } if code_state == 'ok' else None,
+        'relation_chips': RELATION_CHIPS,
+        'relation_side': RELATION_SIDE,   # 템플릿에서 json_script 로 JS 에 넘김 (친가 · 외가 안내)
+        'picked_relation': saved.get('relation', ''),        # 돌아왔을 때 다시 골라 둠
+        'picked_relation_text': saved.get('relation_text', ''),
+        'logged_in': logged_in,
+        'user_name': '박○○' if logged_in else '',
+        'signup_url': signup_url,
+        'login_url': login_url,
+    }
+    return render(request, 'album/family_join.html', context)

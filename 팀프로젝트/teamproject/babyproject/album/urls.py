@@ -9,4 +9,5 @@ app_name = 'album'
 urlpatterns = [
     path('', views.album_home, name='home'),   # A01 앨범 홈  →  /album/
     path('upload/', views.photo_upload, name='upload'),   # A02 사진 담기 → /album/upload/
+    path('review/', views.photo_review, name='review'),   # A08 확인이 필요한 사진 → /album/review/
 ]

@@ -84,3 +84,48 @@ def photo_upload(request):
         'need_consent': True,    # 사진 검사 동의 전이면 True → 동의 카드가 보임
     }
     return render(request, 'album/photo_upload.html', context)
+
+
+# ─────────────────────────────────────────────
+# A08 확인이 필요한 사진  (주소: /album/review/)
+# 부모만 볼 수 있음 (권한 검사는 모델 연결 후 추가)
+# 지금은 예시 데이터로 화면 모양만 확인
+# ─────────────────────────────────────────────
+
+# 멈춘 이유: DB(review_reason)에는 짧은 코드, 화면에는 쉬운 말
+REVIEW_REASONS = {
+    'no_face': ('아이가 보이지 않아요',
+                '사진에서 아이 얼굴을 찾지 못했어요. 풍경이나 물건 사진이면 그대로 공유해도 괜찮아요.'),
+    'exposure': ('노출이 있어 보여요',
+                 '목욕이나 기저귀 사진일 수 있어요. 가족에게 보이기 전에 한 번 확인해 주세요.'),
+    'blurry': ('사진이 너무 흐려요',
+               '흔들린 사진 같아요. 비슷한 사진이 더 있다면 지워도 좋아요.'),
+}
+
+
+def photo_review(request):
+    # 걸린 사진 예시 3장 (later=True: 전에 '나중에'를 누른 사진)
+    photos = [
+        {'reason': 'exposure', 'date': '12.07 19:05', 'uploader': '서아 엄마', 'later': False},
+        {'reason': 'no_face', 'date': '12.07 16:20', 'uploader': '외할머니', 'later': True},
+        {'reason': 'blurry', 'date': '12.06 10:41', 'uploader': '서아 아빠', 'later': False},
+    ]
+
+    # 코드 → 쉬운 말 붙이기
+    for p in photos:
+        p['reason_title'], p['reason_text'] = REVIEW_REASONS[p['reason']]
+
+    # 주소의 ?n=2 처럼 몇 번째 사진을 볼지 (없거나 잘못되면 1번)
+    try:
+        current_no = int(request.GET.get('n', 1))
+    except ValueError:
+        current_no = 1
+    if not 1 <= current_no <= len(photos):
+        current_no = 1
+
+    context = {
+        'items': photos,
+        'current_no': current_no,
+        'current': photos[current_no - 1],
+    }
+    return render(request, 'album/photo_review.html', context)

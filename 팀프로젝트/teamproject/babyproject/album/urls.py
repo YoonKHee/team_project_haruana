@@ -16,4 +16,6 @@ urlpatterns = [
     path('family/', views.family_manage, name='family'),   # A05 가족 관리 (부모) → /album/family/
     path('join/', views.family_join, name='join'),   # A07 가족 참여 (가입) → /album/join/?code=...
     path('wait/', views.family_wait, name='wait'),   # A09 승인 대기 (가족) → /album/wait/
+    path('news/', views.news_latest, name='news_latest'),   # A06 가장 최근 신문으로 → /album/news/
+    path('news/<uuid:public_id>/', views.news_detail, name='news'),   # A06 오늘의 신문 → /album/news/<UUID>/
 ]

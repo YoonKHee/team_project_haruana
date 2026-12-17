@@ -688,3 +688,131 @@ def family_wait(request):
         },
     }
     return render(request, 'album/family_wait.html', context)
+
+
+# ─────────────────────────────────────────────
+# A06 오늘의 신문 (부모)  (주소: /album/news/<UUID>/ · /album/news/ 는 가장 최근 신문으로)
+# ※ 요구사항 정의서에서 '다음 버전 · 선택' 기능 → 지금은 화면 모양만, 기능은 필수 기능 뒤에 붙임
+# ① 호외 띠: 첫 순간이 생긴 날만  ② 헤드라인 · 본문 · 오늘의 사진 (AI 초안 → 부모가 고침)
+# ③ 오늘의 숫자: 수면 · 수유 (팀 생활기록) · 사진 수 · 내일 예보 (AI 예측)
+# ④ 오늘의 식단 (알레르기 앱 reaction · 참고용)  ⑤ 그때 오늘 (1년 · 100일 · 한 달 전, 앞뒤 3일)
+# ⑥ 연재 (같은 태그 사진을 날짜순 → '도전기')  ⑦ 아래 고정 버튼  ⑧ 지난 신문 · 월별 모아보기 PDF
+# - 데이터가 없는 칸은 숨김
+# - AI 초안을 만들 때 외부 AI 에는 글로 된 기록만 보냄 (사진은 보내지 않음)
+# - 신문마다 UUID: 여러 가족에 속한 할머니 · 아이가 둘인 부모도 헷갈리지 않고, 알림 링크가 정확히 그 한 부로 감
+# (모델 연결 후: Newspaper(public_id, child, day, headline, body, best_photo, sent_at …) — 설계 미정)
+# ─────────────────────────────────────────────
+def news_id(day):
+    """예시 신문 UUID (같은 날이면 항상 같은 값) → 실제는 Newspaper.public_id"""
+    return uuid.uuid5(uuid.NAMESPACE_URL, f'haruana-example-news/{day.isoformat()}')
+
+
+EXAMPLE_CHILD_NAME = '서아'
+# 예시 신문 4부 (날짜 순 · 사진이 있는 날만 신문이 생김)
+EXAMPLE_NEWS = {
+    date(2026, 12, 1): {
+        'headline': '할머니가 오신 날, 서아는 하루 종일 방긋',
+        'body': ['외할머니가 오신 날, 서아는 낯가림도 없이 할머니 품에서 한참을 웃었다.'],
+        'caption': '할머니 품에 안긴 서아 (사진 · 외할머니)',
+        'numbers': {'sleep': '13시간 10분', 'feed': 8, 'tomorrow': '오후 1시'},
+    },
+    date(2026, 12, 5): {
+        'headline': '목욕 대소동, 물장구 챔피언 등장',
+        'body': ['저녁 목욕 시간, 서아는 두 발로 물을 힘껏 차며 욕실을 물바다로 만들었다.'],
+        'caption': '물장구 직후의 서아 (사진 · 아빠)',
+        'numbers': {'sleep': '12시간 40분', 'feed': 7, 'tomorrow': '오전 11시'},
+    },
+    date(2026, 12, 2): {
+        'headline': '첫 이유식, 쌀미음 한 숟가락',
+        'body': ['서아가 처음으로 쌀미음을 먹었다. 첫 숟가락에 얼굴을 찡그렸지만 곧 입을 벌렸다.'],
+        'caption': '첫 숟가락을 먹는 서아 (사진 · 엄마)',
+        'numbers': {'sleep': '13시간', 'feed': 7, 'tomorrow': '오전 10시'},
+        'meals': [{'name': '쌀미음', 'amount': '30 mL', 'new': True, 'reaction': '반응 없음'}],
+    },
+    date(2026, 12, 7): {
+        'first': '첫 뒤집기',
+        'headline': '서아, 드디어 혼자 뒤집다',
+        'body': [
+            '오후 3시 12분, 거실 매트 위에서 서아가 처음으로 혼자 몸을 뒤집었다. '
+            '지켜보던 이모는 "숨도 못 쉬고 봤다"고 전했다.',
+            '뒤집은 뒤에는 한참 고개를 들고 주변을 둘러봤다. 엄마가 손뼉을 치자 서아는 '
+            '다시 한 번 뒤집기를 시도했지만, 이번에는 반쯤 돌다가 웃으며 멈췄다.',
+            '오늘은 낮잠도 세 번이나 푹 잤다. 저녁에는 아빠가 퇴근하자마자 '
+            '"뒤집기 다시 보여줘"라고 졸랐다는 후문이다.',
+        ],
+        'caption': '첫 뒤집기 직후의 서아 (사진 · 이모)',
+        'numbers': {'sleep': '6시간 20분', 'feed': 7, 'tomorrow': '오전 10시'},
+        'meals': [
+            {'name': '쌀미음 · 애호박', 'amount': '60 mL', 'new': False, 'reaction': ''},
+            {'name': '브로콜리', 'amount': '', 'new': True, 'reaction': '반응 없음'},
+            {'name': '보리차', 'amount': '40 mL', 'new': False, 'reaction': ''},
+        ],
+        'then': {'label': '100일 전', 'day': date(2026, 8, 29),
+                 'text': '처음으로 엄마 얼굴을 보고 웃은 날. 그때는 손바닥만 했는데, 오늘은 혼자 뒤집었어요.',
+                 'by': '엄마'},
+        'series': {'title': '뒤집기 도전기', 'items': [
+            {'no': 1, 'day': '12.01', 'text': '옆으로 반쯤 돌기 성공'},
+            {'no': 2, 'day': '12.04', 'text': '다리를 넘기다 다시 제자리'},
+            {'no': 3, 'day': '12.07', 'text': '드디어 혼자 뒤집기 성공!'},
+        ]},
+        'sent_at': '12.07 21:10',
+    },
+}
+WEEKDAYS = '월화수목금토일'
+
+
+def find_example_news(public_id):
+    for day in EXAMPLE_NEWS:
+        if news_id(day) == public_id:
+            return day
+    return None
+
+
+def news_latest(request):
+    # 가장 최근 신문으로 (모델 연결 후: 지금 고른 아이의 최신 신문)
+    return redirect('album:news', public_id=news_id(max(EXAMPLE_NEWS)))
+
+
+def news_detail(request, public_id):
+    day = find_example_news(public_id)
+    if day is None:
+        raise Http404('신문을 찾을 수 없어요')   # 없는 신문 · 내 아이가 아닌 신문
+    news = EXAMPLE_NEWS[day]
+
+    # ⑧ 지난 · 다음 신문 (날짜 순)
+    days = sorted(EXAMPLE_NEWS)
+    i = days.index(day)
+    prev_day = days[i - 1] if i > 0 else None
+    next_day = days[i + 1] if i < len(days) - 1 else None
+
+    # 그날 사진 (사진 바꾸기 창에 보여줌)
+    count = EXAMPLE_PHOTOS.get((day.year, day.month), {}).get(day.day, 0)
+    photos = example_day_photos(day, count)
+
+    edit_mode = request.GET.get('edit') == '1'
+    if request.method == 'POST':
+        # 글 저장 · 사진 바꾸기 · 가족에게 보내기 (모델 연결 후 저장)
+        # 보내기: 승인된 가족 중 '앨범 보기' 권한이 있는 사람에게만 → 알림
+        return redirect('album:news', public_id=public_id)
+
+    numbers = news['numbers']
+    context = {
+        'news': news,
+        'paper_name': f'{EXAMPLE_CHILD_NAME} 일보',
+        'day': day,
+        'weekday': WEEKDAYS[day.weekday()],
+        'issue_no': (day - EXAMPLE_BIRTH).days,   # 호수 = 생후 일수
+        'numbers': [
+            {'label': '수면', 'value': numbers['sleep'], 'unit': ''},
+            {'label': '수유', 'value': numbers['feed'], 'unit': '회'},
+            {'label': '오늘 사진', 'value': count, 'unit': '장'},
+            {'label': '내일 예보', 'value': numbers['tomorrow'], 'unit': '쯤 졸림', 'ai': True},
+        ],
+        'photos': photos,
+        'prev': {'id': news_id(prev_day), 'day': prev_day, 'headline': EXAMPLE_NEWS[prev_day]['headline']} if prev_day else None,
+        'next': {'id': news_id(next_day), 'day': next_day} if next_day else None,
+        'edit_mode': edit_mode,
+        'family_count': 4,   # 보내기 확인 창: 승인된 가족 수 (예시)
+        'news_id': public_id,
+    }
+    return render(request, 'album/news_detail.html', context)

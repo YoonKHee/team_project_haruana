@@ -1486,3 +1486,232 @@
 .wait-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .wait-btn { min-width: 200px; height: 52px; font-size: 16px; }
 .wait-card .wait-btn { margin-top: 6px; }
+
+/* ─────────────────────────────────────────────
+   A06 오늘의 신문 — 종이 신문 느낌 (굵은 선 · 칸 나눔), 색은 가이드 초록
+   ───────────────────────────────────────────── */
+.album-news { gap: 10px; }
+
+/* ⑧ 지난 신문 · 모아보기 줄 */
+.news-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; font-size: 13px; }
+.news-nav a { color: var(--deep-green); text-decoration: none; }
+.news-nav-prev:hover, .news-nav-next:hover { text-decoration: underline; }
+.news-nav-month { padding: 6px 14px; background: var(--soft-green); border: 1px solid var(--sage); border-radius: 999px; font-weight: 700; }
+.news-nav-next { justify-self: end; }
+.news-nav-next.is-off { color: var(--gray-green); }
+
+.news-form { display: flex; flex-direction: column; }
+
+/* 신문 종이: 둥근 모서리 · 아주 옅은 점무늬 · 양쪽 위 마스킹 테이프 */
+.paper {
+  position: relative;
+  padding: 22px 24px 14px;
+  background:
+    radial-gradient(circle, rgba(213, 229, 203, 0.45) 1px, transparent 1.2px) 0 0 / 14px 14px,
+    #FFFEFA;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 1px 3px rgba(21, 23, 21, 0.08);
+}
+.tape {
+  position: absolute;
+  top: -9px;
+  width: 86px;
+  height: 22px;
+  background: rgba(213, 229, 203, 0.85);
+  border-left: 2px dotted rgba(255, 255, 255, 0.8);
+  border-right: 2px dotted rgba(255, 255, 255, 0.8);
+}
+.tape-left { left: 26px; transform: rotate(-4deg); }
+.tape-right { right: 26px; transform: rotate(3deg); background: rgba(251, 243, 226, 0.95); }
+
+/* ① 호외 띠: 끝이 파인 리본 + 동그란 도장 */
+.extra-band {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 -6px 4px;
+  padding: 8px 26px;
+  background: var(--forest);
+  color: var(--white);
+  font-size: 13px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 50%, 100% 100%, 0 100%, 12px 50%);
+}
+.extra-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin: -6px 0;
+  background: var(--white);
+  border-radius: 50%;
+  color: var(--forest);
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 12px;
+  transform: rotate(-12deg);
+}
+.extra-band strong { font-family: var(--font-title); font-weight: 800; font-size: 15px; }
+.extra-band small { margin-left: auto; font-size: 12px; opacity: 0.9; }
+
+/* 신문 머리 */
+.masthead {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  gap: 10px;
+  padding: 10px 0 10px;
+  border-bottom: 2px dashed var(--deep-green);
+}
+.masthead h2 {
+  position: relative;
+  margin: 0;
+  padding: 0 6px;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 42px;
+  letter-spacing: 10px;
+  white-space: nowrap;                      /* 꽃 장식까지 한 줄로 */
+  color: var(--deep-green);
+  background: linear-gradient(transparent 62%, var(--sage) 62%, var(--sage) 88%, transparent 88%);   /* 형광펜 밑줄 */
+}
+.mast-deco { margin: 0 8px; font-size: 18px; letter-spacing: 0; color: var(--forest); opacity: 0.55; vertical-align: middle; }
+.masthead small { font-size: 12px; line-height: 1.5; color: var(--gray-green); }
+.masthead small b { font-family: var(--font-title); font-size: 13px; color: var(--deep-green); }
+.masthead small:last-child { text-align: right; }
+.sent-tag, .draft-tag { padding: 3px 10px; border-radius: 999px; font-size: 11px; }
+.sent-tag { background: var(--soft-green); border: 1px solid var(--sage); color: var(--deep-green); }
+.draft-tag { background: #FBF3E2; color: #6B4E10; }
+
+/* ② 헤드라인 · 본문 · 사진(폴라로이드) */
+.lead { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 22px; padding: 16px 0 18px; }
+.headline { margin: 0 0 10px; font-family: var(--font-title); font-weight: 800; font-size: 27px; line-height: 1.35; word-break: keep-all; }   /* 한글이 단어 중간에서 줄바꿈되지 않게 */
+.lead-text p { margin: 0 0 10px; font-size: 14px; line-height: 1.8; color: #333; word-break: keep-all; }
+.lead-text .lead-first { font-weight: 700; color: var(--charcoal); }
+.lead-photo {
+  align-self: start;
+  margin: 4px 6px 0;
+  padding: 10px 10px 8px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 6px rgba(21, 23, 21, 0.1);
+  transform: rotate(1.5deg);
+}
+.lead-photo .photo-empty { aspect-ratio: 4 / 3; }
+.lead-photo figcaption { margin-top: 8px; text-align: center; font-size: 12px; color: var(--gray-green); }
+
+/* 글 고치기 */
+.edit-label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 12px; color: var(--gray-green); }
+.edit-headline, .edit-body {
+  padding: 10px 12px;
+  border: 1px solid var(--sage);
+  border-radius: 10px;
+  background: var(--white);
+  font: inherit;
+  color: var(--charcoal);
+}
+.edit-headline { font-family: var(--font-title); font-weight: 800; font-size: 20px; }
+.edit-body { font-size: 14px; line-height: 1.7; resize: vertical; }
+.edit-headline:focus, .edit-body:focus { outline: 2px solid var(--sage); border-color: var(--deep-green); }
+
+/* 칸 공통: 위에 물결선, 제목은 아이콘 알약 */
+.paper-sec { position: relative; padding: 18px 0 14px; }
+.paper-sec::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: radial-gradient(circle at 5px -1px, transparent 4px, var(--sage) 4.5px, var(--sage) 5.5px, transparent 6px) 0 0 / 10px 6px repeat-x;   /* 물결 */
+}
+.paper-sec h4 { margin: 0 0 10px; font-size: 12px; font-weight: 400; color: var(--gray-green); }
+.sec-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 4px;
+  padding: 4px 12px 4px 6px;
+  background: var(--soft-green);
+  border-radius: 999px;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--deep-green);
+}
+.sec-pill i {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background: var(--white);
+  border-radius: 50%;
+  font-style: normal;
+  font-size: 12px;
+}
+
+/* ③ 오늘의 숫자: 둥근 카드 4장, 색을 번갈아 */
+.num-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.num-cell { padding: 12px 14px; background: var(--soft-green); border-radius: 14px; }
+.num-cell:nth-child(2), .num-cell:nth-child(4) { background: #FBF3E2; }
+.num-label { display: block; margin-bottom: 4px; font-size: 12px; color: var(--gray-green); }
+.num-cell { white-space: nowrap; }
+.num-cell strong { font-family: var(--font-title); font-size: 21px; font-weight: 800; color: var(--charcoal); }
+.num-cell small { margin-left: 3px; font-size: 12px; color: var(--gray-green); }
+.ai-tag { padding: 1px 6px; background: var(--white); border-radius: 999px; font-style: normal; font-size: 10px; color: var(--deep-green); }
+
+/* ④ ⑤ 두 칸 */
+.paper-two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.paper-two.is-single { grid-template-columns: 1fr; }
+.meal-list { margin: 0; padding: 0; list-style: none; }
+.meal-list li { display: flex; justify-content: space-between; padding: 7px 2px; border-bottom: 1px dashed var(--sage); font-size: 13px; }
+.meal-list li span:last-child { font-weight: 700; }
+.meal-list li.is-new { color: var(--forest); font-weight: 700; }
+.medical-note { margin: 8px 0 0; font-size: 11px; color: var(--gray-green); }
+.then-box { display: grid; grid-template-columns: 112px 1fr; gap: 14px; align-items: start; }
+.then-box .photo-empty { aspect-ratio: 1 / 1; font-size: 12px; border: 6px solid var(--white); box-shadow: 0 1px 4px rgba(21, 23, 21, 0.12); transform: rotate(-3deg); }
+.then-box p { margin: 0; padding: 10px 12px; background: var(--white); border: 1px solid var(--line); border-radius: 12px 12px 12px 2px; font-size: 13px; line-height: 1.7; word-break: keep-all; }   /* 말풍선 */
+.then-box p small { display: block; margin-top: 4px; font-size: 11px; color: var(--gray-green); }
+
+/* ⑥ 연재: 동그란 회차 스티커 */
+.series-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.series-row li { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--gray-green); }
+.series-row .photo-empty { aspect-ratio: 16 / 10; border: 6px solid var(--white); border-radius: 4px; box-shadow: 0 1px 4px rgba(21, 23, 21, 0.12); }
+.series-row li:nth-child(1) .photo-empty { transform: rotate(-1.5deg); }
+.series-row li:nth-child(3) .photo-empty { transform: rotate(1.5deg); }
+.series-row li.is-today .photo-empty { outline: 2px solid var(--deep-green); outline-offset: 1px; }
+.series-row strong { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--forest); font-size: 12px; }
+.ep-no { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; background: var(--deep-green); border-radius: 50%; color: var(--white); font-size: 11px; }
+.series-row span { color: var(--charcoal); word-break: keep-all; }
+
+.paper-foot { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 10px; border-top: 2px dashed var(--deep-green); font-size: 11px; color: var(--gray-green); }
+.paper-foot span:last-child { margin-left: auto; }
+.family-stamp { padding: 2px 8px; border: 1.5px solid var(--forest); border-radius: 6px; font-family: var(--font-title); font-weight: 800; color: var(--forest); transform: rotate(-6deg); }
+
+/* ⑦ 아래 고정 버튼 (스크롤해도 화면 아래에 붙어 있음) */
+.news-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 0;
+  background: var(--white);                 /* 아래 글이 비치지 않게 */
+  border-top: 1px solid var(--line);
+  box-shadow: 0 24px 0 var(--white);        /* 버튼 줄 아래 빈틈(화면 여백)도 흰색으로 가림 */
+}
+.news-bar .btn { min-width: 120px; height: 44px; font-size: 15px; }
+.news-bar .btn-primary { min-width: 160px; }
+
+/* 사진 바꾸기 창 */
+.pick-box { width: min(560px, 92vw); }
+.pick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; max-height: 300px; overflow-y: auto; }
+.pick-cell { position: relative; cursor: pointer; }
+.pick-cell input { position: absolute; opacity: 0; }
+.pick-cell .photo-empty { aspect-ratio: 1 / 1; font-size: 12px; border: 2px solid transparent; border-radius: 6px; }
+.pick-cell:has(input:checked) .photo-empty { border-color: var(--deep-green); background: var(--sage); }
+.pick-cell em { position: absolute; top: 4px; left: 4px; padding: 1px 6px; background: var(--deep-green); border-radius: 999px; font-style: normal; font-size: 10px; color: var(--white); }

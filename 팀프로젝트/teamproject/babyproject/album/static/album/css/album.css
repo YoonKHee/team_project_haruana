@@ -1204,7 +1204,10 @@
   color: var(--deep-green);
 }
 .invite-made small { font-size: 12px; color: var(--gray-green); }
-.invite-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.invite-actions { display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex-shrink: 0; width: 240px; }
+.share-btn { height: 46px; font-size: 16px; }
+.invite-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.share-note { font-size: 12px; color: var(--gray-green); text-align: center; }
 
 /* ② 승인 기다리는 가족 */
 .pending-row {
@@ -1344,6 +1347,12 @@
 .code-row .big-input { flex: 1; letter-spacing: 1px; }
 .code-row .btn-small { height: 50px; }
 .code-msg { margin: 0; font-size: 13px; color: var(--gray-green); }
+/* 초대 링크로 들어왔을 때: 코드 칸 대신 한 줄 */
+.link-ok { padding: 12px 16px; background: var(--soft-green); border: 1px solid var(--sage); border-radius: 12px; }
+.link-ok p { margin: 0; font-family: var(--font-title); font-weight: 800; font-size: 16px; color: var(--deep-green); }
+.link-ok p small { margin-left: 6px; font-family: var(--font-body); font-weight: 400; font-size: 13px; color: var(--gray-green); letter-spacing: 0.5px; }
+.code-other summary { margin-top: 6px; font-size: 13px; color: var(--gray-green); cursor: pointer; text-decoration: underline; }
+.code-other .code-row { margin-top: 8px; }
 .code-msg.is-ok { color: var(--deep-green); font-weight: 700; }
 .code-msg.is-wrong { padding: 8px 12px; background: #FBF3E2; border-radius: 8px; color: #6B4E10; line-height: 1.6; }
 .code-msg.is-wrong small { display: block; font-size: 12px; }

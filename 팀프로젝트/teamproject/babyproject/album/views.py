@@ -1,5 +1,6 @@
 # render: 템플릿(html)에 데이터를 채워서 완성된 화면으로 돌려주는 함수
 from django.shortcuts import render, redirect
+from django.urls import reverse   # 이름으로 주소 만들기 (초대 링크)
 from django.http import Http404   # 없는 페이지(404) 알리기
 
 import calendar             # 달력 칸 만들기 (파이썬 기본 모듈)
@@ -507,6 +508,9 @@ RELATION_SIDE = {
 EXPIRE_OPTIONS = [('1h', '1시간'), ('24h', '24시간'), ('7d', '7일')]
 
 
+EXAMPLE_GROUP_NAME = '서아네 가족'   # 예시 (실제는 FamilyGroup 이름)
+
+
 def family_manage(request):
     # 예시: 승인된 가족 (public_id 는 FamilyMember.public_id 자리)
     members = [
@@ -533,6 +537,13 @@ def family_manage(request):
 
     # ① 초대 코드: ?new=1 이면 '방금 만든 코드' 화면 (원문은 이때 한 번만 보임)
     just_made = request.GET.get('new') == '1'
+    new_code = 'HARU-7K2P-Q9' if just_made else None   # 예시 코드 (실제는 무작위)
+    new_code_until = '12.18 21:00'
+    # 초대 링크: 누르면 코드가 채워진 A07 이 열림 (전체 주소 https://…/album/join/?code=…)
+    share_link = request.build_absolute_uri(
+        reverse('album:join') + '?' + urlencode({'code': new_code})) if just_made else ''
+    # 공유창(카톡 · 문자)에 같이 들어갈 문구
+    share_text = f'[하루안아] {EXAMPLE_GROUP_NAME} 앨범에 초대해요. 링크를 눌러 주세요 ({new_code_until}까지)'
     context = {
         'group_name': '서아네 가족',
         'members': members,
@@ -542,8 +553,10 @@ def family_manage(request):
         'expire_options': EXPIRE_OPTIONS,
         'active_code_until': '12.18 21:00',   # 지금 쓸 수 있는 코드의 만료 시각 (없으면 None)
         'just_made': just_made,
-        'new_code': 'HARU-7K2P-Q9' if just_made else None,   # 예시 코드 (실제는 무작위)
-        'new_code_until': '12.18 21:00',
+        'new_code': new_code,
+        'new_code_until': new_code_until,
+        'share_link': share_link,
+        'share_text': share_text,
     }
     return render(request, 'album/family_manage.html', context)
 
@@ -585,6 +598,10 @@ def family_join(request):
         code_state = 'wrong'
         tries_left -= 1
 
+    # 초대 링크로 들어왔는지: 코드 칸에서 '확인'을 누르면 typed=1 이 붙음 → 없으면 링크(또는 돌아온 화면)
+    # 링크로 맞는 코드가 왔으면 코드 칸은 접고 바로 관계 고르기부터
+    from_link = code_state == 'ok' and request.GET.get('typed') != '1'
+
     # 예시: ?login=1 이면 로그인(또는 가입)을 마치고 돌아온 상태 (실제는 request.user.is_authenticated)
     logged_in = request.GET.get('login') == '1'
 
@@ -613,11 +630,12 @@ def family_join(request):
     context = {
         'code': code,
         'code_state': code_state,
+        'from_link': from_link,
         'tries_left': tries_left,
         # ① 초대장: 코드가 맞을 때만 (틀린 코드로 남의 가족 이름을 알 수 없게)
         'invite': {
             'from': '서아 엄마',
-            'group_name': '서아네 가족',
+            'group_name': EXAMPLE_GROUP_NAME,
             'until': '12.18 21:00',
         } if code_state == 'ok' else None,
         'relation_chips': RELATION_CHIPS,
@@ -629,7 +647,11 @@ def family_join(request):
         'signup_url': signup_url,
         'login_url': login_url,
     }
-    return render(request, 'album/family_join.html', context)
+    response = render(request, 'album/family_join.html', context)
+    # 주소에 코드가 있으니, 다른 사이트로 갈 때는 주소(Referer)를 넘기지 않음
+    # (우리 사이트 안에서는 넘김 → 'no-referrer' 로 하면 Django CSRF 확인이 막혀서 403)
+    response['Referrer-Policy'] = 'same-origin'
+    return response
 
 
 # ─────────────────────────────────────────────

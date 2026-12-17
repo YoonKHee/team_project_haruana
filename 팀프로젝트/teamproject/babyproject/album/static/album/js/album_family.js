@@ -26,6 +26,22 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   });
 
+  // 공유하기: 휴대폰이면 공유창(카톡 · 문자), 공유창이 없으면 링크 복사
+  const shareBtn = document.querySelector('.share-btn');
+  const shareNote = document.getElementById('share-note');
+  if (shareBtn) {
+    shareBtn.addEventListener('click', function () {
+      const url = shareBtn.dataset.shareUrl;
+      const text = shareBtn.dataset.shareText;
+      if (navigator.share) {
+        navigator.share({ title: '하루안아 가족 초대', text: text, url: url }).catch(function () {});
+        return;
+      }
+      if (navigator.clipboard) navigator.clipboard.writeText(text + '\n' + url);
+      shareNote.textContent = '✓ 초대 문구와 링크를 복사했어요. 카톡이나 문자에 붙여 넣어 주세요';
+    });
+  }
+
   // 코드 · 링크 복사
   document.querySelectorAll('[data-copy]').forEach(function (btn) {
     btn.addEventListener('click', function () {

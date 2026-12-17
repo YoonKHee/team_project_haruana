@@ -39,9 +39,14 @@
           <p class="invite-code">{{ new_code }}</p>
           <small>{{ new_code_until }}까지 쓸 수 있어요 · 이 화면을 나가면 코드를 다시 볼 수 없어요</small>
         </div>
+        <!-- 공유하기: 휴대폰 공유창(카톡 · 문자) / 공유창이 없는 PC 는 링크 복사로 대신 (album_family.js) -->
         <div class="invite-actions">
-          <button type="button" class="btn btn-primary btn-small" data-copy="{{ new_code }}">코드 복사</button>
-          <button type="button" class="btn btn-outline btn-small" data-copy="링크 자리">링크 복사</button>
+          <button type="button" class="btn btn-primary share-btn" data-share-url="{{ share_link }}" data-share-text="{{ share_text }}">공유하기</button>
+          <div class="invite-sub">
+            <button type="button" class="btn btn-outline btn-small" data-copy="{{ share_link }}">링크 복사</button>
+            <button type="button" class="btn btn-outline btn-small" data-copy="{{ new_code }}">코드 복사</button>
+          </div>
+          <small class="share-note" id="share-note" aria-live="polite">링크를 받은 가족은 누르기만 하면 코드가 채워져요</small>
         </div>
       </div>
     {% else %}

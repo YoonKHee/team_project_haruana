@@ -8,4 +8,5 @@ app_name = 'allergy'
 urlpatterns = [
     path('', views.allergy_home, name='home'),   # B01 알레르기 홈 → /allergy/
     path('upload/', views.result_upload, name='upload'),   # B02 결과지 올리기 → /allergy/upload/
+    path('result/<uuid:public_id>/', views.result_check, name='result'),   # B03 읽은 결과 확인 → /allergy/result/<UUID>/
 ]

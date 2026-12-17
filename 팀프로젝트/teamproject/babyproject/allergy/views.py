@@ -1,5 +1,7 @@
 from django.shortcuts import render, redirect
+from django.http import Http404
 from datetime import date
+import uuid
 
 # ─────────────────────────────────────────────
 # B01 알레르기 홈  (주소: /allergy/)
@@ -34,6 +36,9 @@ EXAMPLE_EXCLUDED = [
 
 
 def allergy_home(request):
+    if request.method == 'POST':
+        # 쉬는 재료 추가 (#add-food · B03 저장 후 #add-ask) → (모델 연결 후) ExcludedFood 저장
+        return redirect('allergy:home')
     reason_names = dict(REASONS)
     excluded = [dict(f, reason_name=reason_names[f['reason']]) for f in EXAMPLE_EXCLUDED]
     context = {
@@ -45,6 +50,8 @@ def allergy_home(request):
         'emergency_signs': EMERGENCY_SIGNS,
         'today': date.today(),
         'parent_name': '서아 엄마',
+        # B03 에서 저장하고 돌아왔을 때 (한 번만 보여 주고 지움)
+        'saved': request.session.pop('allergy_saved', None),
     }
     return render(request, 'allergy/allergy_home.html', context)
 
@@ -88,7 +95,7 @@ def result_upload(request):
             # (모델 · OCR 연결 후) 파일을 디스크에 저장하지 않고 메모리에서:
             #   EXIF 지우기 → 모서리 찾아 펴기(OpenCV) → 글자 읽기(서버 OCR) → 개인정보 가리기
             #   → 가린 사본만 저장 → B03 읽은 결과 확인으로 이동
-            return redirect('allergy:upload')   # 지금은 B03 이 없어서 같은 화면으로
+            return redirect('allergy:result', public_id=EXAMPLE_RESULT_ID)   # 지금은 예시 결과로
 
     context = {
         'errors': errors,
@@ -97,3 +104,128 @@ def result_upload(request):
         'emergency_signs': EMERGENCY_SIGNS,
     }
     return render(request, 'allergy/result_upload.html', context)
+
+
+# ─────────────────────────────────────────────
+# B03 읽은 결과 확인  (주소: /allergy/result/<UUID>/)
+# ① 읽기 단계: 글자 읽기 → 개인정보 가리기 → 항목 찾기 → 확인하기
+# ② 가린 사본: 작게 보여 주고 누르면 크게 (#masked-view) · 원본은 저장 안 함
+# ③ 읽은 결과: 재료 · 수치(kU/L) · Class 표 → 숫자를 누르면 그 자리에서 고침, 수치를 고치면 Class 자동 계산
+# ④ 다시 봐 주세요: 흐릿하게 읽힌 줄 표시 (부모가 결과지와 비교)
+# ⑤ 빠진 재료 추가 (B04 직접 입력)   ⑥ 확인했어요 · 저장 → B01 (새 양성 재료가 있으면 쉬는 재료에 추가할지 한 번 물음)
+# - 부모가 확인한 값만 저장 (OCR 값을 그대로 저장하지 않음)
+# - 결과지 글자는 우리 서버 안에서만 읽음 (외부 AI · 클라우드로 보내지 않음)
+# (모델 연결 후: TestResult(public_id, child, day, kind, masked_image) + TestItem(name, value, unit, klass, checked))
+# ─────────────────────────────────────────────
+# Class 기준 (ImmunoCAP 등 많이 쓰는 기준 · kU/L) — 검사 기기마다 조금 다를 수 있어 참고용
+CLASS_RANGES = [
+    (0, None, 0.35, '0.35 미만'),
+    (1, 0.35, 0.7, '0.35 ~ 0.7'),
+    (2, 0.7, 3.5, '0.7 ~ 3.5'),
+    (3, 3.5, 17.5, '3.5 ~ 17.5'),
+    (4, 17.5, 50, '17.5 ~ 50'),
+    (5, 50, 100, '50 ~ 100'),
+    (6, 100, None, '100 이상'),
+]
+POSITIVE_FROM = 2          # Class 2 이상이면 '쉬는 재료에 추가할까요?' 를 물어봄 (판단이 아니라 안내)
+READ_STEPS = ['글자 읽기', '개인정보 가리기', '항목 찾기', '확인하기']
+
+
+def value_to_class(value):
+    """수치(kU/L) → Class (위 기준표 그대로 · JS 와 같은 규칙)"""
+    for klass, low, high, _ in CLASS_RANGES:
+        if (low is None or value >= low) and (high is None or value < high):
+            return klass
+    return 0
+
+
+# 예시 결과 1건 (실제는 B02 에서 올린 결과지마다 하나씩 생김)
+EXAMPLE_RESULT_ID = uuid.uuid5(uuid.NAMESPACE_URL, 'haruana-example-allergy-result/2026-11-20')
+EXAMPLE_RESULT = {
+    'day': date(2026, 11, 20),
+    'kind': '혈액 검사',
+    'pages': 1,
+    # unsure=True: 흐릿하게 읽혀서 부모가 꼭 봐야 하는 줄
+    'items': [
+        {'name': '달걀흰자', 'value': '5.12', 'klass': 3, 'unsure': False},
+        {'name': '우유', 'value': '1.88', 'klass': 2, 'unsure': False},
+        {'name': '대두', 'value': '0.41', 'klass': 1, 'unsure': False},
+        {'name': '밀', 'value': '0.32', 'klass': 0, 'unsure': True},
+        {'name': '땅콩', 'value': '0.20', 'klass': 0, 'unsure': False},
+    ],
+}
+
+
+def check_result_items(post):
+    """POST 로 온 줄들을 읽고 검사 → (줄 목록, 안내 문구 목록)"""
+    items, errors = [], []
+    names = post.getlist('name')
+    values = post.getlist('value')
+    klasses = post.getlist('klass')
+    unsures = set(post.getlist('unsure'))          # 아직 '다시 봐 주세요' 인 줄 번호
+    for i, (name, value, klass) in enumerate(zip(names, values, klasses)):
+        name, value = name.strip(), value.strip()
+        row = {'name': name, 'value': value, 'klass': klass, 'unsure': str(i) in unsures, 'error': ''}
+        try:
+            number = float(value)
+            if number < 0:
+                raise ValueError
+            row['klass'] = int(klass) if klass.isdigit() and 0 <= int(klass) <= 6 else value_to_class(number)
+        except ValueError:
+            row['error'] = '숫자로 적어 주세요 (예: 0.41)'
+            errors.append(f'{name or str(i + 1) + "번째 줄"}: 수치를 숫자로 적어 주세요')
+        if not name:
+            row['error'] = '재료 이름을 적어 주세요'
+            errors.append(f'{i + 1}번째 줄: 재료 이름이 비어 있어요')
+        items.append(row)
+    if not items:
+        errors.append('저장할 결과가 없어요')
+    return items, errors
+
+
+def result_check(request, public_id):
+    if public_id != EXAMPLE_RESULT_ID:
+        raise Http404('결과를 찾을 수 없어요')     # 없는 결과 · 내 아이 것이 아닌 결과 (모델 연결 후 child__member=request.user 로 거름)
+    result = EXAMPLE_RESULT
+    items = [dict(it) for it in result['items']]
+    errors = []
+
+    if request.method == 'POST':
+        items, errors = check_result_items(request.POST)
+        if not errors:
+            # (모델 연결 후) TestItem 저장 · checked=True
+            # 새 양성 재료 = Class 2 이상인데 아직 쉬는 재료에 없는 것 → B01 에서 추가할지 물어봄
+            already = {f['name'] for f in EXAMPLE_EXCLUDED}
+            new_positive = [it['name'] for it in items if it['klass'] >= POSITIVE_FROM and it['name'] not in already]
+            request.session['allergy_saved'] = {
+                'day': result['day'].strftime('%m.%d'),
+                'count': len(items),
+                'ask': new_positive,
+            }
+            url = redirect('allergy:home')['Location']
+            return redirect(url + ('#add-ask' if new_positive else ''))
+
+    # 이번 결과 한눈에 (Class 2 이상 · 이미 쉬는 재료 · 새 후보) — JS 도 같은 규칙으로 바로 다시 계산
+    excluded_names = [f['name'] for f in EXAMPLE_EXCLUDED]
+    positive = [it['name'] for it in items if isinstance(it['klass'], int) and it['klass'] >= POSITIVE_FROM]
+    glance = {
+        'positive': positive,
+        'already': [n for n in positive if n in excluded_names],
+        'new': [n for n in positive if n not in excluded_names],
+        'excluded': excluded_names,
+    }
+
+    context = {
+        'result': result,
+        'public_id': public_id,
+        'glance': glance,
+        'items': items,
+        'errors': errors,
+        'unsure_count': sum(1 for it in items if it['unsure']),
+        'steps': READ_STEPS,
+        'class_ranges': CLASS_RANGES,
+        'class_ranges_js': [[c, low, high] for c, low, high, _ in CLASS_RANGES],   # JS 자동 계산용 (같은 기준)
+        'class_numbers': CLASS_SCALE,
+        'emergency_signs': EMERGENCY_SIGNS,
+    }
+    return render(request, 'allergy/result_check.html', context)

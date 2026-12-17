@@ -691,7 +691,8 @@ def family_wait(request):
 
 
 # ─────────────────────────────────────────────
-# A06 오늘의 신문 (부모)  (주소: /album/news/<UUID>/ · /album/news/ 는 가장 최근 신문으로)
+# A06 오늘의 신문 (부모) · A06-1 신문 받아보기 (가족)
+# (주소: /album/news/<UUID>/ — 같은 주소에서 부모는 고치기 · 보내기, 가족은 읽기 전용 · /album/news/ 는 가장 최근 신문으로)
 # ※ 요구사항 정의서에서 '다음 버전 · 선택' 기능 → 지금은 화면 모양만, 기능은 필수 기능 뒤에 붙임
 # ① 호외 띠: 첫 순간이 생긴 날만  ② 헤드라인 · 본문 · 오늘의 사진 (AI 초안 → 부모가 고침)
 # ③ 오늘의 숫자: 수면 · 수유 (팀 생활기록) · 사진 수 · 내일 예보 (AI 예측)
@@ -712,6 +713,7 @@ EXAMPLE_CHILD_NAME = '서아'
 EXAMPLE_NEWS = {
     date(2026, 12, 1): {
         'headline': '할머니가 오신 날, 서아는 하루 종일 방긋',
+        'sent_at': '12.01 20:30',
         'body': ['외할머니가 오신 날, 서아는 낯가림도 없이 할머니 품에서 한참을 웃었다.'],
         'caption': '할머니 품에 안긴 서아 (사진 · 외할머니)',
         'numbers': {'sleep': '13시간 10분', 'feed': 8, 'tomorrow': '오후 1시'},
@@ -724,6 +726,7 @@ EXAMPLE_NEWS = {
     },
     date(2026, 12, 2): {
         'headline': '첫 이유식, 쌀미음 한 숟가락',
+        'sent_at': '12.02 21:05',
         'body': ['서아가 처음으로 쌀미음을 먹었다. 첫 숟가락에 얼굴을 찡그렸지만 곧 입을 벌렸다.'],
         'caption': '첫 숟가락을 먹는 서아 (사진 · 엄마)',
         'numbers': {'sleep': '13시간', 'feed': 7, 'tomorrow': '오전 10시'},
@@ -773,25 +776,51 @@ def news_latest(request):
     return redirect('album:news', public_id=news_id(max(EXAMPLE_NEWS)))
 
 
+# 예시: 사진 번호별 공개 범위 (나머지는 '가족 모두') → 실제는 Photo.visibility
+EXAMPLE_PHOTO_SCOPE = {3: '나만 보기', 8: '나만 보기', 11: '친가만'}
+# A06-1 식단을 가릴 때 문구 (알레르기 같은 의료 정보는 드러내지 않음)
+MEAL_LOCK_TEXT = '식단은 서아 엄마가 열어 주면 볼 수 있어요'
+
+
 def news_detail(request, public_id):
     day = find_example_news(public_id)
     if day is None:
         raise Http404('신문을 찾을 수 없어요')   # 없는 신문 · 내 아이가 아닌 신문
     news = EXAMPLE_NEWS[day]
 
-    # ⑧ 지난 · 다음 신문 (날짜 순)
-    days = sorted(EXAMPLE_NEWS)
+    # 부모면 A06 (고치기 · 보내기), 가족이면 A06-1 (읽기 전용) — 같은 주소, 같은 신문
+    # 예시: ?as=family 이면 가족 화면 (실제는 FamilyGroup.parents / FamilyMember 로 판단)
+    is_family = request.GET.get('as') == 'family'
+    if is_family and not news.get('sent_at'):
+        raise Http404('아직 보내지 않은 신문이에요')   # 가족은 보낸 신문만
+    # A06-1 ③ 식단: '빼는 재료' 권한(perm_allergy_view, 기본 켜짐)이 있는 가족만
+    # 예시: ?perm=0 이면 부모가 끈 가족
+    can_see_meals = not is_family or request.GET.get('perm') != '0'
+    keep_q = '?' + urlencode({k: v for k, v in (('as', 'family'), ('perm', request.GET.get('perm')))
+                              if v}) if is_family else ''   # 미리보기용: 신문을 넘겨도 가족 화면 유지
+
+    # ⑧ 지난 · 다음 신문 (날짜 순 · 가족은 보낸 신문만)
+    days = sorted(d for d in EXAMPLE_NEWS if not is_family or EXAMPLE_NEWS[d].get('sent_at'))
     i = days.index(day)
     prev_day = days[i - 1] if i > 0 else None
     next_day = days[i + 1] if i < len(days) - 1 else None
+    latest_sent = max(d for d in EXAMPLE_NEWS if EXAMPLE_NEWS[d].get('sent_at'))
+    month_list = [{'id': news_id(d), 'day': d, 'headline': EXAMPLE_NEWS[d]['headline'],
+                   'is_new': d == latest_sent, 'is_now': d == day}
+                  for d in reversed(days) if (d.year, d.month) == (day.year, day.month)]
 
-    # 그날 사진 (사진 바꾸기 창에 보여줌)
+    # 그날 사진 (사진 바꾸기 창: '가족 모두' 사진만 고를 수 있음 → 가족이 못 보는 사진이 신문에 실리지 않게)
     count = EXAMPLE_PHOTOS.get((day.year, day.month), {}).get(day.day, 0)
     photos = example_day_photos(day, count)
+    for p in photos:
+        p['scope'] = EXAMPLE_PHOTO_SCOPE.get(p['no'], '')
 
-    edit_mode = request.GET.get('edit') == '1'
+    edit_mode = request.GET.get('edit') == '1' and not is_family
     if request.method == 'POST':
+        if is_family:
+            raise Http404   # 가족은 고치기 · 보내기 불가 (실제는 403)
         # 글 저장 · 사진 바꾸기 · 가족에게 보내기 (모델 연결 후 저장)
+        # 사진 바꾸기: visibility='family' 사진만 받음
         # 보내기: 승인된 가족 중 '앨범 보기' 권한이 있는 사람에게만 → 알림
         return redirect('album:news', public_id=public_id)
 
@@ -811,8 +840,15 @@ def news_detail(request, public_id):
         'photos': photos,
         'prev': {'id': news_id(prev_day), 'day': prev_day, 'headline': EXAMPLE_NEWS[prev_day]['headline']} if prev_day else None,
         'next': {'id': news_id(next_day), 'day': next_day} if next_day else None,
+        'month_list': month_list,
         'edit_mode': edit_mode,
-        'family_count': 4,   # 보내기 확인 창: 승인된 가족 수 (예시)
+        'family_count': 4,   # 승인된 가족 수 (보내기 확인 창 · 함께 받은 가족)
         'news_id': public_id,
+        # A06-1 (가족 화면)
+        'is_family': is_family,
+        'keep_q': keep_q,
+        'sender': '서아 엄마',
+        'can_see_meals': can_see_meals,
+        'meal_lock_text': MEAL_LOCK_TEXT,
     }
     return render(request, 'album/news_detail.html', context)

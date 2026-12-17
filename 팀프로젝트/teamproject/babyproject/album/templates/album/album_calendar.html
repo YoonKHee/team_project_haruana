@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% comment %}
+  A03 앨범 달력 (주 단위로 이어지는 달력)
+  ① 달과 생후 기간  ② 달 넘기기(‹ › · 위아래 드래그)  ③ 날짜 칸 사진
+  ④ 첫 순간 도장  ⑤ 오늘 표시  ⑥ 이달 요약(위 티켓 · 아래 첫 순간)
+  - 위아래로 넘기면 한 주씩 움직이고, 11월 · 1월도 이어서 보임
+  - 지금 보이는 달이 아닌 칸은 연하게 → 위쪽 달 · 요약도 같이 바뀜 (album_calendar.js)
+  - 사진 있는 날만 누를 수 있음 → A03-1 날짜별 보기 (A03-1 만든 뒤 연결)
+  - 지금은 views.py 의 예시 데이터로 모양만 확인
+{% endcomment %}
+
+{% block script-block %}
+<link rel="stylesheet" href="{% static 'css/fonts.css' %}">
+<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
+<script src="{% static 'album/js/album_calendar.js' %}" defer></script>
+{% endblock script-block %}
+
+{% block container-block %}
+<section class="album-page album-calendar">
+
+  <!-- 화면 제목 -->
+  <div class="page-head">
+    <a href="{% url 'album:home' %}" class="back-btn" aria-label="앨범 홈으로">‹</a>
+    <div>
+      <h2>앨범 달력</h2>
+      <p>위아래로 넘기면 한 주씩 움직여요 · 사진이 있는 날을 누르면 그날 사진을 모아 봐요</p>
+    </div>
+    <!-- 사진 올리기는 따로 버튼으로 (날짜 칸은 사진 보기 전용) -->
+    <a href="{% url 'album:upload' %}" class="btn btn-primary btn-small head-btn">+ 사진 담기</a>
+  </div>
+
+  <div class="calendar">
+
+    <div class="calendar-head">
+      <!-- ② 이전 달 (JS가 있으면 그 달 첫 주로 스크롤, 없으면 주소 이동) -->
+      <a href="{% if m.prev %}?ym={{ m.prev }}{% endif %}" class="month-arrow{% if not m.prev %} is-off{% endif %}"
+         data-go="prev" aria-label="이전 달">‹</a>
+
+      <!-- ① 달과 생후 기간 -->
+      <strong class="big-month" id="cal-month">{{ m.month }}</strong>
+      <div>
+        <p class="calendar-year" id="cal-year">{{ m.year }}년 {{ m.month }}월</p>
+        <p class="calendar-age" id="cal-age">
+          {% if m.is_future %}아직 오지 않은 달이에요{% else %}생후 {{ m.age }}개월 · {{ m.days }}일{% endif %}
+        </p>
+      </div>
+
+      <!-- ② 다음 달 -->
+      <a href="{% if m.next %}?ym={{ m.next }}{% endif %}" class="month-arrow{% if not m.next %} is-off{% endif %}"
+         data-go="next" aria-label="다음 달">›</a>
+
+      <!-- ⑥ 이달 요약 (티켓) -->
+      <dl class="ticket month-ticket">
+        <div><dt>올린 사진</dt><dd id="cal-photos">{{ m.photos }}장</dd></div>
+        <div><dt>기록한 날</dt><dd id="cal-days">{{ m.photo_days }}일</dd></div>
+        <div><dt>첫 순간</dt><dd id="cal-firsts">{{ m.firsts|length }}개</dd></div>
+      </dl>
+    </div>
+
+    <!-- 요일 (고정) -->
+    <div class="week-head">
+      {% for w in weekdays %}<span>{{ w }}</span>{% endfor %}
+    </div>
+
+    <!-- ③ 주 목록 (이 상자 안에서만 위아래로 넘어감) -->
+    <div class="week-scroll" id="week-scroll" data-start="{{ start_ym }}">
+      {% for week in weeks %}
+        <div class="week" data-ym="{{ week.ym }}">
+          {% for cell in week.cells %}
+            {% if cell.count and not cell.is_off %}
+              <!-- 사진 있는 날: 베스트 컷 + 장수 (누르면 날짜별 보기) -->
+              <a href="#" class="day has-photo{% if cell.is_today %} is-today{% endif %}" data-ym="{{ cell.ym }}">
+                <span class="day-thumb">예시</span>
+                <span class="day-num">{% if cell.day == 1 %}{{ cell.month }}.{% endif %}{{ cell.day }}</span>
+                <span class="day-count">{{ cell.count }}장</span>
+                {% if cell.first %}<span class="first-stamp" title="{{ cell.first }}">첫</span>{% endif %}
+              </a>
+            {% else %}
+              <!-- 사진 없는 날 · 미래 · 태어나기 전: 누를 수 없음 -->
+              <span class="day{% if cell.is_off %} is-off{% endif %}{% if cell.is_today %} is-today{% endif %}" data-ym="{{ cell.ym }}">
+                <span class="day-num">{% if cell.day == 1 %}{{ cell.month }}.{% endif %}{{ cell.day }}</span>
+              </span>
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- ⑥ 이달의 첫 순간 (달력 아래 한 줄) -->
+  <div class="first-line">
+    <span class="label" id="cal-first-label">{{ m.month }}월 첫 순간</span>
+    <span id="cal-first-list">
+      {% for f in m.firsts %}
+        <span class="first-item"><span class="first-stamp">첫</span>{{ f.name }} <small>{{ f.date }}</small></span>
+      {% empty %}
+        <span class="empty-text">아직 없어요</span>
+      {% endfor %}
+    </span>
+    <span class="first-note">사진은 AI로 만든 예시 이미지예요 · 개월은 아이 생년월일 기준</span>
+  </div>
+
+  <!-- 달마다 요약 데이터 (JS가 읽음) -->
+  {{ months|json_script:"cal-months" }}
+
+</section>
+{% endblock container-block %}

@@ -668,3 +668,179 @@
   gap: 10px;
   margin-top: 18px;
 }
+
+/* ─────────────────────────────────────────────
+   A03 앨범 달력
+   ───────────────────────────────────────────── */
+/* 달력 (가운데 칸 전체 폭) */
+.calendar {
+  padding: 14px 14px 8px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+/* ② 달 넘기기 화살표 */
+.month-arrow {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 18px;
+  color: var(--deep-green) !important;
+}
+.month-arrow.is-off { color: var(--line) !important; }   /* 태어나기 전 · 다음 달 없음 */
+
+/* ⑥ 이달 요약 티켓 (머리 오른쪽) */
+.month-ticket { position: static; margin-left: auto; }
+.month-ticket > div { padding: 0 12px; }
+
+/* ① 큰 달 숫자 + 생후 기간 */
+.calendar-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.big-month {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 44px;
+  line-height: 1;
+  color: var(--deep-green);
+}
+.calendar-year { margin: 0; font-size: 12px; color: var(--gray-green); }
+.calendar-age { margin: 2px 0 0; font-family: var(--font-title); font-weight: 700; font-size: 15px; }
+
+/* 요일 줄 (고정) + 주 목록 (위아래로 넘어감) */
+.week-head,
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+.week-head { padding: 4px 6px 6px; border-bottom: 1px solid var(--line); }
+.week-head span {
+  text-align: center;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--gray-green);
+}
+.week-head span:first-child { color: var(--forest); }   /* 일요일 */
+
+.week-scroll {
+  position: relative;         /* 주 위치(offsetTop)를 이 상자 기준으로 */
+  height: 480px;              /* 6주가 보이는 높이: 한 주 80px × 6 */
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;   /* 넘기다 멈추면 주 단위로 딱 맞춤 */
+  overscroll-behavior: contain;    /* 바깥 화면까지 같이 스크롤되지 않게 */
+  padding: 0 6px;
+  cursor: grab;
+  user-select: none;
+  scrollbar-width: thin;
+}
+.week-scroll.is-dragging { cursor: grabbing; scroll-snap-type: none; }
+.week {
+  height: 80px;
+  padding-top: 6px;
+  scroll-snap-align: start;
+}
+
+/* 날짜 칸 */
+.day {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  transition: opacity 0.15s;
+}
+.day.is-other { opacity: 0.3; }   /* 지금 보이는 달이 아닌 칸 → 연하게 */
+.day-num {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  z-index: 1;
+  font-size: 13px;
+  font-weight: 600;
+}
+.day.is-off .day-num { color: var(--line); font-weight: 400; }   /* 미래 · 태어나기 전 */
+
+/* ③ 사진 있는 날: 베스트 컷 썸네일 + 장수 */
+.day.has-photo { border: 1px solid var(--line); overflow: hidden; }
+.day-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  background: var(--soft-green);
+  font-size: 11px;
+  color: var(--gray-green);
+}
+.has-photo .day-num {
+  padding: 0 4px;
+  background: var(--white);
+  border-radius: 4px;
+}
+.day-count {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 0 5px;
+  background: var(--deep-green);
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--white);
+}
+
+/* ④ 첫 순간 도장 (작은 동그라미 도장) */
+.first-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--forest);
+  border-radius: 50%;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 10px;
+  color: var(--forest);
+  background: var(--white);
+  transform: rotate(-12deg);
+}
+.day .first-stamp { position: absolute; top: 3px; right: 3px; }
+
+/* ⑤ 오늘: 손으로 그린 듯한 동그라미 */
+.day.is-today .day-num::after {
+  content: '';
+  position: absolute;
+  inset: -5px -8px;
+  border: 2px solid var(--forest);
+  border-radius: 55% 45% 60% 40% / 50% 60% 40% 50%;   /* 일부러 삐뚤게 */
+  transform: rotate(-8deg);
+}
+
+/* ⑥ 이달의 첫 순간 (달력 아래 한 줄) */
+.first-line {
+  display: flex;
+  min-height: 22px;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: var(--box);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.first-line .label {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--deep-green);
+}
+.first-item { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.first-item small { color: var(--gray-green); }
+.empty-text { font-size: 13px; color: var(--gray-green); }
+
+/* 화면 제목 오른쪽 버튼 (A03 사진 담기) */
+.page-head .head-btn { margin-left: auto; min-width: 130px; }
+.first-line #cal-first-list { display: flex; gap: 16px; }
+.first-note { margin-left: auto; font-size: 11px; color: var(--gray-green); }

@@ -60,7 +60,7 @@
 
   <!-- ① 사진 고르기 (여러 장 · 끌어 놓기) -->
   <div class="dropzone">
-    <span class="dropzone-icon">▣</span>
+    <span class="dropzone-icon">{% include 'album/_icon.html' with name='upload' %}</span>
     <div class="dropzone-text">
       <strong>사진을 여기로 끌어 놓거나, 눌러서 여러 장 고르세요</strong>
       <small>jpg · png · heic · 한 장에 10MB까지 · 고른 순서대로 번호가 붙어요</small>
@@ -91,7 +91,7 @@
           {% if item.state == 'done' %}완료
           {% elif item.state == 'uploading' %}올리는 중
           {% elif item.state == 'wait' %}대기
-          {% else %}↻ 다시 올리기{% endif %}
+          {% else %}{% include 'album/_icon.html' with name='retry' %} 다시 올리기{% endif %}
         </span>
       </li>
     {% endfor %}
@@ -110,9 +110,9 @@
   <div class="note">
     <span class="note-label">올리면 알아서 해요</span>
     <ul>
-      <li><span>▦</span>촬영일은 사진 정보(EXIF)에서 읽어요. 없으면 올린 날로 보여줘요</li>
-      <li><span>⌖</span>위치 정보(GPS)는 저장하기 전에 지워요</li>
-      <li><span>◇</span>뒤에서 얼굴 확인 · 안전 검사 후 가족에게 보여요</li>
+      <li><span>{% include 'album/_icon.html' with name='clock' %}</span>촬영일은 사진 정보(EXIF)에서 읽어요. 없으면 올린 날로 보여줘요</li>
+      <li><span>{% include 'album/_icon.html' with name='pin' %}</span>위치 정보(GPS)는 저장하기 전에 지워요</li>
+      <li><span>{% include 'album/_icon.html' with name='shield' %}</span>뒤에서 얼굴 확인 · 안전 검사 후 가족에게 보여요</li>
     </ul>
   </div>
 

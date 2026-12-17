@@ -24,7 +24,7 @@
   <!-- A06-1 ① 받은 알림 띠 (가족) -->
   {% if is_family %}
     <div class="received-band">
-      <span class="bell" aria-hidden="true">✉</span>
+      <span class="bell" aria-hidden="true">{% include 'album/_icon.html' with name='mail' %}</span>
       <p><strong>{{ sender }}가 {{ day|date:"n월 j일" }} 신문을 보냈어요</strong>
         <small>{{ news.sent_at }} · 함께 받은 가족 {{ family_count }}명</small></p>
       <span class="readonly-tag">읽기 전용</span>
@@ -120,7 +120,7 @@
               <h4><span class="sec-pill"><i aria-hidden="true">♡</i>오늘의 식단</span> <small>반응 기록 기준</small></h4>
               {% if not can_see_meals %}
                 <!-- A06-1 ③ 부모가 '빼는 재료' 권한을 끈 가족: 내용 대신 안내 (의료 정보는 드러내지 않음) -->
-                <p class="meal-lock"><span aria-hidden="true">🔒</span>{{ meal_lock_text }}</p>
+                <p class="meal-lock">{% include 'album/_icon.html' with name='lock' %}{{ meal_lock_text }}</p>
               {% else %}
               <ul class="meal-list">
                 {% for m in news.meals %}
@@ -176,7 +176,7 @@
         <a href="{% url 'album:news' news_id %}" class="btn btn-outline">그만두기</a>
         <button type="submit" name="go" value="save" class="btn btn-primary">글 저장</button>
       {% else %}
-        <a href="?edit=1" class="btn btn-outline">✎ 글 고치기</a>
+        <a href="?edit=1" class="btn btn-outline">{% include 'album/_icon.html' with name='pencil' %} 글 고치기</a>
         <a href="#photo-pick" class="btn btn-outline">사진 바꾸기</a>
         <a href="#send-confirm" class="btn btn-primary">{% if news.sent_at %}다시 보내기{% else %}가족에게 보내기{% endif %}</a>
       {% endif %}

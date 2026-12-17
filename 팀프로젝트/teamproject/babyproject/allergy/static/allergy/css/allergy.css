@@ -12,25 +12,26 @@
   --charcoal: #151715;      /* 글자 */
   --gray-green: #60665E;    /* 보조 글자 */
   --box: #F8F9F5;           /* 회색 상자 */
-  --line: #DFE4DA;          /* 구분선 */
+  --line: #E0E4DB;          /* 구분선 */
   --caution-bg: #FBF3E2;    /* 주의 배경 */
   --caution: #6B4E10;       /* 주의 글자 */
 
-  --font-title: 'NanumSquareRound', 'Pretendard', sans-serif;
-  --font-body: 'Pretendard', 'NanumSquareRound', sans-serif;
+  --font-title: 'SUIT Variable', 'Pretendard', sans-serif;   /* 가이드 v2.0: 제목·본문 같은 글꼴 */
+  --font-body: 'SUIT Variable', 'Pretendard', sans-serif;
 
   display: flex;
   flex-direction: column;
   gap: 14px;
   font-family: var(--font-body);
-  font-size: 14px;
+  font-size: 15px;
+  letter-spacing: -0.025em;   /* 가이드 v2.0 기본 본문 */
   color: var(--charcoal);
 }
 .allergy-page a { color: inherit; text-decoration: none; }
 
 /* 제목 + ① 결과지 올리기 */
 .al-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.al-head h2 { margin: 0; font-family: var(--font-title); font-weight: 800; font-size: 22px; }
+.al-head h2 { margin: 0; font-family: var(--font-title); font-weight: 800; font-size: 24px; letter-spacing: -0.04em; }   /* 가이드 v2.0 페이지 제목 */
 .al-head p { margin: 4px 0 0; font-size: 13px; color: var(--gray-green); }
 .upload-btn {
   display: flex;
@@ -52,7 +53,7 @@
   gap: 14px;
   padding: 20px 22px;
   background: var(--deep-green);
-  border-radius: 16px;
+  border-radius: 13px;
   color: var(--white) !important;
 }
 .cta-icon { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; background: rgba(255, 255, 255, 0.15); border-radius: 50%; font-size: 20px; }
@@ -160,14 +161,17 @@
 }
 
 /* 버튼 */
-.al-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 100px; height: 40px; padding: 0 16px; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer; }
+.al-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 100px; height: 42px; padding: 0 18px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }   /* 가이드 v2.0 버튼 */
 .al-btn-primary { background: var(--deep-green); border: none; color: var(--white) !important; }
-.al-btn-outline { background: var(--white); border: 1px solid var(--deep-green); color: var(--deep-green) !important; }
+.al-btn-outline { background: var(--white); border: 1px solid #C9D8C3; color: var(--deep-green) !important; }
+.al-btn-primary:hover { background: var(--forest); }
+.al-btn-outline:hover { background: var(--soft-green); }
+.allergy-page :focus-visible { outline: 3px solid #83A676; outline-offset: 3px; }
 
 /* 작은 창: 주소가 #add-food · #family-view 일 때만 보임 (JS 없음) */
 .modal { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: rgba(21, 23, 21, 0.35); }
 .modal:target { display: flex; }
-.modal-box { width: min(420px, 92vw); padding: 20px 22px; background: var(--white); border-radius: 14px; }
+.modal-box { width: min(420px, 92vw); padding: 20px 22px; background: var(--white); border-radius: 13px; }
 .modal-box h3 { margin: 0 0 12px; font-family: var(--font-title); font-weight: 800; font-size: 17px; }
 .modal-hint { margin: 10px 0 0; font-size: 12px; line-height: 1.6; color: var(--gray-green); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
@@ -236,7 +240,7 @@
   gap: 14px;
   padding: 22px 16px 24px;
   background: #2C3A25;
-  border-radius: 16px;
+  border-radius: 13px;
 }
 .stage-tip { padding: 4px 12px; background: var(--sage); border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--deep-green); }
 .guide-frame { position: relative; width: 400px; height: 260px; display: flex; align-items: center; justify-content: center; }

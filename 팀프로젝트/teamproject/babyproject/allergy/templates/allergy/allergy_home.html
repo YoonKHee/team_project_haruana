@@ -24,14 +24,14 @@
       <p>서아 · 필요할 때 바로 기록하고 확인해요</p>
     </div>
     <a href="{% url 'allergy:upload' %}" class="upload-btn">  <!-- B02 결과지 올리기 -->
-      <span class="upload-icon" aria-hidden="true">⇪</span>
+      <span class="upload-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='upload' %}</span>
       <span><strong>결과지 올리기</strong><small>사진 · PDF · 직접 입력</small></span>
     </a>
   </div>
 
   <!-- ② 반응 기록하기 (가장 크게) -->
   <a href="#" class="reaction-cta">  <!-- B05 반응 기록 -->
-    <span class="cta-icon" aria-hidden="true">✎</span>
+    <span class="cta-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='pencil' %}</span>
     <span class="cta-text">
       <strong>먹고 나서 반응이 있었나요?</strong>
       <small>먹은 음식 · 시각 · 증상을 1분 안에 남겨요</small>
@@ -44,7 +44,7 @@
   {% include 'allergy/_clinic.html' %}
 
   <!-- ⑥ 참고용 문구 -->
-  <p class="al-note">ⓘ 검사 결과는 참고용이에요 · 진단이 아니에요 · 꼭 전문의와 상담해요</p>
+  <p class="al-note">{% include 'allergy/_icon.html' with name='info' %} 검사 결과는 참고용이에요 · 진단이 아니에요 · 꼭 전문의와 상담해요</p>
 
   {% include 'allergy/_emergency.html' %}
 
@@ -87,7 +87,7 @@
         <div class="fp-chips">
           {% for f in excluded %}<span>{{ f.name }}</span>{% endfor %}
         </div>
-        <small class="fp-lock">🔒 검사 결과 · 수치는 부모만 볼 수 있어요</small>
+        <small class="fp-lock">{% include 'allergy/_icon.html' with name='lock' %} 검사 결과 · 수치는 부모만 볼 수 있어요</small>
       </div>
       <p class="modal-hint">'빼는 재료'를 끈 가족에게는 이 목록도 보이지 않아요 (앨범 › 가족 관리).</p>
       <div class="modal-actions">

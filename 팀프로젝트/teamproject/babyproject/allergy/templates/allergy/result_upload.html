@@ -41,15 +41,15 @@
     <div class="up-ways">
       <label class="up-way">
         <input type="file" name="files" accept="image/jpeg,image/png" capture="environment" class="up-input">
-        <span class="up-way-icon" aria-hidden="true">◉</span>찍기
+        <span class="up-way-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='camera' %}</span>찍기
       </label>
       <label class="up-way">
         <input type="file" name="files" accept="image/jpeg,image/png" multiple class="up-input">
-        <span class="up-way-icon" aria-hidden="true">▣</span>사진 고르기
+        <span class="up-way-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='image' %}</span>사진 고르기
       </label>
       <label class="up-way">
         <input type="file" name="files" accept="application/pdf" multiple class="up-input">
-        <span class="up-way-icon" aria-hidden="true">▤</span>PDF 올리기
+        <span class="up-way-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='file' %}</span>PDF 올리기
       </label>
       <small class="up-limit">최대 {{ max_files }}장 · 한 장 {{ max_mb }}MB까지</small>
     </div>
@@ -78,7 +78,7 @@
 
     <!-- ⑤ 개인정보 안내 -->
     <div class="privacy-box">
-      <p class="privacy-title">🔒 개인정보는 이렇게 다뤄요</p>
+      <p class="privacy-title">{% include 'allergy/_icon.html' with name='lock' %} 개인정보는 이렇게 다뤄요</p>
       <dl>
         <div><dt>이름 · 생년월일 · 등록번호</dt><dd>자동으로 가려요</dd></div>
         <div><dt>원본 사진</dt><dd>저장하지 않아요</dd></div>

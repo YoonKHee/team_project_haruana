@@ -7,7 +7,7 @@
   ④ 첫 순간 도장  ⑤ 오늘 표시  ⑥ 이달 요약(위 티켓 · 아래 첫 순간)
   - 위아래로 넘기면 한 주씩 움직이고, 11월 · 1월도 이어서 보임
   - 지금 보이는 달이 아닌 칸은 연하게 → 위쪽 달 · 요약도 같이 바뀜 (album_calendar.js)
-  - 사진 있는 날만 누를 수 있음 → A03-1 날짜별 보기 (A03-1 만든 뒤 연결)
+  - 사진 있는 날만 누를 수 있음 → A03-1 날짜별 보기
   - 지금은 views.py 의 예시 데이터로 모양만 확인
 {% endcomment %}
 
@@ -71,7 +71,7 @@
           {% for cell in week.cells %}
             {% if cell.count and not cell.is_off %}
               <!-- 사진 있는 날: 베스트 컷 + 장수 (누르면 날짜별 보기) -->
-              <a href="#" class="day has-photo{% if cell.is_today %} is-today{% endif %}" data-ym="{{ cell.ym }}">
+              <a href="{% url 'album:day' cell.iso %}" class="day has-photo{% if cell.is_today %} is-today{% endif %}" data-ym="{{ cell.ym }}">
                 <span class="day-thumb">예시</span>
                 <span class="day-num">{% if cell.day == 1 %}{{ cell.month }}.{% endif %}{{ cell.day }}</span>
                 <span class="day-count">{{ cell.count }}장</span>

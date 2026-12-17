@@ -1,5 +1,6 @@
 # render: 템플릿(html)에 데이터를 채워서 완성된 화면으로 돌려주는 함수
 from django.shortcuts import render
+from django.http import Http404   # 없는 페이지(404) 알리기
 
 import calendar             # 달력 칸 만들기 (파이썬 기본 모듈)
 from datetime import date, timedelta   # 날짜 계산 · 하루씩 더하기
@@ -227,6 +228,7 @@ def album_calendar(request):
             ym = f'{day.year}-{day.month:02d}'
             cells.append({
                 'ym': ym,
+                'iso': day.isoformat(),          # 날짜별 보기 주소용 (2026-12-07)
                 'month': day.month,
                 'day': day.day,
                 'count': EXAMPLE_PHOTOS.get((day.year, day.month), {}).get(day.day, 0),
@@ -267,3 +269,113 @@ def album_calendar(request):
         'm': months[start_ym],            # 처음 화면에 찍어 둘 달 (JS 없이도 보이게)
     }
     return render(request, 'album/album_calendar.html', context)
+
+
+# ─────────────────────────────────────────────
+# A03-1 날짜별 보기  (주소: /album/day/2026-12-07/)
+# ① 날짜 · 생후 일수 (‹ › 는 사진 있는 이전 · 다음 날)  ② 하루 메모 (부모만 씀)
+# ③ 확인 필요 메모  ④ 장소 · 활동 분류 칩  ⑤ 그날 베스트 컷
+# ⑥ 그날 사진 전체 (시간순, 가족이 올린 사진엔 이름)  ⑦ 사진 정보 · 태그 고치기
+# 지금은 예시 데이터로 화면 모양만 확인
+# (모델 연결 후: get_object_or_404 대신 내 아이 사진만 → child__member=request.user)
+# ─────────────────────────────────────────────
+
+# 태그 종류 (DB에는 코드, 화면에는 이름)
+PLACES = {'home': '집', 'out': '외출'}
+ACTIVITIES = {'meal': '식사', 'play': '놀이', 'sleep': '잠', 'etc': '기타'}
+
+# 예시 하루 메모 (아이 1명 · 하루 1개)
+EXAMPLE_MEMOS = {
+    date(2026, 12, 7): '처음으로 혼자 뒤집었어요! 외할머니도 영상 통화로 같이 봤어요.',
+}
+# 예시: 확인이 필요한 사진 수 (A08 에 있는 사진)
+EXAMPLE_REVIEW = {date(2026, 12, 7): 1}
+
+
+def example_day_photos(day, count):
+    """그날 예시 사진 만들기 (시간순) — 모델 연결 후 DB 조회로 바꿈"""
+    pattern = [
+        ('08:05', 'home', 'meal', '엄마'), ('09:12', 'home', 'meal', '엄마'),
+        ('10:30', 'home', 'play', '아빠'), ('11:48', 'home', 'sleep', '엄마'),
+        ('13:40', 'home', 'play', '엄마'), ('14:15', 'out', 'etc', '외할머니'),
+        ('15:02', 'out', 'play', '엄마'), ('16:25', 'out', 'etc', '아빠'),
+        ('17:30', 'home', 'meal', '엄마'), ('18:10', 'home', 'play', '외할머니'),
+        ('19:40', 'home', 'etc', '엄마'), ('20:30', 'home', 'sleep', '아빠'),
+    ]
+    photos = []
+    for no, (time, place, act, who) in enumerate(pattern[:count], start=1):
+        photos.append({
+            'no': no, 'time': time,
+            'place': place, 'place_name': PLACES[place],
+            'activity': act, 'activity_name': ACTIVITIES[act],
+            'uploader': who, 'is_mine': who == '엄마',   # 내가 올린 사진엔 이름 표시 안 함
+            'is_best': False,
+        })
+    if photos:
+        photos[min(4, len(photos) - 1)]['is_best'] = True   # 예시: 5번째를 베스트 컷으로
+    return photos
+
+
+def album_day(request, day):
+    # 주소의 날짜 읽기 (잘못된 날짜면 404)
+    try:
+        day = date.fromisoformat(day)
+    except ValueError:
+        raise Http404('날짜가 올바르지 않아요')
+
+    count = EXAMPLE_PHOTOS.get((day.year, day.month), {}).get(day.day, 0)
+    if count == 0 or day > date.today():
+        raise Http404('이 날은 사진이 없어요')   # 사진 없는 날은 달력에서 누를 수 없음
+
+    birth = EXAMPLE_BIRTH
+    photos = example_day_photos(day, count)
+
+    # ① 사진 있는 이전 · 다음 날 (빈 날은 건너뜀)
+    photo_days = sorted(
+        date(y, m, d)
+        for (y, m), days in EXAMPLE_PHOTOS.items()
+        for d in days
+        if date(y, m, d) <= date.today()
+    )
+    idx = photo_days.index(day)
+    prev_day = photo_days[idx - 1] if idx > 0 else None
+    next_day = photo_days[idx + 1] if idx < len(photo_days) - 1 else None
+
+    # ④ 장면 칩: ?scene=meal 처럼 고르면 그 장면만 (all = 전체)
+    scene = request.GET.get('scene', 'all')
+    scenes = [{'code': 'all', 'name': '전체', 'count': len(photos)}]
+    for code, name in list(PLACES.items()) + list(ACTIVITIES.items()):
+        n = sum(1 for p in photos if code in (p['place'], p['activity']))
+        if n:
+            scenes.append({'code': code, 'name': name, 'count': n})
+    if scene not in [s['code'] for s in scenes]:
+        scene = 'all'
+    shown = photos if scene == 'all' else [p for p in photos if scene in (p['place'], p['activity'])]
+
+    # ⑤ ⑦ 고른 사진: ?p=3 (없거나 잘못되면 베스트 컷)
+    best = next(p for p in photos if p['is_best'])
+    try:
+        current = next(p for p in photos if p['no'] == int(request.GET.get('p', best['no'])))
+    except (ValueError, StopIteration):
+        current = best
+
+    weekday = '월화수목금토일'[day.weekday()]
+    context = {
+        'day': day,
+        'day_label': f'{day.month}월 {day.day}일 {weekday}요일',
+        'age_days': (day - birth).days + 1,          # 생후 일수 (태어난 날 = 1일)
+        'calendar_ym': f'{day.year}-{day.month:02d}',
+        'prev_day': prev_day,
+        'next_day': next_day,
+        'memo': EXAMPLE_MEMOS.get(day, ''),          # ② 하루 메모
+        'can_edit_memo': True,                       # 부모만 True (가족은 읽기만)
+        'review_count': EXAMPLE_REVIEW.get(day, 0),  # ③ 확인 필요
+        'scenes': scenes,
+        'scene': scene,
+        'photos': shown,
+        'total': len(photos),
+        'current': current,
+        'places': PLACES,
+        'activities': ACTIVITIES,
+    }
+    return render(request, 'album/album_day.html', context)

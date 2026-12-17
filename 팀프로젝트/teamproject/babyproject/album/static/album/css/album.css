@@ -844,3 +844,170 @@
 .page-head .head-btn { margin-left: auto; min-width: 130px; }
 .first-line #cal-first-list { display: flex; gap: 16px; }
 .first-note { margin-left: auto; font-size: 11px; color: var(--gray-green); }
+
+/* ─────────────────────────────────────────────
+   A03-1 날짜별 보기
+   ───────────────────────────────────────────── */
+/* ① 사진 있는 이전 · 다음 날 */
+.day-nav { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.day-nav-text { font-size: 12px; color: var(--gray-green); }
+
+/* ② 하루 메모 (메모지 + 라벨) */
+.day-memo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 0;
+  padding: 16px 14px 10px;
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+.day-memo input {
+  flex: 1;
+  height: 36px;
+  padding: 0 4px;
+  border: none;
+  border-bottom: 1px dashed var(--sage);   /* 줄 노트 느낌 */
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  color: var(--charcoal);
+  outline: none;
+}
+.day-memo input:focus { border-bottom-color: var(--deep-green); }
+.day-memo p { margin: 0; font-size: 15px; }
+
+/* ③ 확인 필요 메모 */
+.review-note {
+  margin: 0;
+  padding: 8px 14px;
+  background: #FBF3E2;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #6B4E10;
+}
+
+/* ⑤ 고른 사진 + ⑦ 정보 */
+.day-body {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  gap: 28px;
+  align-items: start;
+  padding: 20px 24px;
+  background-color: var(--box);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.day-photo { display: block; transform: rotate(-2deg); }
+.day-photo .photo-empty { width: 100%; aspect-ratio: 1 / 1; }
+.day-photo-cap {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--gray-green);
+}
+.day-photo-cap small { color: var(--deep-green); font-weight: 700; }
+.best-label {
+  position: absolute;
+  top: 18px;
+  left: -8px;
+  z-index: 1;
+  padding: 3px 10px;
+  background: var(--deep-green);
+  color: var(--white);
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.photo-info .label {
+  margin: 0 0 6px;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--deep-green);
+}
+.photo-info .label small {
+  margin-left: 6px;
+  font-family: var(--font-body);
+  font-weight: 400;
+  color: var(--gray-green);
+}
+.info-list { margin: 0 0 16px; padding: 8px 14px; background: var(--white); border: 1px solid var(--line); }
+.info-list > div { display: flex; justify-content: space-between; padding: 4px 0; }
+.info-list dt { color: var(--gray-green); }
+.info-list dd { margin: 0; font-weight: 600; }
+
+/* ⑦ 태그 칩 (눌러서 바로 바꿈) */
+.tag-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.tag-kind { width: 36px; font-size: 12px; color: var(--gray-green); }
+.tag-chip {
+  padding: 5px 14px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.tag-chip input { display: none; }
+.tag-chip:has(input:checked) { background: var(--soft-green); border-color: var(--deep-green); color: var(--deep-green); font-weight: 700; }
+.info-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.info-actions small { font-size: 12px; color: var(--gray-green); }
+
+/* ④ 장소 · 활동 칩 */
+.scene-chips { display: flex; gap: 6px; margin-top: 4px; }
+.scene-chip {
+  padding: 5px 14px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 13px;
+}
+.scene-chip small { margin-left: 2px; color: var(--gray-green); }
+.scene-chip.is-current { background: var(--deep-green); border-color: var(--deep-green); color: var(--white) !important; }
+.scene-chip.is-current small { color: var(--sage); }
+
+/* ⑥ 그날 사진 전체 (옆으로 넘김) */
+.day-strip {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 8px 8px 2px;   /* 위 · 오른쪽 여백: 이름 라벨이 잘리지 않게 */
+  list-style: none;
+  overflow-x: auto;
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+.day-thumb-item {
+  position: relative;
+  display: block;
+  width: 96px;
+  padding: 5px;
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+.day-thumb-item.is-current { border: 2px solid var(--deep-green); padding: 4px; }
+.thumb-time { display: block; margin-top: 4px; font-size: 12px; color: var(--gray-green); }
+.thumb-best {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-size: 12px;
+  color: var(--forest);
+}
+.thumb-who {                  /* 가족이 올린 사진: 이름 라벨 */
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  padding: 1px 7px;
+  background: var(--sage);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--deep-green);
+  transform: rotate(3deg);
+}

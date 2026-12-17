@@ -23,46 +23,59 @@ from urllib.parse import urlencode     # 돌아올 주소(next) 만들기
 # ─────────────────────────────────────────────
 def album_home(request):     # request: 브라우저가 보낸 요청 정보 (로그인한 사람 등)
 
+    # 오늘의 신문 미리보기 (예시: 12/7 신문 → 실제는 Newspaper 모델에서 오늘 것)
+    today = date(2026, 12, 7)
+    news = EXAMPLE_NEWS.get(today)
+    news_card = None
+    if news:
+        news_card = {
+            'public_id': news_id(today),
+            'extra': news.get('first'),                     # 호외 (첫 순간이 있는 날만)
+            'paper_name': f'{EXAMPLE_CHILD_NAME}일보',
+            'date': f'{today:%Y.%m.%d} {WEEKDAYS[today.weekday()]}',
+            'issue_no': (today - EXAMPLE_BIRTH).days,       # 호수 = 생후 일수
+            'headline': news['headline'],
+            'lead': news['body'][0],
+            'sent': bool(news.get('sent_at')),
+        }
+
     # context: 템플릿에 넘길 데이터 묶음 (딕셔너리)
-    # 템플릿에서는 {{ best.date }} 처럼 '이름.키' 로 꺼내 씀
+    # 템플릿에서는 {{ best.time }} 처럼 '이름.키' 로 꺼내 씀
     context = {
-        # ① 오늘의 베스트 컷 3장 (비슷한 사진 묶음마다 1장)
-        # group_size: 그 묶음에 들어 있는 사진 수 / image_url이 없으면 빈 사진 자리
-        'best_cuts': [
-            {'time': '09:12', 'scene': '식사', 'group_size': 5, 'image_url': None},
-            {'time': '13:40', 'scene': '놀이', 'group_size': 8, 'image_url': None},
-            {'time': '16:25', 'scene': '외출', 'group_size': 4, 'image_url': None},
-        ],
+        # ①② 오늘의 베스트 컷 (오늘 사진을 비슷한 것끼리 묶고 그중 제일 잘 나온 한 장)
+        # group_size: 그 묶음 사진 수 / image_url이 없으면 빈 사진 자리
+        'best': {'date': '12.07', 'place': '거실에서', 'group_size': 8, 'image_url': None},
         # ③ 첫 순간 도장 (없는 날은 None → 도장이 안 보임)
         'first_moment': {'name': '첫 뒤집기', 'date': '12.07'},
         # ④ 오늘 숫자
         'stats': {'photos': 12, 'firsts': 1, 'family': 4},
-        # ⑤ 이번 달 필름
+        # ⑤ 오늘의 신문 미리보기 (신문이 없는 날은 None → 카드 안 보임)
+        'news': news_card,
+        # ⑥ 정리할 사진 (A08 확인이 필요한 사진으로)
+        'cleanup': {'total': 4, 'scene': 3, 'check': 1},
+        # ⑦ 이번 달 필름 (iso: A03-1 날짜별 보기 주소 · 6칸까지 보이고 나머지는 +N)
         'month': 12,
         'month_total': 55,
         'month_days': 10,
         'film': [
-            {'date': '12.01', 'count': 3, 'image_url': None, 'is_today': False},
-            {'date': '12.02', 'count': 5, 'image_url': None, 'is_today': False},
-            {'date': '12.05', 'count': 9, 'image_url': None, 'is_today': False},
-            {'date': '12.07', 'count': 12, 'image_url': None, 'is_today': True},
-            {'date': '12.09', 'count': 3, 'image_url': None, 'is_today': False},
-            {'date': '12.10', 'count': 7, 'image_url': None, 'is_today': False},
+            {'date': '12.01', 'iso': '2026-12-01', 'image_url': None},
+            {'date': '12.02', 'iso': '2026-12-02', 'image_url': None},
+            {'date': '12.05', 'iso': '2026-12-05', 'image_url': None},
+            {'date': '12.07', 'iso': '2026-12-07', 'image_url': None},
+            {'date': '12.09', 'iso': '2026-12-09', 'image_url': None},
+            {'date': '12.10', 'iso': '2026-12-10', 'image_url': None},
         ],
-        # ⑥ 자동 정리 메모
-        'summary': '이번 달은 집에서 놀이하는 사진이 21장으로 제일 많았어요. 확인할 1장은 나만 보기로 뒀어요.',
-        # ⑦ 메뉴 탭 (soft=True면 연한 초록 배경)
+        'film_more': 49,      # 필름에 안 보인 나머지 사진 수 (55 - 6)
+        # ⑧ 앨범 메뉴 (폴더 탭 · color: 탭 색 · icon: album/_icon.html 선 아이콘 이름)
         'tabs': [
-            {'name': '사진 담기', 'desc': '여러 장 한 번에', 'icon': '+', 'soft': False, 'url': 'album:upload'},
-            {'name': '달력', 'desc': '개월별로 보기', 'icon': '▦', 'soft': True, 'url': 'album:calendar'},
-            {'name': '장면별', 'desc': '장소 · 활동', 'icon': '◇', 'soft': False},
-            {'name': '첫 순간', 'desc': '모아 보기', 'icon': '☆', 'soft': False},
-            {'name': '가족 공유', 'desc': '초대 · 권한', 'icon': '♡', 'soft': True, 'url': 'album:family'},
-            {'name': '휴지통', 'desc': '7일 보관', 'icon': '✕', 'soft': False},
+            {'name': '달력', 'desc': '개월별로 보기', 'icon': 'calendar', 'color': 'blue', 'url': 'album:calendar'},
+            {'name': '장면별', 'desc': '장소 · 활동', 'icon': 'scene', 'color': 'green'},
+            {'name': '첫 순간', 'desc': '모아 보기', 'icon': 'first', 'color': 'pink'},
+            {'name': '가족 공유', 'desc': '초대 · 권한', 'icon': 'family', 'color': 'purple', 'url': 'album:family'},
+            {'name': '휴지통', 'desc': '7일 보관', 'icon': 'trash', 'color': 'peach'},
         ],
     }
     # 템플릿 파일 위치: album/templates/ 아래의 album/album_home.html
-    # (브라우저 주소가 아니라, 장고가 찾는 '파일 경로')
     return render(request, 'album/album_home.html', context)
 
 

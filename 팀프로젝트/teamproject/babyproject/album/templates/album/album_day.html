@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends "home/base.html" %}
 {% load static %}
 
 {% comment %}
@@ -11,13 +11,17 @@
   - 지금은 views.py 의 예시 데이터로 모양만 확인
 {% endcomment %}
 
-{% block script-block %}
-<link rel="stylesheet" href="{% static 'css/fonts.css' %}">
-<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
-<script src="{% static 'album/js/album_day.js' %}" defer></script>
-{% endblock script-block %}
+{% block title %}mompa(맘빠) | 앨범{% endblock %}
 
-{% block container-block %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'album/js/album_day.js' %}" defer></script>
+{% endblock %}
+
+{% block content %}
 <section class="album-page album-day">
 
   <!-- ① 날짜 · 생후 일수 + 사진 있는 이전 · 다음 날 -->
@@ -179,4 +183,4 @@
   <p class="footnote">사진은 AI로 만든 예시 이미지예요 · 이름은 가족이 올린 사진에만 붙어요</p>
 
 </section>
-{% endblock container-block %}
+{% endblock content %}

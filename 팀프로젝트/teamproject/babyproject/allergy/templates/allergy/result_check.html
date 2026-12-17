@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends "home/base.html" %}
 {% load static %}
 
 {% comment %}
@@ -9,15 +9,19 @@
   - 지금은 views.py 의 예시 데이터
 {% endcomment %}
 
-{% block script-block %}
-<link rel="stylesheet" href="{% static 'css/fonts.css' %}">
+{% block title %}mompa(맘빠) | 알레르기{% endblock %}
+
+{% block extra_css %}
 <link rel="stylesheet" href="{% static 'allergy/css/allergy.css' %}">
+{% endblock %}
+
+{% block extra_js %}
 <script src="{% static 'allergy/js/allergy_result.js' %}" defer></script>
 {{ class_ranges_js|json_script:"class-ranges" }}
 {{ glance.excluded|json_script:"excluded-names" }}
-{% endblock script-block %}
+{% endblock %}
 
-{% block container-block %}
+{% block content %}
 <section class="allergy-page al-result">
 
   <div class="al-head">
@@ -187,4 +191,4 @@
   </div>
 
 </section>
-{% endblock container-block %}
+{% endblock content %}

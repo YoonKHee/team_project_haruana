@@ -10,6 +10,19 @@ from urllib.parse import urlencode     # 돌아올 주소(next) 만들기
 
 
 # ─────────────────────────────────────────────
+# 팀 공통 base.html(home/base.html) 계약 값
+# - show_sidebar: 오른쪽 아이 프로필 · 오늘의 육아 요약 / is_logged_in · has_child: 헤더 · 오른쪽 상태
+# - 지금은 시연값 → 인증이 붙으면 서버에서 실제 로그인 · 아이 접근 권한으로 바꿈
+# ─────────────────────────────────────────────
+BASE_CONTEXT = {'show_sidebar': True, 'is_logged_in': True, 'has_child': True}
+
+
+def render_page(request, template, context, **base):
+    """공통 base 값 + 화면 값으로 render (base 로 화면마다 바꿀 수 있음: show_sidebar=False 등)"""
+    return render(request, template, {**BASE_CONTEXT, **base, **context})
+
+
+# ─────────────────────────────────────────────
 # A01 앨범 홈  (주소: /album/)
 #
 # 화면이 뜨는 순서
@@ -76,7 +89,7 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
         ],
     }
     # 템플릿 파일 위치: album/templates/ 아래의 album/album_home.html
-    return render(request, 'album/album_home.html', context)
+    return render_page(request, 'album/album_home.html', context)
 
 
 # ─────────────────────────────────────────────
@@ -108,7 +121,7 @@ def photo_upload(request):
         'done_day': max(date(y, m, d) for (y, m), days in EXAMPLE_PHOTOS.items()
                         for d in days if date(y, m, d) <= date.today()).isoformat(),
     }
-    return render(request, 'album/photo_upload.html', context)
+    return render_page(request, 'album/photo_upload.html', context)
 
 
 # ─────────────────────────────────────────────
@@ -153,7 +166,7 @@ def photo_review(request):
         'current_no': current_no,
         'current': photos[current_no - 1],
     }
-    return render(request, 'album/photo_review.html', context)
+    return render_page(request, 'album/photo_review.html', context)
 
 
 # ─────────────────────────────────────────────
@@ -289,7 +302,7 @@ def album_calendar(request):
         'start_ym': start_ym,
         'm': months[start_ym],            # 처음 화면에 찍어 둘 달 (JS 없이도 보이게)
     }
-    return render(request, 'album/album_calendar.html', context)
+    return render_page(request, 'album/album_calendar.html', context)
 
 
 # ─────────────────────────────────────────────
@@ -405,7 +418,7 @@ def album_day(request, day):
         'select_mode': request.GET.get('select') == '1',
         'sides': SIDES,
     }
-    return render(request, 'album/album_day.html', context)
+    return render_page(request, 'album/album_day.html', context)
 
 
 
@@ -486,7 +499,7 @@ def photo_detail(request, public_id):
         'can_download': True,                      # 올린 본인 · 부모만 저장 버튼
         'can_trash': True,                         # 올린 본인 · 부모만 휴지통
     }
-    return render(request, 'album/photo_detail.html', context)
+    return render_page(request, 'album/photo_detail.html', context)
 
 
 # ─────────────────────────────────────────────
@@ -571,7 +584,7 @@ def family_manage(request):
         'share_link': share_link,
         'share_text': share_text,
     }
-    return render(request, 'album/family_manage.html', context)
+    return render_page(request, 'album/family_manage.html', context)
 
 
 # ─────────────────────────────────────────────
@@ -660,7 +673,7 @@ def family_join(request):
         'signup_url': signup_url,
         'login_url': login_url,
     }
-    response = render(request, 'album/family_join.html', context)
+    response = render_page(request, 'album/family_join.html', context, show_sidebar=False)
     # 주소에 코드가 있으니, 다른 사이트로 갈 때는 주소(Referer)를 넘기지 않음
     # (우리 사이트 안에서는 넘김 → 'no-referrer' 로 하면 Django CSRF 확인이 막혀서 403)
     response['Referrer-Policy'] = 'same-origin'
@@ -700,7 +713,7 @@ def family_wait(request):
             'sent_at': '12.17 11:20',           # FamilyMember.joined_at
         },
     }
-    return render(request, 'album/family_wait.html', context)
+    return render_page(request, 'album/family_wait.html', context, show_sidebar=False)
 
 
 # ─────────────────────────────────────────────
@@ -864,4 +877,4 @@ def news_detail(request, public_id):
         'can_see_meals': can_see_meals,
         'meal_lock_text': MEAL_LOCK_TEXT,
     }
-    return render(request, 'album/news_detail.html', context)
+    return render_page(request, 'album/news_detail.html', context)

@@ -16,8 +16,8 @@
   --caution-bg: #FBF3E2;    /* 주의 배경 */
   --caution: #6B4E10;       /* 주의 글자 */
 
-  --font-title: 'SUIT Variable', 'Pretendard', sans-serif;   /* 가이드 v2.0: 제목·본문 같은 글꼴 */
-  --font-body: 'SUIT Variable', 'Pretendard', sans-serif;
+  --font-title: 'Pretendard', sans-serif;   /* 팀 공통 base: Pretendard (base.html 이 글꼴을 불러옴) */
+  --font-body: 'Pretendard', sans-serif;
 
   display: flex;
   flex-direction: column;
@@ -457,3 +457,6 @@
   .rs-masked .masked-sample { width: 150px; flex-shrink: 0; }
 }
 .ask-lead { margin-top: 0; }
+
+/* 선 아이콘 크기 (공통 base 의 svg 24px 규칙보다 우선) */
+.allergy-page .al-svg { width: 1.15em; height: 1.15em; }

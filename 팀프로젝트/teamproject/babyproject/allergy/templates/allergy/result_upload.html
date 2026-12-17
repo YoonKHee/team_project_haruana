@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends "home/base.html" %}
 {% load static %}
 
 {% comment %}
@@ -9,13 +9,17 @@
   - 결과지 그림은 예시 (CSS 로 그린 종이) · 원본은 저장하지 않음
 {% endcomment %}
 
-{% block script-block %}
-<link rel="stylesheet" href="{% static 'css/fonts.css' %}">
-<link rel="stylesheet" href="{% static 'allergy/css/allergy.css' %}">
-<script src="{% static 'allergy/js/allergy_upload.js' %}" defer></script>
-{% endblock script-block %}
+{% block title %}mompa(맘빠) | 알레르기{% endblock %}
 
-{% block container-block %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'allergy/css/allergy.css' %}">
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'allergy/js/allergy_upload.js' %}" defer></script>
+{% endblock %}
+
+{% block content %}
 <section class="allergy-page al-upload">
 
   <div class="al-head">
@@ -102,4 +106,4 @@
 
   {% include 'allergy/_emergency.html' %}
 </section>
-{% endblock container-block %}
+{% endblock content %}

@@ -3,6 +3,19 @@ from django.http import Http404
 from datetime import date
 import uuid
 
+
+# ─────────────────────────────────────────────
+# 팀 공통 base.html(home/base.html) 계약 값
+# - show_sidebar: 오른쪽 아이 프로필 · 오늘의 육아 요약 / is_logged_in · has_child: 헤더 · 오른쪽 상태
+# - 지금은 시연값 → 인증이 붙으면 서버에서 실제 로그인 · 아이 접근 권한으로 바꿈
+# ─────────────────────────────────────────────
+BASE_CONTEXT = {'show_sidebar': True, 'is_logged_in': True, 'has_child': True}
+
+
+def render_page(request, template, context, **base):
+    """공통 base 값 + 화면 값으로 render (base 로 화면마다 바꿀 수 있음: show_sidebar=False 등)"""
+    return render(request, template, {**BASE_CONTEXT, **base, **context})
+
 # ─────────────────────────────────────────────
 # B01 알레르기 홈  (주소: /allergy/)
 # ① 결과지 올리기 (제목 옆 · 사진 · PDF · 직접 입력)   ② 반응 기록하기 (가장 크게)
@@ -53,7 +66,7 @@ def allergy_home(request):
         # B03 에서 저장하고 돌아왔을 때 (한 번만 보여 주고 지움)
         'saved': request.session.pop('allergy_saved', None),
     }
-    return render(request, 'allergy/allergy_home.html', context)
+    return render_page(request, 'allergy/allergy_home.html', context)
 
 
 # ─────────────────────────────────────────────
@@ -103,7 +116,7 @@ def result_upload(request):
         'max_mb': UPLOAD_MAX_MB,
         'emergency_signs': EMERGENCY_SIGNS,
     }
-    return render(request, 'allergy/result_upload.html', context)
+    return render_page(request, 'allergy/result_upload.html', context)
 
 
 # ─────────────────────────────────────────────
@@ -228,4 +241,4 @@ def result_check(request, public_id):
         'class_numbers': CLASS_SCALE,
         'emergency_signs': EMERGENCY_SIGNS,
     }
-    return render(request, 'allergy/result_check.html', context)
+    return render_page(request, 'allergy/result_check.html', context)

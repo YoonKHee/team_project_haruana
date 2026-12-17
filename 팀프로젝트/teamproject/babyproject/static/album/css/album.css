@@ -20,8 +20,8 @@
   --film-hole: #EFE9DC;
   --film-text: #E8E1D0;
 
-  --font-title: 'SUIT Variable', 'Pretendard', sans-serif;   /* 가이드 v2.0: 제목·본문 같은 글꼴 */
-  --font-body: 'SUIT Variable', 'Pretendard', sans-serif;
+  --font-title: 'Pretendard', sans-serif;   /* 팀 공통 base: Pretendard (base.html 이 글꼴을 불러옴) */
+  --font-body: 'Pretendard', sans-serif;
 
   font-family: var(--font-body);
   font-size: 15px;
@@ -1782,10 +1782,13 @@
 .pick-cell.is-locked .photo-empty { opacity: 0.45; background: var(--box); }
 
 
+/* 선 아이콘 기본 크기 (공통 base 의 svg 24px 규칙보다 우선 · 화면별로 아래에서 다시 정함) */
+.album-page .ah-svg { width: 1.15em; height: 1.15em; }
+
 /* ═════════════════════════════════════════════
    A01 앨범 홈 — 팀 디자인 가이드 v2.0 + 12/17 시안
    - 이 화면(.album-home)에만 적용 (다른 앨범 화면은 위쪽 공통 규칙 + 가이드 값)
-   - 글꼴: SUIT Variable 우선 → Pretendard (SUIT를 CDN으로 받을지 로컬로 둘지는 팀 합의 후)
+   - 글꼴: 팀 공통 base 의 Pretendard
    - 탭 색은 가이드 기능 색을 빌려 씀 (달력=일정 파랑, 장면=초록, 첫 순간=앨범 분홍, 가족=보라, 휴지통=주황)
    ═════════════════════════════════════════════ */
 .album-home {
@@ -1795,8 +1798,8 @@
   --ac: #A16E86;          /* 앨범 강조 (분홍) */
   --bg: #F6E5EC;          /* 앨범 연한 배경 */
   --film: #2C3A25;
-  --font-title: 'SUIT Variable', 'Pretendard', sans-serif;
-  --font-body: 'SUIT Variable', 'Pretendard', sans-serif;
+  --font-title: 'Pretendard', sans-serif;
+  --font-body: 'Pretendard', sans-serif;
   width: 100%;
   max-width: 818px;       /* 넓은 PC에서 왼쪽 본문 최대 폭 */
   min-width: 0;

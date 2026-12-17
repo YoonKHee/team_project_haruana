@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends "home/base.html" %}
 {% load static %}
 
 {% comment %}
@@ -13,12 +13,13 @@
   - 사진 자리는 예시 (실제 아기 사진 대신)
 {% endcomment %}
 
-{% block script-block %}
-<link rel="stylesheet" href="{% static 'css/fonts.css' %}">
-<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
-{% endblock script-block %}
+{% block title %}mompa(맘빠) | 앨범{% endblock %}
 
-{% block container-block %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
+{% endblock %}
+
+{% block content %}
 <section class="album-page album-news">
 
   <!-- A06-1 ① 받은 알림 띠 (가족) -->
@@ -66,13 +67,13 @@
       <!-- 신문 머리 -->
       <span class="tape tape-left" aria-hidden="true"></span>
       <span class="tape tape-right" aria-hidden="true"></span>
-      <header class="masthead">
+      <div class="masthead">  {# 공통 base 의 header 태그 규칙과 겹치지 않게 div #}
         <small>{{ day|date:"Y년 n월 j일" }} {{ weekday }}요일<br><b>제{{ issue_no }}호</b></small>
         <h2><span class="mast-deco" aria-hidden="true">✿</span>{{ paper_name }}<span class="mast-deco" aria-hidden="true">✿</span></h2>
         <small>
           {% if is_family %}{% elif news.sent_at %}<span class="sent-tag">보냄 {{ news.sent_at }}</span>{% else %}<span class="draft-tag">초안 · 아직 안 보냄</span>{% endif %}
         </small>
-      </header>
+      </div>
 
       <!-- ② 헤드라인 · 본문 · 오늘의 사진 -->
       <div class="lead">
@@ -245,4 +246,4 @@
   {% endif %}
 
 </section>
-{% endblock container-block %}
+{% endblock content %}

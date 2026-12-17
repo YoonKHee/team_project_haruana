@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends "home/base.html" %}
 {% load static %}
 
 {% comment %}
@@ -9,12 +9,13 @@
   - 지금은 views.py 의 예시 데이터 · 아직 안 만든 화면(B02~B06)은 # 링크
 {% endcomment %}
 
-{% block script-block %}
-<link rel="stylesheet" href="{% static 'css/fonts.css' %}">
-<link rel="stylesheet" href="{% static 'allergy/css/allergy.css' %}">
-{% endblock script-block %}
+{% block title %}mompa(맘빠) | 알레르기{% endblock %}
 
-{% block container-block %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'allergy/css/allergy.css' %}">
+{% endblock %}
+
+{% block content %}
 <section class="allergy-page">
 
   <!-- 제목 + ① 결과지 올리기 -->
@@ -121,4 +122,4 @@
   </div>
 
 </section>
-{% endblock container-block %}
+{% endblock content %}

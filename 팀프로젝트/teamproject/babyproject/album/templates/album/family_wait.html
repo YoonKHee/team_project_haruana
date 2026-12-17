@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends "home/base.html" %}
 {% load static %}
 
 {% comment %}
@@ -12,12 +12,13 @@
   - 승인 전에는 이 화면만 열림 · 지금은 views.py 의 예시 데이터
 {% endcomment %}
 
-{% block script-block %}
-<link rel="stylesheet" href="{% static 'css/fonts.css' %}">
-<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
-{% endblock script-block %}
+{% block title %}mompa(맘빠) | 앨범{% endblock %}
 
-{% block container-block %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
+{% endblock %}
+
+{% block content %}
 <section class="album-page album-join album-wait">
 
   <div class="page-head">
@@ -45,7 +46,7 @@
       <!-- ② 알림 안내 -->
       <p class="wait-big">{{ req.to }}가 승인하면<br><strong>알림</strong>으로 알려드려요</p>
       <p>이 화면을 닫아도 괜찮아요. 승인되면 바로 앨범을 볼 수 있어요.<br>
-        <strong class="wait-alarm">알림이 안 오면 휴대폰 설정에서 하루안아 알림을 켜 주세요.</strong></p>
+        <strong class="wait-alarm">알림이 안 오면 휴대폰 설정에서 맘빠 알림을 켜 주세요.</strong></p>
     </div>
   {% endif %}
 
@@ -90,4 +91,4 @@
   </div>
 
 </section>
-{% endblock container-block %}
+{% endblock content %}

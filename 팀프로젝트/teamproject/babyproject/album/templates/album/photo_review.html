@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends "home/base.html" %}
 {% load static %}
 
 {% comment %}
@@ -9,12 +9,13 @@
   - 지금은 views.py의 예시 데이터로 모양만 확인
 {% endcomment %}
 
-{% block script-block %}
-<link rel="stylesheet" href="{% static 'css/fonts.css' %}">
-<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
-{% endblock script-block %}
+{% block title %}mompa(맘빠) | 앨범{% endblock %}
 
-{% block container-block %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
+{% endblock %}
+
+{% block content %}
 <section class="album-page album-review">
 
   <!-- 화면 제목 -->
@@ -96,4 +97,4 @@
   <p class="footnote">사진은 AI로 만든 예시 이미지예요 · 검사 점수는 보여주지 않아요</p>
 
 </section>
-{% endblock container-block %}
+{% endblock content %}

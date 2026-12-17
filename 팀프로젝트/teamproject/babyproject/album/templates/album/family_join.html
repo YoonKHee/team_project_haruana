@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends "home/base.html" %}
 {% load static %}
 
 {% comment %}
@@ -13,13 +13,17 @@
   - 지금은 views.py 의 예시 데이터로 모양만 확인
 {% endcomment %}
 
-{% block script-block %}
-<link rel="stylesheet" href="{% static 'css/fonts.css' %}">
-<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
-<script src="{% static 'album/js/album_join.js' %}" defer></script>
-{% endblock script-block %}
+{% block title %}mompa(맘빠) | 앨범{% endblock %}
 
-{% block container-block %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'album/js/album_join.js' %}" defer></script>
+{% endblock %}
+
+{% block content %}
 <section class="album-page album-join">
 
   <div class="page-head">
@@ -128,4 +132,4 @@
 
   {{ relation_side|json_script:"relation-side" }}
 </section>
-{% endblock container-block %}
+{% endblock content %}

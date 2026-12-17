@@ -1,0 +1,143 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% comment %}
+  A04 사진 상세 (A03-1 에서 큰 사진을 누르면 옴)
+  ① 크게 보기 (‹ › 같은 날 사진)   ② 베스트 컷 이유 (대표 사진에만, 점수 대신 쉬운 말)
+  ③ 촬영 정보                       ④ 그 무렵 성장 (가까운 기록 · 기록 날짜 함께)
+  ⑤ 같이 묶인 사진 (부모가 대표 바꾸기)
+  ⑥ 사진 도구: 공개 범위(누르면 바로 저장) · 저장 · 태그 고치기 · 휴지통
+  - 주소는 UUID (/album/photo/<public_id>/) → 다른 사진 번호를 짐작할 수 없음
+  - 휴지통 확인 창은 JS 없이 CSS(:target)로 열고 닫음
+  - 지금은 views.py 의 예시 데이터로 모양만 확인
+{% endcomment %}
+
+{% block script-block %}
+<link rel="stylesheet" href="{% static 'css/fonts.css' %}">
+<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
+<script src="{% static 'album/js/album_photo.js' %}" defer></script>
+{% endblock script-block %}
+
+{% block container-block %}
+<section class="album-page album-photo">
+
+  <!-- 화면 제목 -->
+  <div class="page-head">
+    <a href="{% url 'album:day' day.isoformat %}?p={{ photo.no }}" class="back-btn" aria-label="날짜별 보기로">‹</a>
+    <div>
+      <h2>{{ day_label }} {{ photo.time }}</h2>
+      <p>그날 사진 {{ total }}장 중 {{ index }}번째</p>
+    </div>
+  </div>
+
+  <div class="photo-body">
+
+    <!-- ① 크게 보기 + ‹ › 같은 날 사진 -->
+    <div class="photo-stage">
+      {% if prev_photo %}
+        <a href="{% url 'album:photo' prev_photo.public_id %}" class="stage-arrow is-prev" aria-label="이전 사진">‹</a>
+      {% endif %}
+      <figure class="polaroid stage-photo">
+        <span class="tape"></span>
+        {% if photo.is_best %}<span class="best-label">오늘의 베스트</span>{% endif %}
+        <div class="photo-empty">사진 자리<br><small>예시</small></div>
+        <!-- ② 베스트 컷 이유 (대표 사진에만) -->
+        {% if best_reason %}
+          <figcaption class="best-reason">★ {{ best_reason }}</figcaption>
+        {% else %}
+          <figcaption>{{ photo.time }} · {{ photo.activity_name }}</figcaption>
+        {% endif %}
+      </figure>
+      {% if next_photo %}
+        <a href="{% url 'album:photo' next_photo.public_id %}" class="stage-arrow is-next" aria-label="다음 사진">›</a>
+      {% endif %}
+    </div>
+
+    <div class="photo-side">
+
+      <!-- ③ 촬영 정보 -->
+      <p class="label">촬영 정보</p>
+      <dl class="info-list">
+        <div><dt>찍은 날</dt><dd>{{ day.year }}.{{ day.month }}.{{ day.day }} {{ photo.time }}</dd></div>
+        <div><dt>생후</dt><dd>{{ age_days }}일</dd></div>
+        <div><dt>올린 사람</dt><dd>{{ photo.uploader }}</dd></div>
+        <div><dt>태그</dt><dd>{{ photo.place_name }} · {{ photo.activity_name }}</dd></div>
+      </dl>
+
+      <!-- ④ 그 무렵 성장 (가까운 기록이 없으면 숨김) -->
+      {% if growth %}
+        <p class="label">그 무렵 성장 <small>{{ growth.date.month }}월 {{ growth.date.day }}일 기록</small></p>
+        <div class="growth-box">
+          <div><span>키</span><strong>{{ growth.height }}</strong><small>cm</small></div>
+          <div><span>몸무게</span><strong>{{ growth.weight }}</strong><small>kg</small></div>
+        </div>
+      {% endif %}
+
+      <!-- ⑥ 공개 범위 (부모만 바꿈) — 누르면 바로 저장, 아래에 확인 문구 (album_photo.js) -->
+      <form method="post" class="visibility-form" id="visibility-form">
+        {% csrf_token %}
+        <p class="label">누구에게 보여줄까요?</p>
+        <div class="visibility-chips">
+          <label class="tag-chip"><input type="radio" name="visibility" value="family"{% if visibility == 'family' %} checked{% endif %}{% if not is_parent %} disabled{% endif %}>가족 모두</label>
+          {% for g in groups %}
+            <label class="tag-chip"><input type="radio" name="visibility" value="{{ g.code }}"{% if visibility == g.code %} checked{% endif %}{% if not is_parent %} disabled{% endif %}>{{ g.name }}만</label>
+          {% endfor %}
+          <label class="tag-chip"><input type="radio" name="visibility" value="private"{% if visibility == 'private' %} checked{% endif %}{% if not is_parent %} disabled{% endif %}>나만 보기</label>
+        </div>
+        <p class="saved-note" id="visibility-note" aria-live="polite">{% if not is_parent %}공개 범위는 부모만 바꿀 수 있어요{% endif %}</p>
+      </form>
+
+      <!-- ⑥ 사진 도구 -->
+      <div class="photo-tools">
+        {% if can_download %}<a href="#" class="tool-btn">↓ 저장</a>{% endif %}
+        <a href="{% url 'album:day' day.isoformat %}?p={{ photo.no }}" class="tool-btn">태그 고치기</a>
+        {% if can_trash %}<a href="#trash-confirm" class="tool-btn is-danger">휴지통으로</a>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑤ 같이 묶인 사진 (제목 줄 오른쪽: 이 사진을 대표로 — 부모만, 지금 사진이 대표가 아닐 때) -->
+  <div class="section-head group-head">
+    <h3>같이 묶인 사진 <small>비슷한 사진 {{ group|length }}장 · ★가 대표 사진</small></h3>
+    {% if is_parent and photo.no != group_best.no %}
+      <form method="post" class="make-best">
+        {% csrf_token %}
+        <input type="hidden" name="make_best" value="{{ photo.public_id }}">
+        <small>앨범 홈 · 달력의 베스트 컷도 바뀌어요</small>
+        <button type="submit" class="btn btn-primary btn-small">이 사진을 대표로</button>
+      </form>
+    {% endif %}
+  </div>
+  <ol class="day-strip group-strip">
+    {% for p in group %}
+      <li>
+        <a href="{% url 'album:photo' p.public_id %}" class="day-thumb-item{% if p.no == photo.no %} is-current{% endif %}">
+          <span class="thumb-img">예시</span>
+          {% if p.no == group_best.no %}<span class="thumb-best">★ 대표</span>{% endif %}
+          <span class="thumb-time">{{ p.time }}</span>
+          {% if not p.is_mine %}<span class="thumb-who">{{ p.uploader }}</span>{% endif %}
+        </a>
+      </li>
+    {% endfor %}
+  </ol>
+
+  <p class="footnote">사진은 AI로 만든 예시 이미지예요 · 원본의 위치 정보는 저장 전에 지워요</p>
+
+  <!-- 휴지통 확인 창 (주소 끝이 #trash-confirm 일 때만 보임) -->
+  {% if can_trash %}
+    <div id="trash-confirm" class="modal" role="dialog" aria-labelledby="trash-title">
+      <form method="post" class="modal-box">
+        {% csrf_token %}
+        <input type="hidden" name="trash" value="{{ photo.public_id }}">
+        <h3 id="trash-title">이 사진을 휴지통으로 보낼까요?</h3>
+        <p>7일 동안 휴지통에 있다가 완전히 지워져요. 그 전에는 되돌릴 수 있어요.</p>
+        <div class="modal-actions">
+          <a href="#" class="btn btn-outline btn-small">그만두기</a>
+          <button type="submit" class="btn btn-primary btn-small">휴지통으로</button>
+        </div>
+      </form>
+    </div>
+  {% endif %}
+
+</section>
+{% endblock container-block %}

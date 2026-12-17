@@ -43,6 +43,21 @@
     </div>
   {% endif %}
 
+  <!-- 공개 범위: 이번에 올리는 사진 전체에 적용 (부모만 보임 · 가족은 자기 그룹으로 자동)
+       검사에 걸린 사진은 여기서 고른 것과 상관없이 '나만 보기'로 멈춤 (A08) -->
+  {% if is_parent %}
+    <div class="upload-scope">
+      <span class="upload-scope-label">이번에 올리는 사진은 누구에게?</span>
+      <div class="scope-chips">
+        <label class="tag-chip"><input type="radio" name="visibility" value="family" checked>가족 모두</label>
+        {% for g in groups %}
+          <label class="tag-chip"><input type="radio" name="visibility" value="{{ g.code }}">{{ g.name }}만</label>
+        {% endfor %}
+        <label class="tag-chip"><input type="radio" name="visibility" value="private">나만 보기</label>
+      </div>
+    </div>
+  {% endif %}
+
   <!-- ① 사진 고르기 (여러 장 · 끌어 놓기) -->
   <div class="dropzone">
     <span class="dropzone-icon">▣</span>
@@ -101,9 +116,9 @@
     </ul>
   </div>
 
-  <!-- ⑤ 다 올렸어요 → 오늘 날짜별 보기 (주소는 A03-1 만든 뒤 연결) -->
+  <!-- ⑤ 다 올렸어요 → 날짜별 보기 (A03-1) -->
   <div class="done-row">
-    <a href="#" class="btn btn-primary">다 올렸어요 · 오늘 사진 보러 가기</a>
+    <a href="{% url 'album:day' done_day %}" class="btn btn-primary">다 올렸어요 · 오늘 사진 보러 가기</a>
   </div>
 
   <p class="footnote">사진은 AI로 만든 예시 이미지예요</p>

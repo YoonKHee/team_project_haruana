@@ -1011,3 +1011,165 @@
   color: var(--deep-green);
   transform: rotate(3deg);
 }
+
+/* ─────────────────────────────────────────────
+   A04 사진 상세
+   ───────────────────────────────────────────── */
+.photo-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px;   /* 왼쪽이 오른쪽 칸을 밀어내지 않게 */
+  gap: 20px;
+  align-items: center;
+  padding: 16px 22px;
+  background-color: var(--box);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+/* ① 크게 보기 + 양옆 화살표 */
+.photo-stage { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.stage-photo { flex: 1; max-width: 260px; transform: rotate(-1.5deg); }
+.stage-photo .photo-empty { width: 100%; aspect-ratio: 1 / 1; }
+.stage-arrow {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 18px;
+  color: var(--deep-green) !important;
+}
+.stage-photo .best-label { top: 22px; }
+/* ② 베스트 컷 이유 */
+.best-reason { color: var(--deep-green) !important; font-weight: 600; }
+
+/* ③ ④ 오른쪽 정보 */
+.photo-side .label {
+  margin: 0 0 6px;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--deep-green);
+}
+.photo-side .label small { margin-left: 6px; font-family: var(--font-body); font-weight: 400; color: var(--gray-green); }
+.photo-side .info-list { margin-bottom: 12px; }
+.growth-box {
+  display: flex;
+  margin-bottom: 12px;
+  background: var(--soft-green);
+  border-radius: 9px;
+}
+.growth-box > div { flex: 1; padding: 8px 14px; }
+.growth-box > div + div { border-left: 1px dashed var(--sage); }
+.growth-box span { display: block; font-size: 12px; color: var(--gray-green); }
+.growth-box strong { font-size: 20px; }
+.growth-box small { margin-left: 2px; font-size: 12px; color: var(--gray-green); }
+
+/* ⑥ 공개 범위 + 도구 */
+.visibility-form { margin-bottom: 12px; }
+.visibility-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }   /* 4개를 2줄로 */
+.visibility-chips .tag-chip { text-align: center; padding: 6px 0; }
+.saved-note { min-height: 18px; margin: 6px 0 0; font-size: 12px; color: var(--deep-green); }
+.photo-tools { display: flex; gap: 6px; padding-top: 12px; border-top: 1px dashed var(--sage); }
+.tool-btn {
+  flex: 1;
+  padding: 8px 0;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--deep-green) !important;
+}
+.tool-btn.is-danger { color: var(--charcoal) !important; }
+
+/* ⑤ 같이 묶인 사진 (사진 크게, 제목 줄 오른쪽에 대표 버튼) */
+.group-head { align-items: center; margin-top: 0; }
+.make-best { display: flex; align-items: center; gap: 10px; }
+.make-best small { font-size: 11px; color: var(--gray-green); }
+.group-strip .day-thumb-item { width: 150px; }   /* 묶인 사진 크게 */
+.group-strip .thumb-best { padding: 0 5px; background: var(--white); font-weight: 700; }
+
+/* 휴지통 확인 창: 주소가 #trash-confirm 일 때만 보임 (JS 없음) */
+.modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+  background: rgba(21, 23, 21, 0.35);
+}
+.modal:target { display: flex; }
+.modal-box {
+  width: 360px;
+  padding: 22px 24px 18px;
+  background: var(--white);
+  border-radius: 16px;
+}
+.modal-box h3 { margin: 0 0 8px; font-family: var(--font-title); font-size: 17px; }
+.modal-box p { margin: 0; line-height: 1.6; color: var(--gray-green); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.modal-actions .btn-small { min-width: 100px; }
+
+/* ─────────────────────────────────────────────
+   A02 올릴 때 공개 범위 · A03-1 여러 장 고르기
+   ───────────────────────────────────────────── */
+.upload-scope { display: flex; align-items: center; gap: 12px; }
+.upload-scope-label { font-family: var(--font-title); font-weight: 700; font-size: 13px; color: var(--deep-green); }
+.scope-chips { display: flex; gap: 6px; }
+
+.scene-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.scene-row .scene-chips { margin-top: 0; }
+
+/* 고르기 모드: 체크박스는 왼쪽 위, 고른 사진은 진한 테두리 */
+.day-strip.is-selecting .day-thumb-item { cursor: pointer; }
+.day-thumb-item .pick {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--deep-green);
+}
+.day-thumb-item:has(.pick:checked) { border: 2px solid var(--deep-green); padding: 4px; }
+.day-thumb-item:has(.pick:checked) .thumb-img { opacity: 0.75; }
+
+/* 고른 사진 처리 막대 (화면 아래에 붙음) */
+.bulk-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 10px 14px;
+  background: var(--deep-green);
+  border-radius: 12px;
+  color: var(--white);
+}
+.bulk-bar strong { margin-right: auto; font-size: 14px; }
+.bulk-label { font-size: 12px; color: var(--sage); }
+.bulk-btn {
+  padding: 6px 12px;
+  background: var(--white);
+  border: none;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--deep-green) !important;
+  cursor: pointer;
+}
+.bulk-btn.is-danger { margin-left: 8px; background: transparent; border: 1px solid var(--sage); color: var(--white) !important; }
+.bulk-btn:disabled,
+.bulk-btn[aria-disabled="true"] { opacity: 0.45; cursor: default; }

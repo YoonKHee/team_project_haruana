@@ -3,6 +3,7 @@ from django.shortcuts import render
 from django.http import Http404   # 없는 페이지(404) 알리기
 
 import calendar             # 달력 칸 만들기 (파이썬 기본 모듈)
+import uuid                 # 예시 사진 주소용 UUID (실제는 Photo.public_id)
 from datetime import date, timedelta   # 날짜 계산 · 하루씩 더하기
 
 
@@ -86,6 +87,11 @@ def photo_upload(request):
         'fail_count': fail_count,
         'percent': done_count * 100 // total,   # 진행 막대 길이 (%)
         'need_consent': True,    # 사진 검사 동의 전이면 True → 동의 카드가 보임
+        'is_parent': True,       # 부모만 공개 범위 칩이 보임 (가족은 자기 그룹으로 자동)
+        'groups': EXAMPLE_GROUPS,
+        # 다 올린 뒤 갈 날짜별 보기 (예시: 사진 있는 가장 최근 날 → 실제는 오늘)
+        'done_day': max(date(y, m, d) for (y, m), days in EXAMPLE_PHOTOS.items()
+                        for d in days if date(y, m, d) <= date.today()).isoformat(),
     }
     return render(request, 'album/photo_upload.html', context)
 
@@ -305,6 +311,8 @@ def example_day_photos(day, count):
     photos = []
     for no, (time, place, act, who) in enumerate(pattern[:count], start=1):
         photos.append({
+            # 예시용 고정 UUID (같은 날 · 같은 번호면 항상 같은 값) → 실제는 Photo.public_id
+            'public_id': uuid.uuid5(uuid.NAMESPACE_URL, f'haruana-example/{day.isoformat()}/{no}'),
             'no': no, 'time': time,
             'place': place, 'place_name': PLACES[place],
             'activity': act, 'activity_name': ACTIVITIES[act],
@@ -377,5 +385,89 @@ def album_day(request, day):
         'current': current,
         'places': PLACES,
         'activities': ACTIVITIES,
+        # 여러 장 고르기: ?select=1 이면 썸네일에 체크박스 + 아래 막대 (부모만)
+        'is_parent': True,
+        'select_mode': request.GET.get('select') == '1',
+        'groups': EXAMPLE_GROUPS,
     }
     return render(request, 'album/album_day.html', context)
+
+
+
+# ─────────────────────────────────────────────
+# A04 사진 상세  (주소: /album/photo/<public_id>/)
+# ① 크게 보기 (‹ › 같은 날 사진)  ② 베스트 컷 이유 (대표 사진에만)
+# ③ 촬영 정보  ④ 그 무렵 성장 (가까운 키 · 몸무게, 30일 넘게 떨어지면 숨김)
+# ⑤ 같이 묶인 사진 (부모가 대표 바꾸기)  ⑥ 사진 도구 (저장 · 공개 범위 · 태그 · 휴지통)
+# 주소는 숫자 번호 대신 UUID → 다른 사진 번호를 짐작할 수 없음
+# 지금은 예시 데이터로 화면 모양만 확인
+# (모델 연결 후: get_object_or_404(Photo, public_id=public_id, child__member=request.user))
+# ─────────────────────────────────────────────
+
+# 예시 성장 기록 (실제는 팀 공통 growth_measurement 테이블)
+EXAMPLE_GROWTH = [
+    {'date': date(2026, 11, 16), 'height': 63.1, 'weight': 6.8},
+    {'date': date(2026, 11, 30), 'height': 64.8, 'weight': 7.1},
+    {'date': date(2026, 12, 14), 'height': 67.4, 'weight': 7.9},
+]
+# 예시 가족 그룹 (아이 1명당 친가 · 외가 2개)
+EXAMPLE_GROUPS = [{'code': 'group-1', 'name': '친가'}, {'code': 'group-2', 'name': '외가'}]
+
+
+def find_example_photo(public_id):
+    """UUID 로 예시 사진 찾기 → (날짜, 그날 사진 목록, 그 사진). 없으면 None"""
+    for (y, m), days in EXAMPLE_PHOTOS.items():
+        for d, count in days.items():
+            day = date(y, m, d)
+            if day > date.today():
+                continue
+            photos = example_day_photos(day, count)
+            for p in photos:
+                if p['public_id'] == public_id:
+                    return day, photos, p
+    return None
+
+
+def photo_detail(request, public_id):
+    found = find_example_photo(public_id)
+    if found is None:
+        raise Http404('사진을 찾을 수 없어요')
+    day, photos, photo = found
+
+    # ① 같은 날 이전 · 다음 사진 (촬영 시간순)
+    i = photos.index(photo)
+    prev_photo = photos[i - 1] if i > 0 else None
+    next_photo = photos[i + 1] if i < len(photos) - 1 else None
+
+    # ④ 그 무렵 성장: 사진 날짜와 가장 가까운 기록 1개 (30일 넘게 떨어지면 안 보여줌)
+    growth = min(EXAMPLE_GROWTH, key=lambda g: abs((g['date'] - day).days))
+    if abs((growth['date'] - day).days) > 30:
+        growth = None
+
+    # ⑤ 같이 묶인 사진: 예시로 '같은 활동' 사진을 한 묶음으로 봄
+    group = [p for p in photos if p['activity'] == photo['activity']]
+    group_best = next((p for p in group if p['is_best']), group[0])
+
+    weekday = '월화수목금토일'[day.weekday()]
+    context = {
+        'photo': photo,
+        'day': day,
+        'day_label': f'{day.month}월 {day.day}일 {weekday}요일',
+        'age_days': (day - EXAMPLE_BIRTH).days + 1,
+        'index': i + 1,
+        'total': len(photos),
+        'prev_photo': prev_photo,
+        'next_photo': next_photo,
+        # ② 베스트 컷 이유 (점수 대신 쉬운 말, 대표 사진에만)
+        'best_reason': '눈을 뜨고 웃는 얼굴이 제일 또렷해요' if photo['is_best'] else '',
+        'growth': growth,
+        'group': group,
+        'group_best': group_best,
+        # ⑥ 공개 범위: 가족 모두 / 친가만 / 외가만 / 나만 보기
+        'visibility': 'family',
+        'groups': EXAMPLE_GROUPS,
+        'is_parent': True,                         # 대표 바꾸기 · 공개 범위는 부모만
+        'can_download': True,                      # 올린 본인 · 부모만 저장 버튼
+        'can_trash': True,                         # 올린 본인 · 부모만 휴지통
+    }
+    return render(request, 'album/photo_detail.html', context)

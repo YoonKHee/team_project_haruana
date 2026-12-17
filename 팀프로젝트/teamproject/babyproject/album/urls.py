@@ -12,4 +12,5 @@ urlpatterns = [
     path('review/', views.photo_review, name='review'),   # A08 확인이 필요한 사진 → /album/review/
     path('calendar/', views.album_calendar, name='calendar'),   # A03 앨범 달력 → /album/calendar/
     path('day/<str:day>/', views.album_day, name='day'),   # A03-1 날짜별 보기 → /album/day/2026-12-07/
+    path('photo/<uuid:public_id>/', views.photo_detail, name='photo'),   # A04 사진 상세 → /album/photo/<UUID>/
 ]

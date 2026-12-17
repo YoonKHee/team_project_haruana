@@ -50,7 +50,7 @@
       <span class="upload-scope-label">이번에 올리는 사진은 누구에게?</span>
       <div class="scope-chips">
         <label class="tag-chip"><input type="radio" name="visibility" value="family" checked>가족 모두</label>
-        {% for g in groups %}
+        {% for g in sides %}
           <label class="tag-chip"><input type="radio" name="visibility" value="{{ g.code }}">{{ g.name }}만</label>
         {% endfor %}
         <label class="tag-chip"><input type="radio" name="visibility" value="private">나만 보기</label>

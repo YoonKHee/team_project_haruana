@@ -79,7 +79,7 @@
         <p class="label">누구에게 보여줄까요?</p>
         <div class="visibility-chips">
           <label class="tag-chip"><input type="radio" name="visibility" value="family"{% if visibility == 'family' %} checked{% endif %}{% if not is_parent %} disabled{% endif %}>가족 모두</label>
-          {% for g in groups %}
+          {% for g in sides %}
             <label class="tag-chip"><input type="radio" name="visibility" value="{{ g.code }}"{% if visibility == g.code %} checked{% endif %}{% if not is_parent %} disabled{% endif %}>{{ g.name }}만</label>
           {% endfor %}
           <label class="tag-chip"><input type="radio" name="visibility" value="private"{% if visibility == 'private' %} checked{% endif %}{% if not is_parent %} disabled{% endif %}>나만 보기</label>

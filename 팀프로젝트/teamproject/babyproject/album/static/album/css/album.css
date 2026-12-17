@@ -1173,3 +1173,118 @@
 .bulk-btn.is-danger { margin-left: 8px; background: transparent; border: 1px solid var(--sage); color: var(--white) !important; }
 .bulk-btn:disabled,
 .bulk-btn[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+
+/* ─────────────────────────────────────────────
+   A05 가족 관리
+   ───────────────────────────────────────────── */
+.muted { font-size: 12px; color: var(--gray-green); }
+
+/* ① 초대 코드 카드 */
+.invite-card {
+  position: relative;
+  margin-top: 6px;
+  padding: 20px 18px 12px;
+  background: var(--soft-green);
+  border: 1px solid var(--sage);
+  border-radius: 12px;
+}
+.invite-form,
+.invite-made { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.invite-status { margin: 0 0 8px; font-family: var(--font-title); font-weight: 700; font-size: 15px; }
+.invite-status small { margin-left: 6px; font-family: var(--font-body); font-weight: 400; font-size: 12px; color: var(--gray-green); }
+.expire-chips { display: flex; align-items: center; gap: 6px; }
+.expire-chips .tag-kind { width: auto; margin-right: 4px; }
+.invite-hint { display: block; margin-top: 8px; font-size: 12px; color: var(--gray-green); }
+.invite-code {
+  margin: 0 0 4px;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 26px;
+  letter-spacing: 2px;
+  color: var(--deep-green);
+}
+.invite-made small { font-size: 12px; color: var(--gray-green); }
+.invite-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+/* ② 승인 기다리는 가족 */
+.pending-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--forest);
+  border-radius: 9px;
+}
+.pending-dot { width: 8px; height: 8px; background: var(--forest); border-radius: 50%; }
+.pending-actions { display: flex; gap: 6px; margin-left: auto; }
+.pending-actions .btn-small { min-width: 72px; height: 34px; font-size: 13px; }
+
+/* ③ ④ 함께 보는 가족 표 */
+.album-family .section-head { align-items: center; }
+.album-family .saved-note { margin: 0; }
+.family-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 13px;
+}
+.family-table th {
+  padding: 8px 6px;
+  background: var(--box);
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--gray-green);
+  white-space: nowrap;
+}
+.family-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+.family-table tr:last-child td { border-bottom: none; }
+.family-table .col-who { text-align: left; padding-left: 14px; }
+.out-link { font-size: 12px; color: var(--gray-green) !important; border-bottom: 1px solid var(--line); }
+
+/* 친가 · 외가 · 그 외 작은 칩 */
+.side-chips { display: flex; gap: 2px; margin-top: 4px; }
+.side-chip {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--gray-green);
+  cursor: pointer;
+}
+.side-chip input { display: none; }
+.side-chip:has(input:checked) { background: var(--sage); border-color: var(--sage); color: var(--deep-green); font-weight: 700; }
+
+/* 권한 스위치 (체크박스를 스위치 모양으로) */
+.switch { position: relative; display: inline-block; width: 36px; height: 20px; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.switch span {
+  position: absolute;
+  inset: 0;
+  background: var(--line);
+  border-radius: 999px;
+  transition: background 0.15s;
+}
+.switch span::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  background: var(--white);
+  border-radius: 50%;
+  transition: transform 0.15s;
+}
+.switch input:checked + span { background: var(--deep-green); }
+.switch input:checked + span::after { transform: translateX(16px); }
+.switch input:focus-visible + span { outline: 2px solid var(--forest); outline-offset: 2px; }
+
+/* ⑤ 권한 기본값 안내 */
+.perm-note { margin-top: 10px; }
+.perm-note ul { margin: 6px 0 0; }

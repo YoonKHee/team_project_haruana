@@ -55,7 +55,7 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
             {'name': '달력', 'desc': '개월별로 보기', 'icon': '▦', 'soft': True, 'url': 'album:calendar'},
             {'name': '장면별', 'desc': '장소 · 활동', 'icon': '◇', 'soft': False},
             {'name': '첫 순간', 'desc': '모아 보기', 'icon': '☆', 'soft': False},
-            {'name': '가족 공유', 'desc': '초대 · 권한', 'icon': '♡', 'soft': True},
+            {'name': '가족 공유', 'desc': '초대 · 권한', 'icon': '♡', 'soft': True, 'url': 'album:family'},
             {'name': '휴지통', 'desc': '7일 보관', 'icon': '✕', 'soft': False},
         ],
     }
@@ -88,7 +88,7 @@ def photo_upload(request):
         'percent': done_count * 100 // total,   # 진행 막대 길이 (%)
         'need_consent': True,    # 사진 검사 동의 전이면 True → 동의 카드가 보임
         'is_parent': True,       # 부모만 공개 범위 칩이 보임 (가족은 자기 그룹으로 자동)
-        'groups': EXAMPLE_GROUPS,
+        'sides': SIDES,
         # 다 올린 뒤 갈 날짜별 보기 (예시: 사진 있는 가장 최근 날 → 실제는 오늘)
         'done_day': max(date(y, m, d) for (y, m), days in EXAMPLE_PHOTOS.items()
                         for d in days if date(y, m, d) <= date.today()).isoformat(),
@@ -388,7 +388,7 @@ def album_day(request, day):
         # 여러 장 고르기: ?select=1 이면 썸네일에 체크박스 + 아래 막대 (부모만)
         'is_parent': True,
         'select_mode': request.GET.get('select') == '1',
-        'groups': EXAMPLE_GROUPS,
+        'sides': SIDES,
     }
     return render(request, 'album/album_day.html', context)
 
@@ -410,8 +410,9 @@ EXAMPLE_GROWTH = [
     {'date': date(2026, 11, 30), 'height': 64.8, 'weight': 7.1},
     {'date': date(2026, 12, 14), 'height': 67.4, 'weight': 7.9},
 ]
-# 예시 가족 그룹 (아이 1명당 친가 · 외가 2개)
-EXAMPLE_GROUPS = [{'code': 'group-1', 'name': '친가'}, {'code': 'group-2', 'name': '외가'}]
+# 공개 범위의 친가 · 외가 칩 (그룹은 아이 1명당 1개, 가족마다 side 칸으로 구분)
+# 값은 Photo.visibility 코드와 같게: family / paternal / maternal / private
+SIDES = [{'code': 'paternal', 'name': '친가'}, {'code': 'maternal', 'name': '외가'}]
 
 
 def find_example_photo(public_id):
@@ -463,11 +464,84 @@ def photo_detail(request, public_id):
         'growth': growth,
         'group': group,
         'group_best': group_best,
-        # ⑥ 공개 범위: 가족 모두 / 친가만 / 외가만 / 나만 보기
+        # ⑥ 공개 범위: 가족 모두 / 친가만 / 외가만 / 나만 보기 (family / paternal / maternal / private)
         'visibility': 'family',
-        'groups': EXAMPLE_GROUPS,
+        'sides': SIDES,
         'is_parent': True,                         # 대표 바꾸기 · 공개 범위는 부모만
         'can_download': True,                      # 올린 본인 · 부모만 저장 버튼
         'can_trash': True,                         # 올린 본인 · 부모만 휴지통
     }
     return render(request, 'album/photo_detail.html', context)
+
+
+# ─────────────────────────────────────────────
+# A05 가족 관리 (부모)  (주소: /album/family/)
+# ① 초대 코드 (만료 시간 고르기 · 새로 만들면 이전 코드 막힘 · 원문은 만들 때 한 번만)
+# ② 승인 기다리는 가족 (승인 · 거절)
+# ③ 함께 보는 가족 (관계 · 친가/외가 · 승인일 · 마지막 방문 · 내보내기)
+# ④ 가족별 권한 스위치 (누르면 바로 저장)   ⑤ 권한 기본값 안내
+# 지금은 예시 데이터로 화면 모양만 확인
+# (모델 연결 후: 부모(그룹 owner)만 들어올 수 있게 막기,
+#  코드는 secrets.token_urlsafe 로 만들고 DB에는 해시만 저장)
+# ─────────────────────────────────────────────
+
+# 가족별 권한 4개 (FamilyMember 의 perm_ 칸 이름 그대로)
+PERMS = [
+    ('perm_album_view', '앨범 보기'),
+    ('perm_album_upload', '사진 올리기'),
+    ('perm_record_view', '기록 보기'),
+    ('perm_allergy_view', '빼는 재료'),
+]
+# 친가 · 외가 구분 (FamilyMember.side)
+SIDE_CHOICES = [('paternal', '친가'), ('maternal', '외가'), ('other', '그 외')]
+# 관계 → 친가 · 외가 자동 정하기 (A07 가입 때 사용, 여기 없는 관계 · 직접 입력은 '그 외')
+# 틀리면 A05 에서 부모가 칩으로 고침
+RELATION_SIDE = {
+    '친할머니': 'paternal', '친할아버지': 'paternal', '고모': 'paternal', '고모부': 'paternal',
+    '큰아빠': 'paternal', '큰엄마': 'paternal', '작은아빠': 'paternal', '작은엄마': 'paternal', '삼촌': 'paternal',
+    '외할머니': 'maternal', '외할아버지': 'maternal', '이모': 'maternal', '이모부': 'maternal',
+    '외삼촌': 'maternal', '외숙모': 'maternal',
+}
+# 초대 코드 만료 시간 (InviteCode.EXPIRE_CHOICES 와 맞춤)
+EXPIRE_OPTIONS = [('1h', '1시간'), ('24h', '24시간'), ('7d', '7일')]
+
+
+def family_manage(request):
+    # 예시: 승인된 가족 (public_id 는 FamilyMember.public_id 자리)
+    members = [
+        {'id': 'm1', 'name': '박○○', 'relation': '외할머니', 'side': 'maternal',
+         'approved': '11.02', 'last_seen': '오늘 09:40',
+         'perm_album_view': True, 'perm_album_upload': True, 'perm_record_view': True, 'perm_allergy_view': True},
+        {'id': 'm2', 'name': '윤○○', 'relation': '친할아버지', 'side': 'paternal',
+         'approved': '11.05', 'last_seen': '어제',
+         'perm_album_view': True, 'perm_album_upload': False, 'perm_record_view': False, 'perm_allergy_view': False},
+        {'id': 'm3', 'name': '윤○○', 'relation': '친할머니', 'side': 'paternal',
+         'approved': '11.05', 'last_seen': '3일 전',
+         'perm_album_view': True, 'perm_album_upload': True, 'perm_record_view': False, 'perm_allergy_view': True},
+        {'id': 'm4', 'name': '김○○', 'relation': '이모', 'side': 'maternal',
+         'approved': '12.01', 'last_seen': '12.10',
+         'perm_album_view': True, 'perm_album_upload': False, 'perm_record_view': False, 'perm_allergy_view': False},
+    ]
+    for m in members:
+        m['perms'] = [{'field': f, 'name': n, 'on': m[f]} for f, n in PERMS]
+
+    # 예시: 승인 기다리는 가족
+    pending = [
+        {'id': 'p1', 'name': '박○○', 'relation': '외할아버지', 'requested': '오늘 10:12'},
+    ]
+
+    # ① 초대 코드: ?new=1 이면 '방금 만든 코드' 화면 (원문은 이때 한 번만 보임)
+    just_made = request.GET.get('new') == '1'
+    context = {
+        'group_name': '서아네 가족',
+        'members': members,
+        'pending': pending,
+        'perm_names': [n for _, n in PERMS],
+        'side_choices': SIDE_CHOICES,
+        'expire_options': EXPIRE_OPTIONS,
+        'active_code_until': '12.18 21:00',   # 지금 쓸 수 있는 코드의 만료 시각 (없으면 None)
+        'just_made': just_made,
+        'new_code': 'HARU-7K2P-Q9' if just_made else None,   # 예시 코드 (실제는 무작위)
+        'new_code_until': '12.18 21:00',
+    }
+    return render(request, 'album/family_manage.html', context)

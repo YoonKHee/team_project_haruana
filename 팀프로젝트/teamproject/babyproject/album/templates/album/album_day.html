@@ -141,7 +141,7 @@
         <strong id="bulk-count">사진을 눌러서 골라 주세요</strong>
         <span class="bulk-label">공개 범위</span>
         <button type="submit" name="visibility" value="family" class="bulk-btn" disabled>가족 모두</button>
-        {% for g in groups %}
+        {% for g in sides %}
           <button type="submit" name="visibility" value="{{ g.code }}" class="bulk-btn" disabled>{{ g.name }}만</button>
         {% endfor %}
         <button type="submit" name="visibility" value="private" class="bulk-btn" disabled>나만 보기</button>

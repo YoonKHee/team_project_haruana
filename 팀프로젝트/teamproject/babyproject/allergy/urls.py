@@ -7,4 +7,5 @@ app_name = 'allergy'
 # 앞부분 'allergy/' 는 babyproject/urls.py 에서 붙여 줌
 urlpatterns = [
     path('', views.allergy_home, name='home'),   # B01 알레르기 홈 → /allergy/
+    path('upload/', views.result_upload, name='upload'),   # B02 결과지 올리기 → /allergy/upload/
 ]

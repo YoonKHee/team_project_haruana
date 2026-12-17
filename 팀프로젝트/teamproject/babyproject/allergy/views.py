@@ -1,4 +1,4 @@
-from django.shortcuts import render
+from django.shortcuts import render, redirect
 from datetime import date
 
 # ─────────────────────────────────────────────
@@ -47,3 +47,53 @@ def allergy_home(request):
         'parent_name': '서아 엄마',
     }
     return render(request, 'allergy/allergy_home.html', context)
+
+
+# ─────────────────────────────────────────────
+# B02 결과지 올리기  (주소: /allergy/upload/)
+# ① 올리는 방법: 찍기(휴대폰 카메라 앱) · 사진 고르기 · PDF 올리기
+# ② 촬영 가이드: 네 모서리 틀 (실제로 반듯하게 펴는 건 서버 OpenCV · B03 읽기 단계)
+# ③ 밝기 안내: 브라우저에서 바로 계산해서 어두우면 다시 찍게 (allergy_upload.js)
+# ④ 촬영 팁 3개   ⑤ 개인정보 안내   + 아래 빈 곳에 '결과지 없이 직접 입력' (B04)
+# - 원본은 저장하지 않음: 메모리에서만 읽고 → 위치정보(EXIF) 지우기 → 이름 · 생년월일 · 등록번호 가린 사본만 저장
+# - 글자 읽기(OCR)는 우리 서버 안에서 (결과지를 외부 클라우드로 보내지 않음)
+# - 화면의 결과지 그림은 예시 · 실제 결과지는 가린 샘플만 테스트에 쓰고 git 에 넣지 않음
+# ─────────────────────────────────────────────
+UPLOAD_MAX_FILES = 3                       # 결과지가 2~3쪽인 경우까지
+UPLOAD_MAX_MB = 10                         # 한 장에 10MB 까지
+UPLOAD_TYPES = ('image/jpeg', 'image/png', 'application/pdf')
+
+
+def check_upload_files(files):
+    """올린 파일 검사 → 문제 있으면 안내 문구 목록 (브라우저 검사와 같은 규칙을 서버에서도 한 번 더)"""
+    errors = []
+    if not files:
+        errors.append('결과지 사진이나 PDF를 골라 주세요')
+    if len(files) > UPLOAD_MAX_FILES:
+        errors.append(f'한 번에 {UPLOAD_MAX_FILES}장까지 올릴 수 있어요')
+    for f in files:
+        if f.content_type not in UPLOAD_TYPES:
+            errors.append(f'{f.name}: JPG · PNG · PDF 만 올릴 수 있어요')
+        if f.size > UPLOAD_MAX_MB * 1024 * 1024:
+            errors.append(f'{f.name}: {UPLOAD_MAX_MB}MB 보다 커요')
+    return errors
+
+
+def result_upload(request):
+    errors = []
+    if request.method == 'POST':
+        files = request.FILES.getlist('files')
+        errors = check_upload_files(files)
+        if not errors:
+            # (모델 · OCR 연결 후) 파일을 디스크에 저장하지 않고 메모리에서:
+            #   EXIF 지우기 → 모서리 찾아 펴기(OpenCV) → 글자 읽기(서버 OCR) → 개인정보 가리기
+            #   → 가린 사본만 저장 → B03 읽은 결과 확인으로 이동
+            return redirect('allergy:upload')   # 지금은 B03 이 없어서 같은 화면으로
+
+    context = {
+        'errors': errors,
+        'max_files': UPLOAD_MAX_FILES,
+        'max_mb': UPLOAD_MAX_MB,
+        'emergency_signs': EMERGENCY_SIGNS,
+    }
+    return render(request, 'allergy/result_upload.html', context)

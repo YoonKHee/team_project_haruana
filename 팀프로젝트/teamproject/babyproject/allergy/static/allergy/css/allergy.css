@@ -1,0 +1,197 @@
+/* ─────────────────────────────────────────────
+   알레르기 화면 공통 CSS
+   - 색 · 글꼴은 앨범(album.css)과 같은 가이드 값 (앱끼리 서로 기대지 않게 따로 둠)
+   - 그림자는 약하게, 애니메이션 없음
+   ───────────────────────────────────────────── */
+.allergy-page {
+  --deep-green: #315522;    /* 로고 · 기능 버튼 */
+  --forest: #245C12;        /* 강조 */
+  --soft-green: #EDF5E6;    /* 기능 버튼 배경 */
+  --sage: #D5E5CB;          /* 테두리 */
+  --white: #FFFFFF;
+  --charcoal: #151715;      /* 글자 */
+  --gray-green: #60665E;    /* 보조 글자 */
+  --box: #F8F9F5;           /* 회색 상자 */
+  --line: #DFE4DA;          /* 구분선 */
+  --caution-bg: #FBF3E2;    /* 주의 배경 */
+  --caution: #6B4E10;       /* 주의 글자 */
+
+  --font-title: 'NanumSquareRound', 'Pretendard', sans-serif;
+  --font-body: 'Pretendard', 'NanumSquareRound', sans-serif;
+
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--charcoal);
+}
+.allergy-page a { color: inherit; text-decoration: none; }
+
+/* 제목 + ① 결과지 올리기 */
+.al-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.al-head h2 { margin: 0; font-family: var(--font-title); font-weight: 800; font-size: 22px; }
+.al-head p { margin: 4px 0 0; font-size: 13px; color: var(--gray-green); }
+.upload-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  background: var(--soft-green);
+  border: 1px solid var(--sage);
+  border-radius: 12px;
+}
+.upload-icon { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; background: var(--white); border-radius: 8px; color: var(--deep-green); font-size: 16px; }
+.upload-btn strong { display: block; font-family: var(--font-title); font-weight: 800; font-size: 14px; color: var(--deep-green); }
+.upload-btn small { font-size: 11px; color: var(--gray-green); }
+
+/* ② 반응 기록하기 (가장 크게) */
+.reaction-cta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 22px;
+  background: var(--deep-green);
+  border-radius: 16px;
+  color: var(--white) !important;
+}
+.cta-icon { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; background: rgba(255, 255, 255, 0.15); border-radius: 50%; font-size: 20px; }
+.cta-text strong { display: block; font-family: var(--font-title); font-weight: 800; font-size: 19px; }
+.cta-text small { font-size: 13px; opacity: 0.85; }
+.cta-go { margin-left: auto; padding: 8px 16px; background: var(--white); border-radius: 999px; font-family: var(--font-title); font-weight: 800; font-size: 14px; color: var(--deep-green); }
+
+/* ③ 최근 검사 · 반응 */
+.recent-box { background: var(--white); border: 1px solid var(--line); border-radius: 12px; }
+.recent-row { display: grid; grid-template-columns: 74px 1fr auto; align-items: center; gap: 10px; padding: 12px 16px; }
+.recent-row + .recent-row { border-top: 1px solid var(--line); }
+.recent-row:hover { background: var(--box); }
+.recent-kind { font-size: 12px; color: var(--gray-green); }
+.recent-text { font-size: 14px; font-weight: 700; }
+.recent-go { font-size: 12px; color: var(--deep-green); font-weight: 700; }
+
+/* ④ 쉬는 재료 */
+.ex-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.ex-head h3 { margin: 0; font-family: var(--font-title); font-weight: 800; font-size: 17px; }
+.ex-head h3 b { margin-left: 2px; color: var(--forest); }
+.ex-family { font-size: 12px; color: var(--gray-green); text-decoration: underline !important; }
+.ex-edit { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--deep-green) !important; }
+.ex-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ex-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 14px 14px 12px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--deep-green);
+  border-radius: 12px;
+}
+.ex-card.is-reaction { border-left-color: #C9A24B; }   /* 반응 있음: 주의 노랑 */
+.ex-card.is-etc { border-left-color: var(--sage); }
+.ex-card strong { font-family: var(--font-title); font-weight: 800; font-size: 17px; }
+.ex-card span { font-size: 12px; color: var(--charcoal); }
+.ex-card small { font-size: 11px; color: var(--gray-green); }
+.ex-add { align-items: center; justify-content: center; border: 1.5px dashed var(--sage); border-left-width: 1.5px; background: var(--box); }
+.ex-add strong { font-size: 14px; color: var(--deep-green); }
+.ex-add:hover { background: var(--soft-green); }
+
+/* ⑤ 진료 요약 · Class 보는 법 */
+.clinic-row { display: grid; grid-template-columns: 1fr 1.1fr; gap: 12px; }
+.clinic-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.clinic-card:hover { background: var(--box); }
+.clinic-icon { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; background: var(--soft-green); border-radius: 10px; color: var(--deep-green); font-size: 18px; }
+.clinic-card strong { display: block; font-family: var(--font-title); font-weight: 800; font-size: 15px; }
+.clinic-card small { font-size: 12px; color: var(--gray-green); }
+.clinic-go { margin-left: auto; font-size: 18px; color: var(--deep-green); }
+.class-guide { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: var(--box); border: 1px solid var(--line); border-radius: 12px; }
+.class-guide strong { font-family: var(--font-title); font-weight: 800; font-size: 13px; }
+.class-guide small { font-size: 11px; line-height: 1.5; color: var(--gray-green); }
+.class-bar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin: 0; padding: 0; list-style: none; }
+.class-bar li { padding: 4px 0; border-radius: 5px; text-align: center; font-size: 12px; font-weight: 700; }
+.class-bar .c0 { background: var(--white); border: 1px solid var(--line); }
+.class-bar .c1 { background: #F1F6EC; }
+.class-bar .c2 { background: #DDEBD3; }
+.class-bar .c3 { background: #BFD8AE; }
+.class-bar .c4 { background: #7FA867; color: var(--white); }
+.class-bar .c5 { background: #4E7C3A; color: var(--white); }
+.class-bar .c6 { background: var(--deep-green); color: var(--white); }
+
+/* ⑥ 참고용 문구 */
+.al-note { margin: 0; padding: 9px 12px; background: var(--box); border-radius: 8px; text-align: center; font-size: 12px; color: var(--gray-green); }
+
+/* ⑦ 119 띠: 알레르기 모든 화면 아래 같은 자리 (스크롤해도 붙어 있음) */
+.emergency-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  background: var(--caution-bg);
+  border: 1px solid #EAD9B4;
+  border-radius: 14px;
+  box-shadow: 0 -2px 8px rgba(21, 23, 21, 0.06);
+  color: var(--caution);
+}
+.em-title { flex-shrink: 0; font-family: var(--font-title); font-weight: 800; font-size: 15px; }
+.em-signs { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.em-signs li::before { content: '· '; }
+.em-call {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 11px 20px;
+  background: var(--deep-green);
+  border-radius: 10px;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--white) !important;
+}
+
+/* 버튼 */
+.al-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 100px; height: 40px; padding: 0 16px; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer; }
+.al-btn-primary { background: var(--deep-green); border: none; color: var(--white) !important; }
+.al-btn-outline { background: var(--white); border: 1px solid var(--deep-green); color: var(--deep-green) !important; }
+
+/* 작은 창: 주소가 #add-food · #family-view 일 때만 보임 (JS 없음) */
+.modal { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: rgba(21, 23, 21, 0.35); }
+.modal:target { display: flex; }
+.modal-box { width: min(420px, 92vw); padding: 20px 22px; background: var(--white); border-radius: 14px; }
+.modal-box h3 { margin: 0 0 12px; font-family: var(--font-title); font-weight: 800; font-size: 17px; }
+.modal-hint { margin: 10px 0 0; font-size: 12px; line-height: 1.6; color: var(--gray-green); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+/* 쉬는 재료 추가 창 */
+.al-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+.al-field > span { font-size: 12px; color: var(--gray-green); }
+.al-field input[type=text], .al-field input[type=date] {
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 15px;
+}
+.al-field input:focus { outline: 2px solid var(--sage); border-color: var(--deep-green); }
+.reason-chips { display: flex; gap: 6px; }
+.al-chip { padding: 8px 14px; background: var(--white); border: 1px solid var(--line); border-radius: 999px; font-size: 13px; cursor: pointer; }
+.al-chip input { display: none; }
+.al-chip:has(input:checked) { background: var(--soft-green); border-color: var(--deep-green); color: var(--deep-green); font-weight: 700; }
+
+/* 가족 미리보기 */
+.family-preview { display: flex; flex-direction: column; gap: 8px; padding: 14px; background: var(--box); border: 1px dashed var(--sage); border-radius: 12px; }
+.family-preview small { font-size: 11px; color: var(--gray-green); }
+.family-preview p { margin: 0; font-family: var(--font-title); font-weight: 800; font-size: 15px; }
+.fp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fp-chips span { padding: 5px 12px; background: var(--white); border: 1px solid var(--sage); border-radius: 999px; font-size: 13px; font-weight: 700; }

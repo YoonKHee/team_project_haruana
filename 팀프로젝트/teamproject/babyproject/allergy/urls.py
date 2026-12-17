@@ -1,0 +1,10 @@
+from django.urls import path
+from . import views          # 같은 폴더(allergy)의 views.py
+
+# 앱 이름표: 템플릿에서 {% url 'allergy:home' %} 처럼 주소를 만들 때 씀
+app_name = 'allergy'
+
+# 앞부분 'allergy/' 는 babyproject/urls.py 에서 붙여 줌
+urlpatterns = [
+    path('', views.allergy_home, name='home'),   # B01 알레르기 홈 → /allergy/
+]

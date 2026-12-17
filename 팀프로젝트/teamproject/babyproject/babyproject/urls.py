@@ -22,4 +22,5 @@ urlpatterns = [
     path('', include('home.urls')),
     path('test1/', include('test1.urls')),
     path('album/', include('album.urls')),
+    path('allergy/', include('allergy.urls')),
 ]

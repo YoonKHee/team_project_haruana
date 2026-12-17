@@ -15,4 +15,5 @@ urlpatterns = [
     path('photo/<uuid:public_id>/', views.photo_detail, name='photo'),   # A04 사진 상세 → /album/photo/<UUID>/
     path('family/', views.family_manage, name='family'),   # A05 가족 관리 (부모) → /album/family/
     path('join/', views.family_join, name='join'),   # A07 가족 참여 (가입) → /album/join/?code=...
+    path('wait/', views.family_wait, name='wait'),   # A09 승인 대기 (가족) → /album/wait/
 ]

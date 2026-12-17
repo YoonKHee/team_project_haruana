@@ -1392,3 +1392,88 @@
 .join-submit p { margin: 0; font-size: 14px; line-height: 1.6; }
 .join-submit .btn { flex-shrink: 0; min-width: 200px; }
 .join-submit .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ─────────────────────────────────────────────
+   A09 승인 대기 (가족) — A07 처럼 글씨 크게
+   ───────────────────────────────────────────── */
+.wait-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 22px 22px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  text-align: center;
+}
+.wait-card p { margin: 0; font-size: 15px; color: var(--gray-green); line-height: 1.6; }
+.wait-card .wait-big { font-family: var(--font-title); font-weight: 800; font-size: 24px; line-height: 1.45; color: var(--charcoal); }
+.wait-big strong { color: var(--forest); }
+.wait-alarm { color: var(--deep-green); }
+.wait-card.is-no { background: #FBF3E2; border-color: #EAD9B4; }
+.wait-card.is-no .wait-big { color: #6B4E10; }
+.wait-card.is-no p { color: #6B4E10; }
+
+/* ① 진행 3칸 */
+.wait-steps { display: flex; gap: 0; margin: 0 0 6px; padding: 0; list-style: none; }
+.wait-steps li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 130px;
+  font-size: 14px;
+  color: var(--gray-green);
+}
+.wait-steps li + li::before {           /* 칸 사이 선 */
+  content: '';
+  position: absolute;
+  top: 17px;
+  right: 50%;
+  width: 100%;
+  border-top: 2px dashed var(--line);
+  z-index: 0;
+}
+.wait-steps span {
+  position: relative;
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--box);
+  border: 1px solid var(--line);
+  font-weight: 800;
+}
+.wait-steps .is-done span { background: var(--deep-green); border-color: var(--deep-green); color: var(--white); }
+.wait-steps .is-done + li::before { border-top-style: solid; border-color: var(--deep-green); }
+.wait-steps .is-now { color: var(--deep-green); font-weight: 700; }
+.wait-steps .is-now span { background: var(--soft-green); border: 2px solid var(--deep-green); color: var(--deep-green); }
+
+/* ③ 보낸 요청 (가운데 한 칸) */
+.wait-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.wait-grid.is-single { grid-template-columns: minmax(0, 420px); justify-content: center; }
+.wait-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  background: var(--box);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.wait-box-title { margin: 0; font-family: var(--font-title); font-weight: 800; font-size: 16px; }
+.wait-info { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.wait-info div { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; }
+.wait-info dt { color: var(--gray-green); }
+.wait-info dd { margin: 0; font-weight: 700; }
+.side-tag { margin-left: 4px; padding: 2px 8px; background: var(--soft-green); border-radius: 999px; font-size: 12px; color: var(--deep-green); }
+
+/* ④ 다시 확인 · 취소 (가운데) */
+.wait-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.wait-btn { min-width: 200px; height: 52px; font-size: 16px; }
+.wait-card .wait-btn { margin-top: 6px; }

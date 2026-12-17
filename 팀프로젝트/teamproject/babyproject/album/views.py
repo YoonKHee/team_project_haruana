@@ -604,7 +604,11 @@ def family_join(request):
             }
             return redirect(signup_url if go == 'signup' else login_url)
         # ⑤ 승인 요청 (모델 연결 후: 로그인 확인 → 코드 확인 → FamilyMember(status='wait') 만들기
-        #    → 부모 알림 → 세션의 album_join 지우기 → A09 승인 대기로 이동)
+        #    · 거절됐던 줄이 있으면 새로 만들지 않고 그 줄을 다시 'wait' 로 (unique_together 때문)
+        #    → 부모 알림 → 세션의 album_join 지우기)
+        if go == 'request':
+            request.session.pop('album_join', None)
+            return redirect('album:wait')   # A09 승인 대기
 
     context = {
         'code': code,
@@ -626,3 +630,39 @@ def family_join(request):
         'login_url': login_url,
     }
     return render(request, 'album/family_join.html', context)
+
+
+# ─────────────────────────────────────────────
+# A09 승인 대기 (가족)  (주소: /album/wait/ — 번호 없이 로그인한 사람 기준으로 찾음)
+# ① 승인 대기 상태  ② 알림 안내 (큰 글씨)  ③ 요청 내용 (보낸 사람 · 관계 · 받는 사람 · 보낸 시각)
+# ④ 다시 확인하기 · 요청 취소 (확인 창)  — 권한 안내는 부모만 보는 A05 에만 둠
+# 거절되면 같은 화면에서 안내 (이유는 보여주지 않음) → 새 코드 받아서 A07 로
+# 지금은 예시 데이터 (?state=no 이면 거절된 화면)
+# (모델 연결 후: FamilyMember.objects.filter(member=request.user).exclude(status='out') 의 가장 최근 줄
+#  → 'ok' 면 앨범 홈으로 · 없으면 A07 로 · 'wait' 동안 다른 앨범 화면은 이 화면으로 보냄)
+# ─────────────────────────────────────────────
+def family_wait(request):
+    state = 'no' if request.GET.get('state') == 'no' else 'wait'
+
+    if request.method == 'POST':
+        go = request.POST.get('go')
+        if go == 'cancel':
+            # 요청 취소 (모델 연결 후: 내 'wait' 줄 지우기 → 부모 화면의 승인 대기에서도 사라짐)
+            return redirect('album:join')
+        # 다시 확인하기: 상태를 다시 읽어서 'ok' 면 앨범 홈으로 (지금은 그대로 다시 보여줌)
+        return redirect('album:wait')
+
+    relation = '외할머니'
+    side = RELATION_SIDE.get(relation, 'other')
+    context = {
+        'state': state,
+        'req': {
+            'from': '박○○',                     # 나 (가린 이름)
+            'relation': relation,
+            'side_name': dict(SIDE_CHOICES)[side],
+            'to': '서아 엄마',                   # 그룹을 만든 부모
+            'group_name': '서아네 가족',
+            'sent_at': '12.17 11:20',           # FamilyMember.joined_at
+        },
+    }
+    return render(request, 'album/family_wait.html', context)

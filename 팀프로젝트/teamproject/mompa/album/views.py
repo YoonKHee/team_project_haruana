@@ -1,0 +1,880 @@
+# render: 템플릿(html)에 데이터를 채워서 완성된 화면으로 돌려주는 함수
+from django.shortcuts import render, redirect
+from django.urls import reverse   # 이름으로 주소 만들기 (초대 링크)
+from django.http import Http404   # 없는 페이지(404) 알리기
+
+import calendar             # 달력 칸 만들기 (파이썬 기본 모듈)
+import uuid                 # 예시 사진 주소용 UUID (실제는 Photo.public_id)
+from datetime import date, timedelta   # 날짜 계산 · 하루씩 더하기
+from urllib.parse import urlencode     # 돌아올 주소(next) 만들기
+
+
+# ─────────────────────────────────────────────
+# 팀 공통 base.html(home/base.html) 계약 값
+# - show_sidebar: 오른쪽 아이 프로필 · 오늘의 육아 요약 / is_logged_in · has_child: 헤더 · 오른쪽 상태
+# - 지금은 시연값 → 인증이 붙으면 서버에서 실제 로그인 · 아이 접근 권한으로 바꿈
+# ─────────────────────────────────────────────
+BASE_CONTEXT = {'show_sidebar': True, 'is_logged_in': True, 'has_child': True}
+
+
+def render_page(request, template, context, **base):
+    """공통 base 값 + 화면 값으로 render (base 로 화면마다 바꿀 수 있음: show_sidebar=False 등)"""
+    return render(request, template, {**BASE_CONTEXT, **base, **context})
+
+
+# ─────────────────────────────────────────────
+# A01 앨범 홈  (주소: /album/)
+#
+# 화면이 뜨는 순서
+#   1) 브라우저가 /album/ 요청
+#   2) mompa/urls.py 가 'album/' 을 보고 album/urls.py 로 넘김
+#   3) album/urls.py 가 '' (나머지 주소 없음) 을 보고 이 함수를 부름
+#   4) 이 함수가 context(데이터)를 템플릿에 넘겨서 화면 완성
+#
+# 지금은 모델이 없어서 예시 데이터로 화면 모양만 확인
+# (Photo · PhotoGroup 모델을 만든 뒤 DB에서 꺼내 오도록 바꿈)
+# ─────────────────────────────────────────────
+def album_home(request):     # request: 브라우저가 보낸 요청 정보 (로그인한 사람 등)
+
+    # 오늘의 신문 미리보기 (예시: 12/7 신문 → 실제는 Newspaper 모델에서 오늘 것)
+    today = date(2026, 12, 7)
+    news = EXAMPLE_NEWS.get(today)
+    news_card = None
+    if news:
+        news_card = {
+            'public_id': news_id(today),
+            'extra': news.get('first'),                     # 호외 (첫 순간이 있는 날만)
+            'paper_name': f'{EXAMPLE_CHILD_NAME}일보',
+            'date': f'{today:%Y.%m.%d} {WEEKDAYS[today.weekday()]}',
+            'issue_no': (today - EXAMPLE_BIRTH).days,       # 호수 = 생후 일수
+            'headline': news['headline'],
+            'lead': news['body'][0],
+            'sent': bool(news.get('sent_at')),
+        }
+
+    # context: 템플릿에 넘길 데이터 묶음 (딕셔너리)
+    # 템플릿에서는 {{ best.time }} 처럼 '이름.키' 로 꺼내 씀
+    context = {
+        # ①② 오늘의 베스트 컷 (오늘 사진을 비슷한 것끼리 묶고 그중 제일 잘 나온 한 장)
+        # group_size: 그 묶음 사진 수 / image_url이 없으면 빈 사진 자리
+        'best': {'date': '12.07', 'place': '거실에서', 'group_size': 8, 'image_url': None},
+        # ③ 첫 순간 도장 (없는 날은 None → 도장이 안 보임)
+        'first_moment': {'name': '첫 뒤집기', 'date': '12.07'},
+        # ④ 오늘 숫자
+        'stats': {'photos': 12, 'firsts': 1, 'family': 4},
+        # ⑤ 오늘의 신문 미리보기 (신문이 없는 날은 None → 카드 안 보임)
+        'news': news_card,
+        # ⑥ 정리할 사진 (A08 확인이 필요한 사진으로)
+        'cleanup': {'total': 4, 'scene': 3, 'check': 1},
+        # ⑦ 이번 달 필름 (iso: A03-1 날짜별 보기 주소 · 6칸까지 보이고 나머지는 +N)
+        'month': 12,
+        'month_total': 55,
+        'month_days': 10,
+        'film': [
+            {'date': '12.01', 'iso': '2026-12-01', 'image_url': None},
+            {'date': '12.02', 'iso': '2026-12-02', 'image_url': None},
+            {'date': '12.05', 'iso': '2026-12-05', 'image_url': None},
+            {'date': '12.07', 'iso': '2026-12-07', 'image_url': None},
+            {'date': '12.09', 'iso': '2026-12-09', 'image_url': None},
+            {'date': '12.10', 'iso': '2026-12-10', 'image_url': None},
+        ],
+        'film_more': 49,      # 필름에 안 보인 나머지 사진 수 (55 - 6)
+        # ⑧ 앨범 메뉴 (폴더 탭 · color: 탭 색 · icon: album/_icon.html 선 아이콘 이름)
+        'tabs': [
+            {'name': '달력', 'desc': '개월별로 보기', 'icon': 'calendar', 'color': 'blue', 'url': 'album:calendar'},
+            {'name': '장면별', 'desc': '장소 · 활동', 'icon': 'scene', 'color': 'green'},
+            {'name': '첫 순간', 'desc': '모아 보기', 'icon': 'first', 'color': 'pink'},
+            {'name': '가족 공유', 'desc': '초대 · 권한', 'icon': 'family', 'color': 'purple', 'url': 'album:family'},
+            {'name': '휴지통', 'desc': '7일 보관', 'icon': 'trash', 'color': 'peach'},
+        ],
+    }
+    # 템플릿 파일 위치: album/templates/ 아래의 album/album_home.html
+    return render_page(request, 'album/album_home.html', context)
+
+
+# ─────────────────────────────────────────────
+# A02 사진 담기  (주소: /album/upload/)
+# 지금은 예시 데이터로 화면 모양만 확인
+# (실제 업로드 저장은 Photo 모델 연결 후 POST 처리로 추가)
+# ─────────────────────────────────────────────
+def photo_upload(request):
+
+    # 사진별 상태 예시: done(완료) · uploading(올리는 중) · wait(대기) · fail(실패)
+    states = ['done'] * 8 + ['uploading', 'uploading', 'fail', 'wait']
+    items = [{'state': s} for s in states]
+
+    # 숫자 계산 (리스트에서 상태별 개수 세기)
+    total = len(items)
+    done_count = states.count('done')
+    fail_count = states.count('fail')
+
+    context = {
+        'items': items,
+        'total': total,
+        'done_count': done_count,
+        'fail_count': fail_count,
+        'percent': done_count * 100 // total,   # 진행 막대 길이 (%)
+        'need_consent': True,    # 사진 검사 동의 전이면 True → 동의 카드가 보임
+        'is_parent': True,       # 부모만 공개 범위 칩이 보임 (가족은 자기 그룹으로 자동)
+        'sides': SIDES,
+        # 다 올린 뒤 갈 날짜별 보기 (예시: 사진 있는 가장 최근 날 → 실제는 오늘)
+        'done_day': max(date(y, m, d) for (y, m), days in EXAMPLE_PHOTOS.items()
+                        for d in days if date(y, m, d) <= date.today()).isoformat(),
+    }
+    return render_page(request, 'album/photo_upload.html', context)
+
+
+# ─────────────────────────────────────────────
+# A08 확인이 필요한 사진  (주소: /album/review/)
+# 부모만 볼 수 있음 (권한 검사는 모델 연결 후 추가)
+# 지금은 예시 데이터로 화면 모양만 확인
+# ─────────────────────────────────────────────
+
+# 멈춘 이유: DB(review_reason)에는 짧은 코드, 화면에는 쉬운 말
+REVIEW_REASONS = {
+    'no_face': ('아이가 보이지 않아요',
+                '사진에서 아이 얼굴을 찾지 못했어요. 풍경이나 물건 사진이면 그대로 공유해도 괜찮아요.'),
+    'exposure': ('노출이 있어 보여요',
+                 '목욕이나 기저귀 사진일 수 있어요. 가족에게 보이기 전에 한 번 확인해 주세요.'),
+    'blurry': ('사진이 너무 흐려요',
+               '흔들린 사진 같아요. 비슷한 사진이 더 있다면 지워도 좋아요.'),
+}
+
+
+def photo_review(request):
+    # 걸린 사진 예시 3장 (later=True: 전에 '나중에'를 누른 사진)
+    photos = [
+        {'reason': 'exposure', 'date': '12.07 19:05', 'uploader': '서아 엄마', 'later': False},
+        {'reason': 'no_face', 'date': '12.07 16:20', 'uploader': '외할머니', 'later': True},
+        {'reason': 'blurry', 'date': '12.06 10:41', 'uploader': '서아 아빠', 'later': False},
+    ]
+
+    # 코드 → 쉬운 말 붙이기
+    for p in photos:
+        p['reason_title'], p['reason_text'] = REVIEW_REASONS[p['reason']]
+
+    # 주소의 ?n=2 처럼 몇 번째 사진을 볼지 (없거나 잘못되면 1번)
+    try:
+        current_no = int(request.GET.get('n', 1))
+    except ValueError:
+        current_no = 1
+    if not 1 <= current_no <= len(photos):
+        current_no = 1
+
+    context = {
+        'items': photos,
+        'current_no': current_no,
+        'current': photos[current_no - 1],
+    }
+    return render_page(request, 'album/photo_review.html', context)
+
+
+# ─────────────────────────────────────────────
+# A03 앨범 달력  (주소: /album/calendar/?ym=2026-12)
+# - 달력 칸은 파이썬 기본 모듈 calendar 로 만듦 (라이브러리 필요 없음)
+# - 개월 라벨은 아이 생년월일 기준
+# 지금은 예시 데이터로 화면 모양만 확인
+# (모델 연결 후: 내 아이 사진만 → child__member=request.user,
+#  날짜별 장수는 TruncDate + Count 로 한 번에 가져옴)
+# ─────────────────────────────────────────────
+# 예시: 아이 생년월일
+EXAMPLE_BIRTH = date(2026, 8, 25)
+
+# 예시 사진 데이터: {(연, 월): {일: 장수}}
+EXAMPLE_PHOTOS = {
+    (2026, 11): {3: 4, 8: 6, 12: 2, 18: 7, 22: 3, 29: 5},
+    (2026, 12): {1: 3, 2: 5, 5: 9, 7: 12, 9: 3, 10: 7, 13: 4, 15: 6, 16: 2},
+}
+# 예시 첫 순간: {(연, 월, 일): 이름}
+EXAMPLE_FIRSTS = {
+    (2026, 11, 18): '첫 옹알이',
+    (2026, 12, 7): '첫 뒤집기',
+    (2026, 12, 15): '첫 소리 내 웃기',
+}
+
+
+def months_between(birth, day):
+    """생후 몇 개월인지 (생일 날짜가 안 지났으면 1 빼기)"""
+    months = (day.year - birth.year) * 12 + (day.month - birth.month)
+    if day.day < birth.day:
+        months -= 1
+    return max(months, 0)
+
+
+def month_span(birth, today, y, m):
+    """그 달에서 실제로 센 기간: 태어난 날 이후 ~ 오늘까지로 자름"""
+    last_day = calendar.monthrange(y, m)[1]
+    start = max(date(y, m, 1), birth)
+    end = min(date(y, m, last_day), today)
+    return start, max(start, end)
+
+
+def age_range(birth, today, y, m):
+    """그 달 동안의 생후 개월 (처음, 끝)  예: (3, 4)"""
+    start, end = month_span(birth, today, y, m)
+    return months_between(birth, start), months_between(birth, end)
+
+
+def next_month(y, m):
+    """다음 달 (12월 다음은 다음 해 1월)"""
+    return (y + 1, 1) if m == 12 else (y, m + 1)
+
+
+def album_calendar(request):
+    """
+    주 단위로 이어지는 달력: 위아래로 넘기면 11월 → 12월 → 1월이 이어서 보임
+    - 서버: 태어난 달 ~ 다음 달까지 '주' 목록 + 달마다 요약 데이터를 한 번에 넘김
+    - 화면(JS): 지금 보이는 주의 달을 찾아서 위쪽 달 · 요약을 바꿔 끼움
+    """
+    today = date.today()
+    birth = EXAMPLE_BIRTH
+
+    # 보여줄 달 목록: 태어난 달 ~ 다음 달 (다음 달은 미래라 연하게)
+    month_list = []
+    y, m = birth.year, birth.month
+    last = next_month(today.year, today.month)
+    while (y, m) <= last:
+        month_list.append((y, m))
+        y, m = next_month(y, m)
+
+    # 처음 보여줄 달: 주소의 ?ym=2026-11 (없거나 범위 밖이면 이번 달)
+    try:
+        y, m = map(int, request.GET.get('ym', '').split('-'))
+    except ValueError:
+        y, m = today.year, today.month
+    if (y, m) not in month_list:
+        y, m = today.year, today.month
+    start_ym = f'{y}-{m:02d}'
+
+    # ③ 주 목록: 첫 달 1일이 있는 주의 일요일부터 7일씩
+    def sunday_of(d):
+        return d - timedelta(days=(d.weekday() + 1) % 7)   # 그 주 일요일
+
+    day = sunday_of(date(month_list[0][0], month_list[0][1], 1))
+    # 끝: 마지막 달 첫 주부터 6주 (마지막 달도 맨 위로 올릴 수 있게)
+    last_y, last_m = month_list[-1]
+    last_day = sunday_of(date(last_y, last_m, 1)) + timedelta(days=6 * 7 - 1)
+
+    weeks = []
+    while day <= last_day:
+        cells = []
+        for _ in range(7):
+            ym = f'{day.year}-{day.month:02d}'
+            cells.append({
+                'ym': ym,
+                'iso': day.isoformat(),          # 날짜별 보기 주소용 (2026-12-07)
+                'month': day.month,
+                'day': day.day,
+                'count': EXAMPLE_PHOTOS.get((day.year, day.month), {}).get(day.day, 0),
+                'first': EXAMPLE_FIRSTS.get((day.year, day.month, day.day)),   # ④ 첫 순간 도장
+                'is_today': day == today,                                     # ⑤ 오늘 동그라미
+                'is_off': day > today or day < birth,                         # 미래 · 태어나기 전
+            })
+            day += timedelta(days=1)
+        # 이 주가 어느 달인지: 목요일 칸 기준 (주 가운데)
+        weeks.append({'ym': cells[4]['ym'], 'cells': cells})
+
+    # ① ⑥ 달마다 머리 · 요약 데이터 (JS가 보이는 달에 맞춰 바꿔 끼움)
+    months = {}
+    for i, (my, mm) in enumerate(month_list):
+        start, end = month_span(birth, today, my, mm)
+        age_from, age_to = age_range(birth, today, my, mm)
+        photos = EXAMPLE_PHOTOS.get((my, mm), {})
+        firsts = [{'date': f'{fm}.{fd:02d}', 'name': name}
+                  for (fy, fm, fd), name in sorted(EXAMPLE_FIRSTS.items()) if (fy, fm) == (my, mm)]
+        months[f'{my}-{mm:02d}'] = {
+            'year': my,
+            'month': mm,
+            'is_future': date(my, mm, 1) > today,
+            'age': f'{age_from}~{age_to}' if age_to != age_from else f'{age_from}',
+            'days': f'{(start - birth).days + 1}~{(end - birth).days + 1}',   # 생후 일수 (태어난 날 = 1일)
+            'photos': sum(photos.values()),
+            'photo_days': len(photos),
+            'firsts': firsts,
+            'prev': f'{month_list[i - 1][0]}-{month_list[i - 1][1]:02d}' if i > 0 else None,
+            'next': f'{month_list[i + 1][0]}-{month_list[i + 1][1]:02d}' if i < len(month_list) - 1 else None,
+        }
+
+    context = {
+        'weekdays': ['일', '월', '화', '수', '목', '금', '토'],
+        'weeks': weeks,
+        'months': months,                 # JS용 (json_script 로 넘김)
+        'start_ym': start_ym,
+        'm': months[start_ym],            # 처음 화면에 찍어 둘 달 (JS 없이도 보이게)
+    }
+    return render_page(request, 'album/album_calendar.html', context)
+
+
+# ─────────────────────────────────────────────
+# A03-1 날짜별 보기  (주소: /album/day/2026-12-07/)
+# ① 날짜 · 생후 일수 (‹ › 는 사진 있는 이전 · 다음 날)  ② 하루 메모 (부모만 씀)
+# ③ 확인 필요 메모  ④ 장소 · 활동 분류 칩  ⑤ 그날 베스트 컷
+# ⑥ 그날 사진 전체 (시간순, 가족이 올린 사진엔 이름)  ⑦ 사진 정보 · 태그 고치기
+# 지금은 예시 데이터로 화면 모양만 확인
+# (모델 연결 후: get_object_or_404 대신 내 아이 사진만 → child__member=request.user)
+# ─────────────────────────────────────────────
+
+# 태그 종류 (DB에는 코드, 화면에는 이름)
+PLACES = {'home': '집', 'out': '외출'}
+ACTIVITIES = {'meal': '식사', 'play': '놀이', 'sleep': '잠', 'etc': '기타'}
+
+# 예시 하루 메모 (아이 1명 · 하루 1개)
+EXAMPLE_MEMOS = {
+    date(2026, 12, 7): '처음으로 혼자 뒤집었어요! 외할머니도 영상 통화로 같이 봤어요.',
+}
+# 예시: 확인이 필요한 사진 수 (A08 에 있는 사진)
+EXAMPLE_REVIEW = {date(2026, 12, 7): 1}
+
+
+def example_day_photos(day, count):
+    """그날 예시 사진 만들기 (시간순) — 모델 연결 후 DB 조회로 바꿈"""
+    pattern = [
+        ('08:05', 'home', 'meal', '엄마'), ('09:12', 'home', 'meal', '엄마'),
+        ('10:30', 'home', 'play', '아빠'), ('11:48', 'home', 'sleep', '엄마'),
+        ('13:40', 'home', 'play', '엄마'), ('14:15', 'out', 'etc', '외할머니'),
+        ('15:02', 'out', 'play', '엄마'), ('16:25', 'out', 'etc', '아빠'),
+        ('17:30', 'home', 'meal', '엄마'), ('18:10', 'home', 'play', '외할머니'),
+        ('19:40', 'home', 'etc', '엄마'), ('20:30', 'home', 'sleep', '아빠'),
+    ]
+    photos = []
+    for no, (time, place, act, who) in enumerate(pattern[:count], start=1):
+        photos.append({
+            # 예시용 고정 UUID (같은 날 · 같은 번호면 항상 같은 값) → 실제는 Photo.public_id
+            'public_id': uuid.uuid5(uuid.NAMESPACE_URL, f'haruana-example/{day.isoformat()}/{no}'),
+            'no': no, 'time': time,
+            'place': place, 'place_name': PLACES[place],
+            'activity': act, 'activity_name': ACTIVITIES[act],
+            'uploader': who, 'is_mine': who == '엄마',   # 내가 올린 사진엔 이름 표시 안 함
+            'is_best': False,
+        })
+    if photos:
+        photos[min(4, len(photos) - 1)]['is_best'] = True   # 예시: 5번째를 베스트 컷으로
+    return photos
+
+
+def album_day(request, day):
+    # 주소의 날짜 읽기 (잘못된 날짜면 404)
+    try:
+        day = date.fromisoformat(day)
+    except ValueError:
+        raise Http404('날짜가 올바르지 않아요')
+
+    count = EXAMPLE_PHOTOS.get((day.year, day.month), {}).get(day.day, 0)
+    if count == 0 or day > date.today():
+        raise Http404('이 날은 사진이 없어요')   # 사진 없는 날은 달력에서 누를 수 없음
+
+    birth = EXAMPLE_BIRTH
+    photos = example_day_photos(day, count)
+
+    # ① 사진 있는 이전 · 다음 날 (빈 날은 건너뜀)
+    photo_days = sorted(
+        date(y, m, d)
+        for (y, m), days in EXAMPLE_PHOTOS.items()
+        for d in days
+        if date(y, m, d) <= date.today()
+    )
+    idx = photo_days.index(day)
+    prev_day = photo_days[idx - 1] if idx > 0 else None
+    next_day = photo_days[idx + 1] if idx < len(photo_days) - 1 else None
+
+    # ④ 장면 칩: ?scene=meal 처럼 고르면 그 장면만 (all = 전체)
+    scene = request.GET.get('scene', 'all')
+    scenes = [{'code': 'all', 'name': '전체', 'count': len(photos)}]
+    for code, name in list(PLACES.items()) + list(ACTIVITIES.items()):
+        n = sum(1 for p in photos if code in (p['place'], p['activity']))
+        if n:
+            scenes.append({'code': code, 'name': name, 'count': n})
+    if scene not in [s['code'] for s in scenes]:
+        scene = 'all'
+    shown = photos if scene == 'all' else [p for p in photos if scene in (p['place'], p['activity'])]
+
+    # ⑤ ⑦ 고른 사진: ?p=3 (없거나 잘못되면 베스트 컷)
+    best = next(p for p in photos if p['is_best'])
+    try:
+        current = next(p for p in photos if p['no'] == int(request.GET.get('p', best['no'])))
+    except (ValueError, StopIteration):
+        current = best
+
+    weekday = '월화수목금토일'[day.weekday()]
+    context = {
+        'day': day,
+        'day_label': f'{day.month}월 {day.day}일 {weekday}요일',
+        'age_days': (day - birth).days + 1,          # 생후 일수 (태어난 날 = 1일)
+        'calendar_ym': f'{day.year}-{day.month:02d}',
+        'prev_day': prev_day,
+        'next_day': next_day,
+        'memo': EXAMPLE_MEMOS.get(day, ''),          # ② 하루 메모
+        'can_edit_memo': True,                       # 부모만 True (가족은 읽기만)
+        'review_count': EXAMPLE_REVIEW.get(day, 0),  # ③ 확인 필요
+        'scenes': scenes,
+        'scene': scene,
+        'photos': shown,
+        'total': len(photos),
+        'current': current,
+        'places': PLACES,
+        'activities': ACTIVITIES,
+        # 여러 장 고르기: ?select=1 이면 썸네일에 체크박스 + 아래 막대 (부모만)
+        'is_parent': True,
+        'select_mode': request.GET.get('select') == '1',
+        'sides': SIDES,
+    }
+    return render_page(request, 'album/album_day.html', context)
+
+
+
+# ─────────────────────────────────────────────
+# A04 사진 상세  (주소: /album/photo/<public_id>/)
+# ① 크게 보기 (‹ › 같은 날 사진)  ② 베스트 컷 이유 (대표 사진에만)
+# ③ 촬영 정보  ④ 그 무렵 성장 (가까운 키 · 몸무게, 30일 넘게 떨어지면 숨김)
+# ⑤ 같이 묶인 사진 (부모가 대표 바꾸기)  ⑥ 사진 도구 (저장 · 공개 범위 · 태그 · 휴지통)
+# 주소는 숫자 번호 대신 UUID → 다른 사진 번호를 짐작할 수 없음
+# 지금은 예시 데이터로 화면 모양만 확인
+# (모델 연결 후: get_object_or_404(Photo, public_id=public_id, child__member=request.user))
+# ─────────────────────────────────────────────
+
+# 예시 성장 기록 (실제는 팀 공통 growth_measurement 테이블)
+EXAMPLE_GROWTH = [
+    {'date': date(2026, 11, 16), 'height': 63.1, 'weight': 6.8},
+    {'date': date(2026, 11, 30), 'height': 64.8, 'weight': 7.1},
+    {'date': date(2026, 12, 14), 'height': 67.4, 'weight': 7.9},
+]
+# 공개 범위의 친가 · 외가 칩 (그룹은 아이 1명당 1개, 가족마다 side 칸으로 구분)
+# 값은 Photo.visibility 코드와 같게: family / paternal / maternal / private
+SIDES = [{'code': 'paternal', 'name': '친가'}, {'code': 'maternal', 'name': '외가'}]
+
+
+def find_example_photo(public_id):
+    """UUID 로 예시 사진 찾기 → (날짜, 그날 사진 목록, 그 사진). 없으면 None"""
+    for (y, m), days in EXAMPLE_PHOTOS.items():
+        for d, count in days.items():
+            day = date(y, m, d)
+            if day > date.today():
+                continue
+            photos = example_day_photos(day, count)
+            for p in photos:
+                if p['public_id'] == public_id:
+                    return day, photos, p
+    return None
+
+
+def photo_detail(request, public_id):
+    found = find_example_photo(public_id)
+    if found is None:
+        raise Http404('사진을 찾을 수 없어요')
+    day, photos, photo = found
+
+    # ① 같은 날 이전 · 다음 사진 (촬영 시간순)
+    i = photos.index(photo)
+    prev_photo = photos[i - 1] if i > 0 else None
+    next_photo = photos[i + 1] if i < len(photos) - 1 else None
+
+    # ④ 그 무렵 성장: 사진 날짜와 가장 가까운 기록 1개 (30일 넘게 떨어지면 안 보여줌)
+    growth = min(EXAMPLE_GROWTH, key=lambda g: abs((g['date'] - day).days))
+    if abs((growth['date'] - day).days) > 30:
+        growth = None
+
+    # ⑤ 같이 묶인 사진: 예시로 '같은 활동' 사진을 한 묶음으로 봄
+    group = [p for p in photos if p['activity'] == photo['activity']]
+    group_best = next((p for p in group if p['is_best']), group[0])
+
+    weekday = '월화수목금토일'[day.weekday()]
+    context = {
+        'photo': photo,
+        'day': day,
+        'day_label': f'{day.month}월 {day.day}일 {weekday}요일',
+        'age_days': (day - EXAMPLE_BIRTH).days + 1,
+        'index': i + 1,
+        'total': len(photos),
+        'prev_photo': prev_photo,
+        'next_photo': next_photo,
+        # ② 베스트 컷 이유 (점수 대신 쉬운 말, 대표 사진에만)
+        'best_reason': '눈을 뜨고 웃는 얼굴이 제일 또렷해요' if photo['is_best'] else '',
+        'growth': growth,
+        'group': group,
+        'group_best': group_best,
+        # ⑥ 공개 범위: 가족 모두 / 친가만 / 외가만 / 나만 보기 (family / paternal / maternal / private)
+        'visibility': 'family',
+        'sides': SIDES,
+        'is_parent': True,                         # 대표 바꾸기 · 공개 범위는 부모만
+        'can_download': True,                      # 올린 본인 · 부모만 저장 버튼
+        'can_trash': True,                         # 올린 본인 · 부모만 휴지통
+    }
+    return render_page(request, 'album/photo_detail.html', context)
+
+
+# ─────────────────────────────────────────────
+# A05 가족 관리 (부모)  (주소: /album/family/)
+# ① 초대 코드 (만료 시간 고르기 · 새로 만들면 이전 코드 막힘 · 원문은 만들 때 한 번만)
+# ② 승인 기다리는 가족 (승인 · 거절)
+# ③ 함께 보는 가족 (관계 · 친가/외가 · 승인일 · 마지막 방문 · 내보내기)
+# ④ 가족별 권한 스위치 (누르면 바로 저장)   ⑤ 권한 기본값 안내
+# 지금은 예시 데이터로 화면 모양만 확인
+# (모델 연결 후: 부모(그룹 owner)만 들어올 수 있게 막기,
+#  코드는 secrets.token_urlsafe 로 만들고 DB에는 해시만 저장)
+# ─────────────────────────────────────────────
+
+# 가족별 권한 4개 (FamilyMember 의 perm_ 칸 이름 그대로)
+PERMS = [
+    ('perm_album_view', '앨범 보기'),
+    ('perm_album_upload', '사진 올리기'),
+    ('perm_record_view', '기록 보기'),
+    ('perm_allergy_view', '빼는 재료'),
+]
+# 친가 · 외가 구분 (FamilyMember.side)
+SIDE_CHOICES = [('paternal', '친가'), ('maternal', '외가'), ('other', '그 외')]
+# 관계 → 친가 · 외가 자동 정하기 (A07 가입 때 사용, 여기 없는 관계 · 직접 입력은 '그 외')
+# 틀리면 A05 에서 부모가 칩으로 고침
+RELATION_SIDE = {
+    '친할머니': 'paternal', '친할아버지': 'paternal', '고모': 'paternal', '고모부': 'paternal',
+    '큰아빠': 'paternal', '큰엄마': 'paternal', '작은아빠': 'paternal', '작은엄마': 'paternal', '삼촌': 'paternal',
+    '외할머니': 'maternal', '외할아버지': 'maternal', '이모': 'maternal', '이모부': 'maternal',
+    '외삼촌': 'maternal', '외숙모': 'maternal',
+}
+# 초대 코드 만료 시간 (InviteCode.EXPIRE_CHOICES 와 맞춤)
+EXPIRE_OPTIONS = [('1h', '1시간'), ('24h', '24시간'), ('7d', '7일')]
+
+
+EXAMPLE_GROUP_NAME = '서아네 가족'   # 예시 (실제는 FamilyGroup 이름)
+
+
+def family_manage(request):
+    # 예시: 승인된 가족 (public_id 는 FamilyMember.public_id 자리)
+    members = [
+        {'id': 'm1', 'name': '박○○', 'relation': '외할머니', 'side': 'maternal',
+         'approved': '11.02', 'last_seen': '오늘 09:40',
+         'perm_album_view': True, 'perm_album_upload': True, 'perm_record_view': True, 'perm_allergy_view': True},
+        {'id': 'm2', 'name': '윤○○', 'relation': '친할아버지', 'side': 'paternal',
+         'approved': '11.05', 'last_seen': '어제',
+         'perm_album_view': True, 'perm_album_upload': False, 'perm_record_view': False, 'perm_allergy_view': False},
+        {'id': 'm3', 'name': '윤○○', 'relation': '친할머니', 'side': 'paternal',
+         'approved': '11.05', 'last_seen': '3일 전',
+         'perm_album_view': True, 'perm_album_upload': True, 'perm_record_view': False, 'perm_allergy_view': True},
+        {'id': 'm4', 'name': '김○○', 'relation': '이모', 'side': 'maternal',
+         'approved': '12.01', 'last_seen': '12.10',
+         'perm_album_view': True, 'perm_album_upload': False, 'perm_record_view': False, 'perm_allergy_view': False},
+    ]
+    for m in members:
+        m['perms'] = [{'field': f, 'name': n, 'on': m[f]} for f, n in PERMS]
+
+    # 예시: 승인 기다리는 가족
+    pending = [
+        {'id': 'p1', 'name': '박○○', 'relation': '외할아버지', 'requested': '오늘 10:12'},
+    ]
+
+    # ① 초대 코드: ?new=1 이면 '방금 만든 코드' 화면 (원문은 이때 한 번만 보임)
+    just_made = request.GET.get('new') == '1'
+    new_code = 'HARU-7K2P-Q9' if just_made else None   # 예시 코드 (실제는 무작위)
+    new_code_until = '12.18 21:00'
+    # 초대 링크: 누르면 코드가 채워진 A07 이 열림 (전체 주소 https://…/album/join/?code=…)
+    share_link = request.build_absolute_uri(
+        reverse('album:join') + '?' + urlencode({'code': new_code})) if just_made else ''
+    # 공유창(카톡 · 문자)에 같이 들어갈 문구
+    share_text = f'[하루안아] {EXAMPLE_GROUP_NAME} 앨범에 초대해요. 링크를 눌러 주세요 ({new_code_until}까지)'
+    context = {
+        'group_name': '서아네 가족',
+        'members': members,
+        'pending': pending,
+        'perm_names': [n for _, n in PERMS],
+        'side_choices': SIDE_CHOICES,
+        'expire_options': EXPIRE_OPTIONS,
+        'active_code_until': '12.18 21:00',   # 지금 쓸 수 있는 코드의 만료 시각 (없으면 None)
+        'just_made': just_made,
+        'new_code': new_code,
+        'new_code_until': new_code_until,
+        'share_link': share_link,
+        'share_text': share_text,
+    }
+    return render_page(request, 'album/family_manage.html', context)
+
+
+# ─────────────────────────────────────────────
+# A07 가족 참여  (주소: /album/join/?code=HARU-7K2P-Q9)
+# ① 초대장 (맞는 코드일 때만 누가 초대했는지 보여줌)  ② 추천 코드 (링크로 오면 자동 채움)
+# ③ 관계 고르기 (친가 · 외가 자동)
+# ④ 회원가입 · 로그인은 팀 공통 화면에서 → 끝나면 이 화면으로 돌아와서 승인 요청
+# ⑤ 승인 요청 (부모에게 알림 → A09 승인 대기)
+# 지금은 예시 데이터로 화면 모양만 확인 (?login=1 이면 로그인한 뒤 돌아온 화면)
+# (모델 연결 후: 다른 화면으로 가기 전에 코드 · 관계를 세션에 맡겨 두고, 돌아오면 꺼내서 채움
+#  → 코드 해시로 InviteCode 찾기 → is_usable() 확인
+#  → FamilyMember(status='wait', side=RELATION_SIDE.get(관계, 'other')) → 부모 알림)
+# ─────────────────────────────────────────────
+# 팀 공통 회원가입 · 로그인 주소 (이소윤님 accounts 앱 주소가 정해지면 바꿈)
+SIGNUP_URL = '/accounts/signup/'
+LOGIN_URL = '/accounts/login/'
+# ③ 자주 쓰는 관계 8개 (나머지는 직접 입력)
+RELATION_CHIPS = ['외할머니', '외할아버지', '친할머니', '친할아버지', '이모', '고모', '삼촌', '외삼촌']
+# 코드 틀림 제한: 5번 틀리면 10분 동안 막음
+CODE_MAX_TRIES = 5
+
+EXAMPLE_VALID_CODE = 'HARU-7K2P-Q9'
+
+
+def family_join(request):
+    # 가입 · 로그인 화면에 다녀오는 동안 코드 · 관계를 세션에 맡겨 둠
+    saved = request.session.get('album_join', {})
+    code = (request.GET.get('code') or saved.get('code', '')).strip().upper()
+    tries_left = CODE_MAX_TRIES   # 예시 (실제는 세션 · 캐시에 틀린 횟수 저장)
+
+    # ② 코드 상태: empty(안 넣음) / ok(맞음) / wrong(틀림)
+    if not code:
+        code_state = 'empty'
+    elif code == EXAMPLE_VALID_CODE:
+        code_state = 'ok'
+    else:
+        code_state = 'wrong'
+        tries_left -= 1
+
+    # 초대 링크로 들어왔는지: 코드 칸에서 '확인'을 누르면 typed=1 이 붙음 → 없으면 링크(또는 돌아온 화면)
+    # 링크로 맞는 코드가 왔으면 코드 칸은 접고 바로 관계 고르기부터
+    from_link = code_state == 'ok' and request.GET.get('typed') != '1'
+
+    # 예시: ?login=1 이면 로그인(또는 가입)을 마치고 돌아온 상태 (실제는 request.user.is_authenticated)
+    logged_in = request.GET.get('login') == '1'
+
+    # ④ 가입 · 로그인 뒤 돌아올 주소 (next) — 코드를 붙여서 돌아오면 다시 채워짐
+    back = request.path + '?' + urlencode({'code': code, 'login': 1})
+    signup_url = SIGNUP_URL + '?' + urlencode({'next': back})
+    login_url = LOGIN_URL + '?' + urlencode({'next': back})
+
+    if request.method == 'POST':
+        go = request.POST.get('go')
+        # ④ 회원가입 · 로그인 버튼: 고른 관계를 세션에 맡기고 팀 공통 화면으로 보냄
+        if go in ('signup', 'login'):
+            request.session['album_join'] = {
+                'code': request.POST.get('code', '').strip().upper(),
+                'relation': request.POST.get('relation', ''),
+                'relation_text': request.POST.get('relation_text', '').strip()[:20],
+            }
+            return redirect(signup_url if go == 'signup' else login_url)
+        # ⑤ 승인 요청 (모델 연결 후: 로그인 확인 → 코드 확인 → FamilyMember(status='wait') 만들기
+        #    · 거절됐던 줄이 있으면 새로 만들지 않고 그 줄을 다시 'wait' 로 (unique_together 때문)
+        #    → 부모 알림 → 세션의 album_join 지우기)
+        if go == 'request':
+            request.session.pop('album_join', None)
+            return redirect('album:wait')   # A09 승인 대기
+
+    context = {
+        'code': code,
+        'code_state': code_state,
+        'from_link': from_link,
+        'tries_left': tries_left,
+        # ① 초대장: 코드가 맞을 때만 (틀린 코드로 남의 가족 이름을 알 수 없게)
+        'invite': {
+            'from': '서아 엄마',
+            'group_name': EXAMPLE_GROUP_NAME,
+            'until': '12.18 21:00',
+        } if code_state == 'ok' else None,
+        'relation_chips': RELATION_CHIPS,
+        'relation_side': RELATION_SIDE,   # 템플릿에서 json_script 로 JS 에 넘김 (친가 · 외가 안내)
+        'picked_relation': saved.get('relation', ''),        # 돌아왔을 때 다시 골라 둠
+        'picked_relation_text': saved.get('relation_text', ''),
+        'logged_in': logged_in,
+        'user_name': '박○○' if logged_in else '',
+        'signup_url': signup_url,
+        'login_url': login_url,
+    }
+    response = render_page(request, 'album/family_join.html', context, show_sidebar=False)
+    # 주소에 코드가 있으니, 다른 사이트로 갈 때는 주소(Referer)를 넘기지 않음
+    # (우리 사이트 안에서는 넘김 → 'no-referrer' 로 하면 Django CSRF 확인이 막혀서 403)
+    response['Referrer-Policy'] = 'same-origin'
+    return response
+
+
+# ─────────────────────────────────────────────
+# A09 승인 대기 (가족)  (주소: /album/wait/ — 번호 없이 로그인한 사람 기준으로 찾음)
+# ① 승인 대기 상태  ② 알림 안내 (큰 글씨)  ③ 요청 내용 (보낸 사람 · 관계 · 받는 사람 · 보낸 시각)
+# ④ 다시 확인하기 · 요청 취소 (확인 창)  — 권한 안내는 부모만 보는 A05 에만 둠
+# 거절되면 같은 화면에서 안내 (이유는 보여주지 않음) → 새 코드 받아서 A07 로
+# 지금은 예시 데이터 (?state=no 이면 거절된 화면)
+# (모델 연결 후: FamilyMember.objects.filter(member=request.user).exclude(status='out') 의 가장 최근 줄
+#  → 'ok' 면 앨범 홈으로 · 없으면 A07 로 · 'wait' 동안 다른 앨범 화면은 이 화면으로 보냄)
+# ─────────────────────────────────────────────
+def family_wait(request):
+    state = 'no' if request.GET.get('state') == 'no' else 'wait'
+
+    if request.method == 'POST':
+        go = request.POST.get('go')
+        if go == 'cancel':
+            # 요청 취소 (모델 연결 후: 내 'wait' 줄 지우기 → 부모 화면의 승인 대기에서도 사라짐)
+            return redirect('album:join')
+        # 다시 확인하기: 상태를 다시 읽어서 'ok' 면 앨범 홈으로 (지금은 그대로 다시 보여줌)
+        return redirect('album:wait')
+
+    relation = '외할머니'
+    side = RELATION_SIDE.get(relation, 'other')
+    context = {
+        'state': state,
+        'req': {
+            'from': '박○○',                     # 나 (가린 이름)
+            'relation': relation,
+            'side_name': dict(SIDE_CHOICES)[side],
+            'to': '서아 엄마',                   # 그룹을 만든 부모
+            'group_name': '서아네 가족',
+            'sent_at': '12.17 11:20',           # FamilyMember.joined_at
+        },
+    }
+    return render_page(request, 'album/family_wait.html', context, show_sidebar=False)
+
+
+# ─────────────────────────────────────────────
+# A06 오늘의 신문 (부모) · A06-1 신문 받아보기 (가족)
+# (주소: /album/news/<UUID>/ — 같은 주소에서 부모는 고치기 · 보내기, 가족은 읽기 전용 · /album/news/ 는 가장 최근 신문으로)
+# ※ 요구사항 정의서에서 '다음 버전 · 선택' 기능 → 지금은 화면 모양만, 기능은 필수 기능 뒤에 붙임
+# ① 호외 띠: 첫 순간이 생긴 날만  ② 헤드라인 · 본문 · 오늘의 사진 (AI 초안 → 부모가 고침)
+# ③ 오늘의 숫자: 수면 · 수유 (팀 생활기록) · 사진 수 · 내일 예보 (AI 예측)
+# ④ 오늘의 식단 (알레르기 앱 reaction · 참고용)  ⑤ 그때 오늘 (1년 · 100일 · 한 달 전, 앞뒤 3일)
+# ⑥ 연재 (같은 태그 사진을 날짜순 → '도전기')  ⑦ 아래 고정 버튼  ⑧ 지난 신문 · 월별 모아보기 PDF
+# - 데이터가 없는 칸은 숨김
+# - AI 초안을 만들 때 외부 AI 에는 글로 된 기록만 보냄 (사진은 보내지 않음)
+# - 신문마다 UUID: 여러 가족에 속한 할머니 · 아이가 둘인 부모도 헷갈리지 않고, 알림 링크가 정확히 그 한 부로 감
+# (모델 연결 후: Newspaper(public_id, child, day, headline, body, best_photo, sent_at …) — 설계 미정)
+# ─────────────────────────────────────────────
+def news_id(day):
+    """예시 신문 UUID (같은 날이면 항상 같은 값) → 실제는 Newspaper.public_id"""
+    return uuid.uuid5(uuid.NAMESPACE_URL, f'haruana-example-news/{day.isoformat()}')
+
+
+EXAMPLE_CHILD_NAME = '서아'
+# 예시 신문 4부 (날짜 순 · 사진이 있는 날만 신문이 생김)
+EXAMPLE_NEWS = {
+    date(2026, 12, 1): {
+        'headline': '할머니가 오신 날, 서아는 하루 종일 방긋',
+        'sent_at': '12.01 20:30',
+        'body': ['외할머니가 오신 날, 서아는 낯가림도 없이 할머니 품에서 한참을 웃었다.'],
+        'caption': '할머니 품에 안긴 서아 (사진 · 외할머니)',
+        'numbers': {'sleep': '13시간 10분', 'feed': 8, 'tomorrow': '오후 1시'},
+    },
+    date(2026, 12, 5): {
+        'headline': '목욕 대소동, 물장구 챔피언 등장',
+        'body': ['저녁 목욕 시간, 서아는 두 발로 물을 힘껏 차며 욕실을 물바다로 만들었다.'],
+        'caption': '물장구 직후의 서아 (사진 · 아빠)',
+        'numbers': {'sleep': '12시간 40분', 'feed': 7, 'tomorrow': '오전 11시'},
+    },
+    date(2026, 12, 2): {
+        'headline': '첫 이유식, 쌀미음 한 숟가락',
+        'sent_at': '12.02 21:05',
+        'body': ['서아가 처음으로 쌀미음을 먹었다. 첫 숟가락에 얼굴을 찡그렸지만 곧 입을 벌렸다.'],
+        'caption': '첫 숟가락을 먹는 서아 (사진 · 엄마)',
+        'numbers': {'sleep': '13시간', 'feed': 7, 'tomorrow': '오전 10시'},
+        'meals': [{'name': '쌀미음', 'amount': '30 mL', 'new': True, 'reaction': '반응 없음'}],
+    },
+    date(2026, 12, 7): {
+        'first': '첫 뒤집기',
+        'headline': '서아, 드디어 혼자 뒤집다',
+        'body': [
+            '오후 3시 12분, 거실 매트 위에서 서아가 처음으로 혼자 몸을 뒤집었다. '
+            '지켜보던 이모는 "숨도 못 쉬고 봤다"고 전했다.',
+            '뒤집은 뒤에는 한참 고개를 들고 주변을 둘러봤다. 엄마가 손뼉을 치자 서아는 '
+            '다시 한 번 뒤집기를 시도했지만, 이번에는 반쯤 돌다가 웃으며 멈췄다.',
+            '오늘은 낮잠도 세 번이나 푹 잤다. 저녁에는 아빠가 퇴근하자마자 '
+            '"뒤집기 다시 보여줘"라고 졸랐다는 후문이다.',
+        ],
+        'caption': '첫 뒤집기 직후의 서아 (사진 · 이모)',
+        'numbers': {'sleep': '6시간 20분', 'feed': 7, 'tomorrow': '오전 10시'},
+        'meals': [
+            {'name': '쌀미음 · 애호박', 'amount': '60 mL', 'new': False, 'reaction': ''},
+            {'name': '브로콜리', 'amount': '', 'new': True, 'reaction': '반응 없음'},
+            {'name': '보리차', 'amount': '40 mL', 'new': False, 'reaction': ''},
+        ],
+        'then': {'label': '100일 전', 'day': date(2026, 8, 29),
+                 'text': '처음으로 엄마 얼굴을 보고 웃은 날. 그때는 손바닥만 했는데, 오늘은 혼자 뒤집었어요.',
+                 'by': '엄마'},
+        'series': {'title': '뒤집기 도전기', 'items': [
+            {'no': 1, 'day': '12.01', 'text': '옆으로 반쯤 돌기 성공'},
+            {'no': 2, 'day': '12.04', 'text': '다리를 넘기다 다시 제자리'},
+            {'no': 3, 'day': '12.07', 'text': '드디어 혼자 뒤집기 성공!'},
+        ]},
+        'sent_at': '12.07 21:10',
+    },
+}
+WEEKDAYS = '월화수목금토일'
+
+
+def find_example_news(public_id):
+    for day in EXAMPLE_NEWS:
+        if news_id(day) == public_id:
+            return day
+    return None
+
+
+def news_latest(request):
+    # 가장 최근 신문으로 (모델 연결 후: 지금 고른 아이의 최신 신문)
+    return redirect('album:news', public_id=news_id(max(EXAMPLE_NEWS)))
+
+
+# 예시: 사진 번호별 공개 범위 (나머지는 '가족 모두') → 실제는 Photo.visibility
+EXAMPLE_PHOTO_SCOPE = {3: '나만 보기', 8: '나만 보기', 11: '친가만'}
+# A06-1 식단을 가릴 때 문구 (알레르기 같은 의료 정보는 드러내지 않음)
+MEAL_LOCK_TEXT = '식단은 서아 엄마가 열어 주면 볼 수 있어요'
+
+
+def news_detail(request, public_id):
+    day = find_example_news(public_id)
+    if day is None:
+        raise Http404('신문을 찾을 수 없어요')   # 없는 신문 · 내 아이가 아닌 신문
+    news = EXAMPLE_NEWS[day]
+
+    # 부모면 A06 (고치기 · 보내기), 가족이면 A06-1 (읽기 전용) — 같은 주소, 같은 신문
+    # 예시: ?as=family 이면 가족 화면 (실제는 FamilyGroup.parents / FamilyMember 로 판단)
+    is_family = request.GET.get('as') == 'family'
+    if is_family and not news.get('sent_at'):
+        raise Http404('아직 보내지 않은 신문이에요')   # 가족은 보낸 신문만
+    # A06-1 ③ 식단: '빼는 재료' 권한(perm_allergy_view, 기본 켜짐)이 있는 가족만
+    # 예시: ?perm=0 이면 부모가 끈 가족
+    can_see_meals = not is_family or request.GET.get('perm') != '0'
+    keep_q = '?' + urlencode({k: v for k, v in (('as', 'family'), ('perm', request.GET.get('perm')))
+                              if v}) if is_family else ''   # 미리보기용: 신문을 넘겨도 가족 화면 유지
+
+    # ⑧ 지난 · 다음 신문 (날짜 순 · 가족은 보낸 신문만)
+    days = sorted(d for d in EXAMPLE_NEWS if not is_family or EXAMPLE_NEWS[d].get('sent_at'))
+    i = days.index(day)
+    prev_day = days[i - 1] if i > 0 else None
+    next_day = days[i + 1] if i < len(days) - 1 else None
+    latest_sent = max(d for d in EXAMPLE_NEWS if EXAMPLE_NEWS[d].get('sent_at'))
+    month_list = [{'id': news_id(d), 'day': d, 'headline': EXAMPLE_NEWS[d]['headline'],
+                   'is_new': d == latest_sent, 'is_now': d == day}
+                  for d in reversed(days) if (d.year, d.month) == (day.year, day.month)]
+
+    # 그날 사진 (사진 바꾸기 창: '가족 모두' 사진만 고를 수 있음 → 가족이 못 보는 사진이 신문에 실리지 않게)
+    count = EXAMPLE_PHOTOS.get((day.year, day.month), {}).get(day.day, 0)
+    photos = example_day_photos(day, count)
+    for p in photos:
+        p['scope'] = EXAMPLE_PHOTO_SCOPE.get(p['no'], '')
+
+    edit_mode = request.GET.get('edit') == '1' and not is_family
+    if request.method == 'POST':
+        if is_family:
+            raise Http404   # 가족은 고치기 · 보내기 불가 (실제는 403)
+        # 글 저장 · 사진 바꾸기 · 가족에게 보내기 (모델 연결 후 저장)
+        # 사진 바꾸기: visibility='family' 사진만 받음
+        # 보내기: 승인된 가족 중 '앨범 보기' 권한이 있는 사람에게만 → 알림
+        return redirect('album:news', public_id=public_id)
+
+    numbers = news['numbers']
+    context = {
+        'news': news,
+        'paper_name': f'{EXAMPLE_CHILD_NAME} 일보',
+        'day': day,
+        'weekday': WEEKDAYS[day.weekday()],
+        'issue_no': (day - EXAMPLE_BIRTH).days,   # 호수 = 생후 일수
+        'numbers': [
+            {'label': '수면', 'value': numbers['sleep'], 'unit': ''},
+            {'label': '수유', 'value': numbers['feed'], 'unit': '회'},
+            {'label': '오늘 사진', 'value': count, 'unit': '장'},
+            {'label': '내일 예보', 'value': numbers['tomorrow'], 'unit': '쯤 졸림', 'ai': True},
+        ],
+        'photos': photos,
+        'prev': {'id': news_id(prev_day), 'day': prev_day, 'headline': EXAMPLE_NEWS[prev_day]['headline']} if prev_day else None,
+        'next': {'id': news_id(next_day), 'day': next_day} if next_day else None,
+        'month_list': month_list,
+        'edit_mode': edit_mode,
+        'family_count': 4,   # 승인된 가족 수 (보내기 확인 창 · 함께 받은 가족)
+        'news_id': public_id,
+        # A06-1 (가족 화면)
+        'is_family': is_family,
+        'keep_q': keep_q,
+        'sender': '서아 엄마',
+        'can_see_meals': can_see_meals,
+        'meal_lock_text': MEAL_LOCK_TEXT,
+    }
+    return render_page(request, 'album/news_detail.html', context)

@@ -1,0 +1,12 @@
+{# ⑤ 진료 갈 때 보여주기 (B06) · Class 보는 법 (조각) #}
+<div class="clinic-row">
+  <a href="#" class="clinic-card" data-placeholder="진료 요약(B06)은 추후 연결돼요.">  {# B06 진료 요약 #}
+    <span class="clinic-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='clipboard' %}</span>
+    <span>
+      <strong>진료 갈 때 보여주기</strong>
+      <small>검사 결과 · 쉬는 재료 · 반응 기록을 한 장으로</small>
+    </span>
+    <span class="clinic-go">›</span>
+  </a>
+  {% include 'allergy/_class_guide.html' %}
+</div>

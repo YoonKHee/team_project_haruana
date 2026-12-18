@@ -1,0 +1,13 @@
+{# ③ 최근 검사 · 반응 한 줄씩 (조각) — 자세히는 B03 결과 · 반응 기록 목록 #}
+<div class="recent-box">
+  <a href="#" class="recent-row" data-placeholder="최근 검사 보기는 추후 연결돼요.">  {# B03 #}
+    <span class="recent-kind">최근 검사</span>
+    <span class="recent-text">{{ recent_test.day|date:"Y.m.d" }} · {{ recent_test.kind }} · 양성 {{ recent_test.positive }}개</span>
+    <span class="recent-go">자세히 ›</span>
+  </a>
+  <a href="#" class="recent-row" data-placeholder="반응 기록 목록은 추후 연결돼요.">  {# 반응 기록 목록 #}
+    <span class="recent-kind">반응 기록</span>
+    <span class="recent-text">{{ recent_reaction.day|date:"m.d" }} · {{ recent_reaction.food }} · {{ recent_reaction.symptom }}</span>
+    <span class="recent-go">전체 ›</span>
+  </a>
+</div>

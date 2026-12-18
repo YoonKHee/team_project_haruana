@@ -1,0 +1,177 @@
+﻿code,name_en,name_ko,group,allergen_id,is_component,food
+,Total IgE,총 IgE,IgE,,0,0
+h1,House dust,집먼지,집먼지 진드기,,0,0
+d1,D. pteronyssinus,진드기 (Dp),집먼지 진드기,,0,0
+d205,"rDer p 10, (Dp)",집먼지진드기 성분,집먼지 진드기,,1,0
+d2,D. farinae,진드기 (Df),집먼지 진드기,,0,0
+d101,"rDer f 2, (Df)",집먼지진드기 성분,집먼지 진드기,,1,0
+d70,Acarus siro,저장진드기 (A),집먼지 진드기,,0,0
+d72,Tyrophagus putrescentiae,저장진드기 (T),집먼지 진드기,,0,0
+m1,Penicillium notatum,페니실리움,곰팡이류,,0,0
+m2,Cladosporium herbarum,클라도스포리움,곰팡이류,,0,0
+m3,Aspergillus fumigatus,아스퍼질러스,곰팡이류,,0,0
+m220,"rAsp f 3, (Aspergillus)",아스퍼질러스 성분,곰팡이류,,1,0
+m5,Candida albicans,칸디다,곰팡이류,,0,0
+m6,Alternaria alternata,알터나리아,곰팡이류,,0,0
+m229,"rAlt a 1, (Alternaria)",알터나리아 성분,곰팡이류,,1,0
+m11,Rhizopus nigricans,리조푸스,곰팡이류,,0,0
+ex102,Cat epithelium & dander,고양이,동물,,0,0
+e94,"rFel d 1, (Cat epithelium)",고양이 성분,동물,,1,0
+e5,Dog dander,개,동물,,0,0
+e101,"rCan f 1, (Dog dander)",개 성분,동물,,1,0
+e3,Horse epithelium,말,동물,,0,0
+e6,Guinea pig,기니피그,동물,,0,0
+ex713,Mouse/Rat,생쥐/쥐,동물,,0,0
+e81,"Wool, Sheep",양모,동물,,0,0
+e82,Rabbit,토끼,동물,,0,0
+e84,Hamster,햄스터,동물,,0,0
+i1,Bee venom,꿀벌독,"벌독, 곤충",,0,0
+i208,"rApi m 1, (Bee venom)",꿀벌독 성분,"벌독, 곤충",,1,0
+i3,Wasp venom,말벌독,"벌독, 곤충",,0,0
+i6,Cockroach,바퀴벌레,"벌독, 곤충",,0,0
+t2,Alder,오리나무,나무,,0,0
+t100,"rAln g 1, (Alder)",오리나무 성분,나무,,1,0
+t3,Birch,자작나무,나무,,0,0
+t215,"rBet v 1, (Birch)",자작나무 성분,나무,,1,0
+t216,"rBet v 2, (Birch)",자작나무 성분,나무,,1,0
+t4,Hazel,개암나무,나무,,0,0
+t7,Oak,참나무,나무,,0,0
+t400,"rQue a 1, (Oak)",참나무 성분,나무,,1,0
+t8,Elm,느릅나무,나무,,0,0
+t9,Olive,올리브,나무,,0,0
+t224,"rOle e 1, (Olive)",올리브 성분,나무,,1,0
+t11,Sycamore Pollen,플라타너스,나무,,0,0
+t241,"rPla a 1, (Sycamore)",플라타너스 성분,나무,,1,0
+t12,Willow,버드나무,나무,,0,0
+t14,Cottonwood,미루나무,나무,,0,0
+t15,White ash,물푸레나무,나무,,0,0
+t16,White pine,백송,나무,,0,0
+t17,Japanese cedar,삼나무,나무,,0,0
+t19,Acacia,아카시아,나무,,0,0
+g2,Bermuda grass,우산잔디,목초,,0,0
+g5,Ryegrass,호밀풀,목초,,0,0
+g6,Timothy grass,큰조아재비,목초,,0,0
+g205,"rPhl p 1, (Timothy)",큰조아재비 성분,목초,,1,0
+g215,"rPhl p 5, (Timothy)",큰조아재비 성분,목초,,1,0
+g212,"rPhl p 12, (Timothy)",큰조아재비 성분,목초,,1,0
+g12,Cultivated rye,호밀꽃가루,목초,,0,0
+g1,Sweet vernal grass,향기풀,목초,,0,0
+g3,Orchard grass,오리새,목초,,0,0
+g7,Common reed,갈대,목초,,0,0
+g9,Bent grass,외겨이삭,목초,,0,0
+w1,Common ragweed,돼지풀,잡초,,0,0
+w6,Mugwort,쑥 꽃가루,잡초,,0,0
+w7,Ox-eye daisy,불란서국화,잡초,,0,0
+w8,Dandelion,민들레,잡초,,0,0
+w9,Plantain,창질경이,잡초,,0,0
+w234,"rPla l 1, (Plantain)",창질경이 성분,잡초,,1,0
+w10,"Goosefoot, Lamb's quarters",명아주,잡초,,0,0
+w11,Russian thistle,명아주과풀,잡초,,0,0
+w12,Goldenrod,미역취국화,잡초,,0,0
+w13,Cocklebur,도꼬마리,잡초,,0,0
+w14,Common pigweed,털비름,잡초,,0,0
+w22,Japanese hop,환삼덩굴,잡초,,0,0
+c1,Penicilloyl G,페니실린 G,"약물, 화학",,0,0
+c2,Penicilloyl V,페니실린 V,"약물, 화학",,0,0
+c5,Ampicilloyl,앰피실린,"약물, 화학",,0,0
+c6,Amoxicilloyl,아목시실린,"약물, 화학",,0,0
+c7,Cefaclor,세파클러,"약물, 화학",,0,0
+c100,Clavulanate,클라불란산,"약물, 화학",,0,0
+k80,Formaldehyde/Formalin,포름알데히드,"약물, 화학",,0,0
+k75,Isocyanate TDI,이소시아네이트 TDI,"약물, 화학",,0,0
+k76,Isocyanate MDI,이소시아네이트 MDI,"약물, 화학",,0,0
+k77,Isocyanate HDI,이소시아네이트 HDI,"약물, 화학",,0,0
+k82,Hevea latex,라텍스,기타,,0,0
+k215,"rHev b 1, (Latex)",라텍스 성분,기타,,1,0
+f743,"Silkworm, pupa",번데기,기타,,0,0
+o214,CCD,CCD 항원,기타,,0,0
+f26,Pork,돼지고기,육류,10,0,1
+e222,"nSus s 1, (Pork)",돼지고기 성분,육류,10,1,1
+f27,Beef,소고기,육류,16,0,1
+o215,"nAlpha-Gal, (Beef)",소고기 성분,육류,16,1,1
+f88,Lamb meat,양고기,육류,,0,1
+f83,Chicken,닭고기,육류,15,0,1
+f2,Milk,우유,유제품,2,0,1
+f76,"nBos d 4, (Milk)",우유 성분,유제품,2,1,1
+f77,"nBos d 5, (Milk)",우유 성분,유제품,2,1,1
+f78,"nBos d 8, (Milk)",우유 성분,유제품,2,1,1
+f81,"Cheese, cheddar type",치즈,유제품,2,0,1
+f1,Egg white,계란흰자,알,1,0,1
+f233,"nGal d 1, (Egg)",계란 성분,알,1,1,1
+f232,"nGal d 2, (Egg)",계란 성분,알,1,1,1
+f75,Egg yolk,계란노른자,알,1,0,1
+f3,Codfish,대구,어패류,,0,1
+f426,"rGad c 1, (Cod)",대구 성분,어패류,,1,1
+f206,Mackerel,고등어,어패류,7,0,1
+f40,Tuna,참치,어패류,,0,1
+f41,Salmon,연어,어패류,,0,1
+f264,Eel,장어,어패류,,0,1
+f254,Plaice,가자미,어패류,,0,1
+f313,Anchovy,멸치,어패류,,0,1
+f58,Pacific squid,오징어,어패류,17,0,1
+f23,Crab,게,어패류,8,0,1
+f24,Shrimp,새우,어패류,9,0,1
+f351,"rPen a 1, (Shrimp)",새우 성분,어패류,9,1,1
+f80,Lobster,랍스터,어패류,,0,1
+f37,Blue mussel,홍합,어패류,21,0,1
+f290,Oyster,굴,어패류,19,0,1
+f207,Clam,조개,어패류,18,0,1
+f338,Scallop,가리비,어패류,18,0,1
+f4,Wheat,밀가루,"곡류, 견과류",6,0,1
+f416,"rTri a 19, (Wheat)",밀가루 성분,"곡류, 견과류",6,1,1
+f98,"nGliadin, (Wheat)",밀가루 성분,"곡류, 견과류",6,1,1
+f79,"nGluten, (Wheat)",밀가루 성분,"곡류, 견과류",6,1,1
+f5,Rye,호밀,"곡류, 견과류",,0,1
+f6,Barley,보리,"곡류, 견과류",,0,1
+f8,Corn,옥수수,"곡류, 견과류",,0,1
+f9,Rice,쌀,"곡류, 견과류",,0,1
+f10,Sesame,참깨,"곡류, 견과류",23,0,1
+f11,Buckwheat,메밀,"곡류, 견과류",3,0,1
+f582,"rFag e 2, (Buckwheat)",메밀 성분,"곡류, 견과류",3,1,1
+f583,"rFag e 3, (Buckwheat)",메밀 성분,"곡류, 견과류",3,1,1
+f17,Hazel nut,헤이즐넛,"곡류, 견과류",,0,1
+f428,"rCor a 1, (Hazelnut)",헤이즐넛 성분,"곡류, 견과류",,1,1
+f425,"rCor a 8, (Hazelnut)",헤이즐넛 성분,"곡류, 견과류",,1,1
+f18,Brazil nut,브라질넛,"곡류, 견과류",,0,1
+f36,Coconut,코코넛,"곡류, 견과류",,0,1
+f202,Cashew nut,캐슈넛,"곡류, 견과류",26,0,1
+f256,Walnut,호두,"곡류, 견과류",14,0,1
+f441,"rJug r 1, (Walnut)",호두 성분,"곡류, 견과류",14,1,1
+f442,"rJug r 3, (Walnut)",호두 성분,"곡류, 견과류",14,1,1
+f299,Sweet chestnut,밤,"곡류, 견과류",,0,1
+f20,Almond,아몬드,"곡류, 견과류",25,0,1
+f345,Macadamia nut,마카다미아,"곡류, 견과류",,0,1
+f13,Peanut,땅콩,씨앗류,4,0,1
+f422,"rAra h 1, (Peanut)",땅콩 성분,씨앗류,4,1,1
+f423,"rAra h 2, (Peanut)",땅콩 성분,씨앗류,4,1,1
+f424,"rAra h 3, (Peanut)",땅콩 성분,씨앗류,4,1,1
+f352,"rAra h 8, (Peanut)",땅콩 성분,씨앗류,4,1,1
+f427,"rAra h 9, (Peanut)",땅콩 성분,씨앗류,4,1,1
+f14,Soy bean,콩,씨앗류,5,0,1
+f353,"rGly m 4, (Soybean)",콩 성분,씨앗류,5,1,1
+f431,"nGly m 5, (Soybean)",콩 성분,씨앗류,5,1,1
+f432,"nGly m 6, (Soybean)",콩 성분,씨앗류,5,1,1
+f15,White bean,흰강낭콩,씨앗류,,0,1
+f93,Cacao,카카오,씨앗류,,0,1
+f253,Pine nut,잣,씨앗류,22,0,1
+k84,Sunflower seed,해바라기씨,씨앗류,,0,1
+f25,Tomato,토마토,"과일, 야채",12,0,1
+f31,Carrot,당근,"과일, 야채",,0,1
+f33,Orange,오렌지,"과일, 야채",,0,1
+f35,Potato,감자,"과일, 야채",,0,1
+f44,Strawberry,딸기,"과일, 야채",,0,1
+f49,Apple,사과,"과일, 야채",,0,1
+f434,"rMal d 1, (Apple)",사과 성분,"과일, 야채",,1,1
+f435,"rMal d 3, (Apple)",사과 성분,"과일, 야채",,1,1
+f85,Celery,샐러리,"과일, 야채",,0,1
+f95,Peach,복숭아,"과일, 야채",11,0,1
+f419,"rPru p 1, (Peach)",복숭아 성분,"과일, 야채",11,1,1
+f421,"rPru p 4, (Peach)",복숭아 성분,"과일, 야채",11,1,1
+f244,Cucumber,오이,"과일, 야채",,0,1
+f47,Garlic,마늘,"과일, 야채",,0,1
+f48,Onion,양파,"과일, 야채",,0,1
+f84,Kiwi,키위,"과일, 야채",,0,1
+f91,Mango,망고,"과일, 야채",,0,1
+f92,Banana,바나나,"과일, 야채",,0,1
+f45,"Yeast, baker's",효모,"효모, 버섯",,0,1
+f212,Mushroom,버섯,"효모, 버섯",,0,1

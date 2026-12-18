@@ -1,0 +1,249 @@
+{% extends "home/base.html" %}
+{% load static %}
+
+{% comment %}
+  A06 오늘의 신문 (부모) · A06-1 신문 받아보기 (가족) — 같은 주소, is_family 로 나눔
+  [A06-1 가족] ① 받은 알림 띠(읽기 전용 · 보낸 사람 · 받은 날 · 함께 받은 가족) ② 같은 신문, 고치기 · 보내기 없음
+              ③ 식단 권한 없으면 가림 ④ 받은 신문 목록(#news-list, PDF 는 부모만) — 보낸 신문만 보임
+  ⑧ 맨 위 줄: 지난 신문 · 다음 신문 · 월별 모아보기 PDF (부모만)
+  ① 호외 띠: 첫 순간이 생긴 날만   ② 헤드라인 · 본문 · 오늘의 사진 (AI 초안 → 부모가 고침)
+  ③ 오늘의 숫자 (내일 예보는 AI 예측)   ④ 오늘의 식단 (참고용)   ⑤ 그때 오늘   ⑥ 연재
+  ⑦ 아래 고정 버튼: 글 고치기(?edit=1) · 사진 바꾸기(#photo-pick) · 가족에게 보내기(#send-confirm)
+  - 데이터가 없는 칸은 숨김 · 외부 링크 공유 없음, 가족 그룹에만
+  - 사진 자리는 예시 (실제 아기 사진 대신)
+{% endcomment %}
+
+{% block title %}mompa(맘빠) | 앨범{% endblock %}
+
+{% block extra_css %}
+{% include 'album/_style.html' %}
+{% endblock %}
+
+{% block content %}
+<section class="album-page album-news">
+
+  <!-- A06-1 ① 받은 알림 띠 (가족) -->
+  {% if is_family %}
+    <div class="received-band">
+      <span class="bell" aria-hidden="true">{% include 'album/_icon.html' with name='mail' %}</span>
+      <p><strong>{{ sender }}가 {{ day|date:"n월 j일" }} 신문을 보냈어요</strong>
+        <small>{{ news.sent_at }} · 함께 받은 가족 {{ family_count }}명</small></p>
+      <span class="readonly-tag">읽기 전용</span>
+    </div>
+  {% endif %}
+
+  <!-- ⑧ 지난 신문 · 모아보기 (가족: 받은 신문 목록) -->
+  <nav class="news-nav">
+    {% if prev %}
+      <a href="{% url 'album:news' prev.id %}{{ keep_q }}" class="news-nav-prev">‹ {{ prev.day|date:"m.d" }} {{ prev.headline|truncatechars:14 }}</a>
+    {% else %}
+      <span></span>
+    {% endif %}
+    {% if is_family %}
+      <a href="#news-list" class="news-nav-month">{{ day|date:"n" }}월 받은 신문 {{ month_list|length }}부 ▾</a>
+    {% else %}
+      <a href="#" class="news-nav-month" data-placeholder="신문 모아보기 · PDF는 추후 연결돼요.">{{ day|date:"n" }}월 신문 모아보기 · PDF</a>
+    {% endif %}
+    {% if next %}
+      <a href="{% url 'album:news' next.id %}{{ keep_q }}" class="news-nav-next">{{ next.day|date:"m.d" }} ›</a>
+    {% else %}
+      <span class="news-nav-next is-off">오늘 신문</span>
+    {% endif %}
+  </nav>
+
+  <form method="post" class="news-form">
+    {% csrf_token %}
+
+    <article class="paper">
+      <!-- ① 호외 띠 -->
+      {% if news.first %}
+        <div class="extra-band">
+          <span class="extra-mark">호외</span>
+          <strong>{{ news.first }} 특별판</strong>
+          <small>첫 순간이 생긴 날만 발행돼요</small>
+        </div>
+      {% endif %}
+
+      <!-- 신문 머리 -->
+      <span class="tape tape-left" aria-hidden="true"></span>
+      <span class="tape tape-right" aria-hidden="true"></span>
+      <div class="masthead">  {# 공통 base 의 header 태그 규칙과 겹치지 않게 div #}
+        <small>{{ day|date:"Y년 n월 j일" }} {{ weekday }}요일<br><b>제{{ issue_no }}호</b></small>
+        <h2><span class="mast-deco" aria-hidden="true">✿</span>{{ paper_name }}<span class="mast-deco" aria-hidden="true">✿</span></h2>
+        <small>
+          {% if is_family %}{% elif news.sent_at %}<span class="sent-tag">보냄 {{ news.sent_at }}</span>{% else %}<span class="draft-tag">초안 · 아직 안 보냄</span>{% endif %}
+        </small>
+      </div>
+
+      <!-- ② 헤드라인 · 본문 · 오늘의 사진 -->
+      <div class="lead">
+        <div class="lead-text">
+          {% if edit_mode %}
+            <label class="edit-label">헤드라인
+              <input type="text" name="headline" value="{{ news.headline }}" maxlength="40" class="edit-headline">
+            </label>
+            <label class="edit-label">본문
+              <textarea name="body" rows="9" class="edit-body">{% for para in news.body %}{{ para }}{% if not forloop.last %}
+
+{% endif %}{% endfor %}</textarea>
+            </label>
+          {% else %}
+            <h3 class="headline">{{ news.headline }}</h3>
+            {% for para in news.body %}
+              <p{% if forloop.first %} class="lead-first"{% endif %}>{{ para }}</p>
+            {% endfor %}
+          {% endif %}
+        </div>
+        <figure class="lead-photo">
+          <div class="photo-empty">오늘의 사진<br><small>예시</small></div>
+          <figcaption>{{ news.caption }}</figcaption>
+        </figure>
+      </div>
+
+      <!-- ③ 오늘의 숫자 -->
+      <section class="paper-sec">
+        <h4><span class="sec-pill"><i aria-hidden="true">☀</i>오늘의 숫자</span> <small>생활기록 · 앨범 기준</small></h4>
+        <div class="num-grid">
+          {% for n in numbers %}
+            <div class="num-cell">
+              <span class="num-label">{{ n.label }}{% if n.ai %} <em class="ai-tag">AI 예측</em>{% endif %}</span>
+              <strong>{{ n.value }}</strong>{% if n.unit %}<small>{{ n.unit }}</small>{% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <!-- ④ 오늘의 식단 · ⑤ 그때 오늘 (없으면 숨김) -->
+      {% if news.meals or news.then %}
+        <div class="paper-two{% if not news.meals or not news.then %} is-single{% endif %}">
+          {% if news.meals %}
+            <section class="paper-sec">
+              <h4><span class="sec-pill"><i aria-hidden="true">♡</i>오늘의 식단</span> <small>반응 기록 기준</small></h4>
+              {% if not can_see_meals %}
+                <!-- A06-1 ③ 부모가 '빼는 재료' 권한을 끈 가족: 내용 대신 안내 (의료 정보는 드러내지 않음) -->
+                <p class="meal-lock">{% include 'album/_icon.html' with name='lock' %}{{ meal_lock_text }}</p>
+              {% else %}
+              <ul class="meal-list">
+                {% for m in news.meals %}
+                  <li{% if m.new %} class="is-new"{% endif %}>
+                    <span>{% if m.new %}★ 새 재료 · {% endif %}{{ m.name }}</span>
+                    <span>{% if m.reaction %}{{ m.reaction }}{% else %}{{ m.amount }}{% endif %}</span>
+                  </li>
+                {% endfor %}
+              </ul>
+              <p class="medical-note">참고용 · 진단 아님 · 평소와 다르면 전문의와 상담하세요.</p>
+              {% endif %}
+            </section>
+          {% endif %}
+          {% if news.then %}
+            <section class="paper-sec">
+              <h4><span class="sec-pill"><i aria-hidden="true">✦</i>그때 오늘</span> <small>{{ news.then.label }} · {{ news.then.day|date:"Y.m.d" }}</small></h4>
+              <div class="then-box">
+                <div class="photo-empty">{{ news.then.label }}<br><small>예시</small></div>
+                <p>{{ news.then.text }}<small>사진 · {{ news.then.by }}</small></p>
+              </div>
+            </section>
+          {% endif %}
+        </div>
+      {% endif %}
+
+      <!-- ⑥ 연재 (없으면 숨김) -->
+      {% if news.series %}
+        <section class="paper-sec">
+          <h4><span class="sec-pill"><i aria-hidden="true">★</i>연재 · {{ news.series.title }}</span> <small>{{ news.series.items|length }}화 · 같은 태그 사진을 날짜순으로</small></h4>
+          <ol class="series-row">
+            {% for s in news.series.items %}
+              <li{% if forloop.last %} class="is-today"{% endif %}>
+                <div class="photo-empty">{{ s.no }}화<br><small>예시</small></div>
+                <strong><b class="ep-no">{{ s.no }}</b>화 · {{ s.day }}</strong>
+                <span>{{ s.text }}</span>
+              </li>
+            {% endfor %}
+          </ol>
+        </section>
+      {% endif %}
+
+      <footer class="paper-foot">
+        <span class="family-stamp">가족 한정</span>
+        <span>{{ paper_name }} · 가족만 볼 수 있어요</span>
+        <span>{% if is_family %}받은 신문은 읽기만 할 수 있어요 · 외부 공유 없음{% else %}기사 문장은 AI 초안 · 부모가 고친 뒤 보내요{% endif %}</span>
+      </footer>
+    </article>
+
+    <!-- ⑦ 아래 고정 버튼 (부모만) -->
+    {% if not is_family %}
+    <div class="news-bar">
+      {% if edit_mode %}
+        <a href="{% url 'album:news' news_id %}" class="btn btn-outline">그만두기</a>
+        <button type="submit" name="go" value="save" class="btn btn-primary">글 저장</button>
+      {% else %}
+        <a href="?edit=1" class="btn btn-outline">{% include 'album/_icon.html' with name='pencil' %} 글 고치기</a>
+        <a href="#photo-pick" class="btn btn-outline">사진 바꾸기</a>
+        <a href="#send-confirm" class="btn btn-primary">{% if news.sent_at %}다시 보내기{% else %}가족에게 보내기{% endif %}</a>
+      {% endif %}
+    </div>
+    {% endif %}
+  </form>
+
+  <!-- A06-1 ④ 받은 신문 목록 (가족) -->
+  {% if is_family %}
+  <div id="news-list" class="modal" role="dialog" aria-labelledby="list-title">
+    <div class="modal-box list-box">
+      <h3 id="list-title">{{ day|date:"Y년 n월" }} 받은 신문</h3>
+      <ul class="received-list">
+        {% for n in month_list %}
+          <li{% if n.is_now %} class="is-now"{% endif %}>
+            <a href="{% url 'album:news' n.id %}{{ keep_q }}">
+              <span>{{ n.day|date:"m.d" }}</span>{{ n.headline }}
+              {% if n.is_new %}<em>새 신문</em>{% endif %}
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+      <div class="modal-actions">
+        <a href="#" class="btn btn-outline btn-small">닫기</a>
+      </div>
+    </div>
+  </div>
+  {% else %}
+
+  <!-- 사진 바꾸기 창: 그날 사진 중 '가족 모두' 사진만 고를 수 있음 (가족이 못 보는 사진이 신문에 실리지 않게) -->
+  <div id="photo-pick" class="modal" role="dialog" aria-labelledby="pick-title">
+    <form method="post" action="{% url 'album:news' news_id %}" class="modal-box pick-box">
+      {% csrf_token %}
+      <input type="hidden" name="go" value="photo">
+      <h3 id="pick-title">오늘의 사진 바꾸기</h3>
+      <p>{{ day|date:"n월 j일" }}에 담은 사진 {{ photos|length }}장 중에서 골라요 · 신문에는 '가족 모두' 사진만 실을 수 있어요</p>
+      <div class="pick-grid">
+        {% for p in photos %}
+          <label class="pick-cell{% if p.scope %} is-locked{% endif %}">
+            <input type="radio" name="photo" value="{{ p.public_id }}"{% if p.is_best %} checked{% endif %}{% if p.scope %} disabled{% endif %}>
+            <span class="photo-empty">{{ p.time }}<br><small>{% if p.scope %}{{ p.scope }}{% else %}예시{% endif %}</small></span>
+            {% if p.is_best %}<em>지금 사진</em>{% endif %}
+          </label>
+        {% endfor %}
+      </div>
+      <div class="modal-actions">
+        <a href="#" class="btn btn-outline btn-small">그만두기</a>
+        <button type="submit" class="btn btn-primary btn-small">이 사진으로</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- 가족에게 보내기 확인 창 -->
+  <div id="send-confirm" class="modal" role="dialog" aria-labelledby="send-title">
+    <form method="post" action="{% url 'album:news' news_id %}" class="modal-box">
+      {% csrf_token %}
+      <input type="hidden" name="go" value="send">
+      <h3 id="send-title">승인된 가족 {{ family_count }}명에게 보낼까요?</h3>
+      <p>가족 그룹 안에서만 보이고, 알림이 가요. '빼는 재료'를 끈 가족에게는 오늘의 식단이 가려져요.</p>
+      <div class="modal-actions">
+        <a href="#" class="btn btn-outline btn-small">그만두기</a>
+        <button type="submit" class="btn btn-primary btn-small">보내기</button>
+      </div>
+    </form>
+  </div>
+  {% endif %}
+
+</section>
+{% endblock content %}

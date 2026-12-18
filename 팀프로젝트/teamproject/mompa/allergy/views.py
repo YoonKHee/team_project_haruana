@@ -591,7 +591,7 @@ def emergency_names(codes):
 EXAMPLE_PAST_FOODS = ['땅콩', '밀']             # 전에 반응 기록에 적은 재료 (reaction.food_name 자리)
 REACTION_PHOTO_MB = 10
 REACTION_PHOTO_TYPES = ('image/jpeg', 'image/png', 'image/heic', 'image/heif')
-FOOD_MAX = 30
+FOOD_MAX = 50                                   # reaction.food_name CharField(50) 과 같게
 MEMO_MAX = 200
 QUICK_TIMES = [('0', '방금'), ('30', '30분 전'), ('60', '1시간 전')]
 

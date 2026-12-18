@@ -61,4 +61,4 @@
 - CSS/JS는 팀 가이드대로 템플릿 안: 앱 공통 CSS는 `<app>/templates/<app>/_style.html`(`<style>`)을 extra_css에서 include, 화면 JS는 그 화면의 extra_js 안 `<script>` (json_script 다음). static/<app>/ 에는 이미지 등만. 헤더 · 로고는 base 그대로(78px / 60px), 바꾸지 않기
 
 ## 기준 자료 (`docs/claude/`)
-- `팀공통_1217/` (팀 개발 가이드 · UI/UX 가이드 v2.3 · AGENTS.md) · `00_최신기준_먼저읽기_1218.md` · `작업현황_1218.md` · `설계메모_DB_기능_1216.md` · `알레르기OCR_작업메모_1217.md` · `PPT작업공간_시작메모_1216.md` · `allergen_seed.csv` · `결과지_항목사전_v2.csv`
+- `팀공통_1217/` (팀 개발 가이드 · UI/UX 가이드 v2.3 · AGENTS.md) · `00_최신기준_먼저읽기_1218.md` · `작업현황_1218.md` · `설계메모_DB_기능_1216.md` · `알레르기OCR_작업메모_1217.md` · `PPT작업공간_시작메모_1216.md` · `allergen_seed.csv` · `결과지_항목사전_v2.csv` · `symptom_seed.csv`

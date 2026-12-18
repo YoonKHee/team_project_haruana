@@ -55,6 +55,7 @@
 - 템플릿 `<app>/templates/<app>/`, 정적 파일 `static/<app>/` (최상위 static)
 - base 전역 규칙 주의: svg{24px}, header{...}, h1,h2,h3,p{margin:0}, .btn .calendar .muted 등 공용 클래스 이름 겹침
 - 디자인 가이드 v2.0: 폭 1160 = 왼쪽 818 + 22 + 오른쪽 320 · 진초록 #315522 · 숲 #245C12 · 바탕 #F7F7F1 · 선 #E0E4DB · 글자 #151715 / #60665E · 앨범 #A16E86/#F6E5EC · 알레르기 #507D99/#E5EFF7 · 카드 흰색 1px 테두리 radius 13 · 버튼 radius 8 · 제목 24/19px 본문 15px · Pretendard · 선 아이콘 SVG(viewBox 24, stroke 1.8) · PC 먼저
+- 글씨 크기 (12/18 확정): 화면 본문 16px (`.album-page` · `.allergy-page`) · 보조 글 15px · 설명 14px · 가장 작은 글씨(날짜 · 작은 표시) 13px. 13px보다 작게 쓰지 않기. 좁은 칸은 잘림(…) 대신 줄바꿈
 - 모달은 CSS :target (모달 안 form엔 action 꼭) · 칩은 숨긴 radio + :has() · JS 데이터는 json_script
 - 팀 가이드 v2.3 (`docs/claude/팀공통_1217/`, 12/17): 아직 안 만든 링크는 `href="#" data-placeholder="…추후 연결돼요."` (연결하면 꼭 지우기) · 입력창 · 새 버튼 높이 44px · 오류 글자 #A33C32 · 새 화면 제목 권장 28px(좁으면 22~24) · 헤더 78px · 로고 60px · 확인 폭 1440 / 1024 / 390
 - CSS/JS는 팀 가이드대로 템플릿 안: 앱 공통 CSS는 `<app>/templates/<app>/_style.html`(`<style>`)을 extra_css에서 include, 화면 JS는 그 화면의 extra_js 안 `<script>` (json_script 다음). static/<app>/ 에는 이미지 등만. 헤더 · 로고는 base 그대로(78px / 60px), 바꾸지 않기

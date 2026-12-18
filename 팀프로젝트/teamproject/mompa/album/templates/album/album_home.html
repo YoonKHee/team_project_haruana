@@ -22,7 +22,7 @@
   <nav class="ah-tabs" aria-label="앨범 메뉴">
     {% for tab in tabs %}
       <!-- tab.url 이 있으면 그 화면으로, 아직 없는 화면은 # -->
-      <a href="{% if tab.url %}{% url tab.url %}{% else %}#{% endif %}" class="ah-tab tab-{{ tab.color }}">
+      <a href="{% if tab.url %}{% url tab.url %}{% else %}#{% endif %}"{% if not tab.url %} data-placeholder="{{ tab.name }} 화면은 추후 연결돼요."{% endif %} class="ah-tab tab-{{ tab.color }}">
         {% include 'album/_icon.html' with name=tab.icon %}
         <span><strong>{{ tab.name }}</strong><small>{{ tab.desc }}</small></span>
       </a>

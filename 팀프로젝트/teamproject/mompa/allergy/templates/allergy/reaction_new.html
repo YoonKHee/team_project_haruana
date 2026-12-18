@@ -92,19 +92,24 @@
           <div class="rx-group rx-em">
             <span class="rx-label">이럴 땐 바로 119 · 누르면 바로 안내해요</span>
             <div class="mn-chips">
+              {# data-em: 하나만 골라도 119 · data-group: 계통 (2계통 이상이면 119) #}
               {% for s in symptoms_em %}
-                <label class="al-chip mn-chip"><input type="checkbox" name="symptom" value="{{ s.code }}" data-em="{{ s.name }}"{% if s.on %} checked{% endif %}>{{ s.name }}</label>
+                <label class="al-chip mn-chip"><input type="checkbox" name="symptom" value="{{ s.code }}" data-em="{{ s.label }}"{% if s.count %} data-group="{{ s.group_name }}"{% endif %}{% if s.on %} checked{% endif %}>{{ s.label }}</label>
               {% endfor %}
             </div>
           </div>
-          <div class="rx-group">
-            <span class="rx-label">그 밖의 증상</span>
-            <div class="mn-chips">
-              {% for s in symptoms_etc %}
-                <label class="al-chip mn-chip"><input type="checkbox" name="symptom" value="{{ s.code }}"{% if s.on %} checked{% endif %}>{{ s.name }}</label>
-              {% endfor %}
+          {# 그 밖의 증상: 질병관리청 4계통으로 묶음 (symptom_seed.csv) · 아기 행동 · 기타는 계통 수에 안 셈 #}
+          {% for g in symptom_groups %}
+            <div class="rx-group">
+              <span class="rx-label">{{ g.name }}</span>
+              <div class="mn-chips">
+                {% for s in g.items %}
+                  <label class="al-chip mn-chip"><input type="checkbox" name="symptom" value="{{ s.code }}"{% if s.count %} data-group="{{ s.group_name }}"{% endif %}{% if s.on %} checked{% endif %}>{{ s.label }}</label>
+                {% endfor %}
+              </div>
             </div>
-          </div>
+          {% endfor %}
+          <p class="rx-rule">피부 · 숨 · 배 증상 중 두 가지 이상이 함께 나타나도 119 안내가 떠요 (질병관리청 기준)</p>
         </div>
 
         <!-- ④ 사진 · 메모 (선택) -->
@@ -152,8 +157,8 @@
     <div class="rx-overlay" id="rx-em" role="alertdialog" aria-modal="true" aria-labelledby="rx-em-title"{% if not show_em %} hidden{% endif %}>
       <div class="rx-alert">
         <h2 id="rx-em-title">지금 바로 119에 전화하세요</h2>
-        <p><strong id="rx-em-names">{{ show_em|join:", " }}</strong> 을(를) 골랐어요</p>
-        <p>숨쉬기 · 얼굴 부기 · 처짐은 응급일 수 있어요</p>
+        <p>고른 증상: <strong id="rx-em-names">{{ show_em|join:", " }}</strong></p>
+        <p>숨쉬기 · 파래짐 · 처짐, 또는 여러 계통 증상이 함께 있으면 응급일 수 있어요</p>
         <a href="tel:119" class="rx-call">119 전화하기</a>
         <button type="submit" name="seen_em" value="1" class="rx-later" id="rx-later">창 닫고 기록 이어서 쓰기 ›</button>
         <small>정해 둔 응급 증상 목록에 따른 안내예요 · AI가 판단하지 않아요</small>
@@ -176,9 +181,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const later = document.getElementById('rx-later');
   const call = overlay.querySelector('.rx-call');
 
+  // ② 2계통 이상: 고른 칸의 data-group(계통 이름)을 화면 순서대로 모음 (서버 group_label 과 같은 모양)
+  const groupNames = () => [...new Set([...document.querySelectorAll('input[data-group]:checked')].map((i) => i.dataset.group))];
+
+  const shown = new Set();      // 이미 안내한 증상 (같은 이유로 창을 다시 띄우지 않음)
   function openEm() {
     const picked = [...document.querySelectorAll('input[data-em]:checked')].map((i) => i.dataset.em);
-    if (!picked.length) return;
+    const groups = groupNames();
+    if (groups.length >= 2) picked.push(groups.join(' + ') + ' 증상이 함께 있어요');
+    if (!picked.some((n) => !shown.has(n))) return;   // 새로 생긴 이유가 있을 때만
+    picked.forEach((n) => shown.add(n));
     names.textContent = picked.join(', ');
     overlay.hidden = false;
     call.focus();
@@ -187,8 +199,11 @@ document.addEventListener('DOMContentLoaded', () => {
     overlay.hidden = true;
     seen.value = '1';            // 이미 안내를 봤으니 저장할 때 다시 막지 않음
   }
-  document.querySelectorAll('input[data-em]').forEach((i) => {
-    i.addEventListener('change', () => { if (i.checked) openEm(); });
+  document.querySelectorAll('input[data-em], input[data-group]').forEach((i) => {
+    i.addEventListener('change', () => {
+      if (i.checked) openEm();
+      else if (i.dataset.em) shown.delete(i.dataset.em);   // 위험 증상은 다시 체크하면 다시 안내
+    });
   });
   later.addEventListener('click', (e) => {
     if (overlay.hidden) return;
@@ -196,7 +211,10 @@ document.addEventListener('DOMContentLoaded', () => {
     closeEm();
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !overlay.hidden) closeEm(); });
-  if (!overlay.hidden) call.focus();
+  if (!overlay.hidden) {         // 서버가 이미 안내를 띄운 경우 (JS 없이 저장을 눌렀을 때와 같은 이유)
+    names.textContent.split(', ').forEach((n) => shown.add(n));
+    call.focus();
+  }
 
   // 방금 / 30분 전 / 1시간 전 → datetime-local 값 채우기
   const pad = (n) => String(n).padStart(2, '0');

@@ -47,7 +47,8 @@ REASONS = [('test', '검사 양성'), ('reaction', '반응 있음'), ('etc', '�
 CLASS_SCALE = [0, 1, 2, 3, 4, 5, 6]
 
 # 응급 증상 (규칙 기반 · 하나라도 해당하면 119)
-EMERGENCY_SIGNS = ['숨쉬기 힘들어해요', '입술이나 얼굴이 부어요', '축 처지고 반응이 없어요']
+# (12/18 확인: 질병관리청 아나필락시스 자료(대한소아알레르기호흡기학회 개발자료) 4계통 기준 · docs/claude/symptom_seed.csv)
+EMERGENCY_SIGNS = ['숨쉬기 힘들어하거나 쌕쌕거려요', '입술이 파래지거나 축 처져요', '피부 · 숨 · 배 증상이 두 가지 이상 함께 나타나요']
 
 # 예시 데이터
 EXAMPLE_RECENT_TEST = {'day': date(2026, 11, 20), 'kind': '혈액 검사', 'positive': 2}
@@ -299,7 +300,7 @@ def read_csv_rows(filename):
         with open(ALLERGY_DATA_DIR / filename, encoding='utf-8-sig', newline='') as f:
             return tuple(csv.DictReader(f))
     except (OSError, UnicodeDecodeError, csv.Error) as e:
-        logger.warning('알레르기 재료 CSV 를 못 읽었어요: %s (%s)', filename, e)
+        logger.warning('알레르기 CSV 를 못 읽었어요: %s (%s)', filename, e)
         return ()
 
 
@@ -515,22 +516,78 @@ def result_manual(request):
 # ③ 어떤 증상인가요: 응급 증상(빨간 칸)을 누르면 저장 전에 바로 큰 119 안내 (JS) · JS 없으면 저장 누를 때 서버가 안내
 # ④ 사진 1장 · 메모 (선택, 부모만 · 우리 서버에만)   ⑤ 저장 → B01 (이 재료를 쉬는 재료에 넣을지 한 번 물음)
 # - 응급 여부는 증상 목록에 정해 둔 표시로만 (AI 가 판단하지 않음)
-# - ⚠ 증상 목록은 초안 → 공신력 있는 자료(질병관리청 · 소아알레르기 학회 안내문)로 확인 후 바꿀 것
+# - 증상 목록: docs/claude/symptom_seed.csv 에 등록 (질병관리청 아나필락시스 자료 4계통: 피부 · 점막 / 호흡기 / 심혈관 · 신경 / 소화기,
+#   출처: 대한소아알레르기호흡기학회 개발자료) + 아기 행동(참고: AAP · Mass General)
+#   공식 용어(official)는 B06 진료 요약용, 화면에는 부모가 눈으로 볼 수 있는 표현(label)
+# - 119 규칙 (정해 둔 규칙 · AI 판단 아님)
+#   ① 위험 증상(severe=1: 호흡곤란 · 쌕쌕거림 · 청색증 · 실신) 하나만 골라도
+#   ② 4계통 중 2계통 이상을 같이 골라도 (질병관리청 기준 '2가지 이상') · 아기 행동 · 기타는 세지 않음
 # (모델 연결 후: Reaction(child, allergen, food_name, is_new_food, ate_at, occurred_at, photo, memo) + ReactionSymptom,
 #  Symptom(name, is_emergency, sort_order) 은 fixture 로, 권한은 child__member=request.user)
 # ─────────────────────────────────────────────
-SYMPTOMS = [                                   # (코드, 이름, 응급)  — Symptom 테이블 자리
-    ('breath', '숨쉬기 힘들어해요', True),
-    ('swell', '입술이나 얼굴이 부어요', True),
-    ('limp', '축 처지고 반응이 없어요', True),
-    ('rash', '입 주변 발진', False),
-    ('hives', '두드러기', False),
-    ('itch', '가려움', False),
-    ('vomit', '토했어요', False),
-    ('diarrhea', '설사', False),
-    ('cough', '기침 · 콧물', False),
-    ('etc', '기타', False),
+SYMPTOM_CSV = 'symptom_seed.csv'
+COUNT_GROUPS = {'skin', 'resp', 'circ', 'gut'}   # ② 계통 수에 세는 묶음 (baby · etc 는 안 셈)
+GROUP_ORDER = ['skin', 'resp', 'gut', 'baby', 'etc']   # 화면에서 묶어 보여 줄 순서 (위험 증상은 맨 위 따로)
+# CSV 를 못 읽을 때 안전망: 위험 증상만이라도 (응급 안내가 빠지면 안 되므로)
+SYMPTOMS_FALLBACK = [
+    {'code': 'breath', 'group': 'resp', 'group_name': '호흡기', 'official': '호흡곤란', 'label': '숨쉬기 힘들어해요', 'severe': True},
+    {'code': 'wheeze', 'group': 'resp', 'group_name': '호흡기', 'official': '쌕쌕거림', 'label': '쌕쌕거리거나 목이 쉰 소리를 내요', 'severe': True},
+    {'code': 'cyan', 'group': 'circ', 'group_name': '심혈관 · 신경', 'official': '청색증', 'label': '입술 · 얼굴이 파래져요', 'severe': True},
+    {'code': 'limp', 'group': 'circ', 'group_name': '심혈관 · 신경', 'official': '실신', 'label': '축 처지거나 깨워도 잘 안 깨요', 'severe': True},
+    {'code': 'etc', 'group': 'etc', 'group_name': '기타', 'official': '기타', 'label': '기타', 'severe': False},
 ]
+
+
+@lru_cache(maxsize=None)
+def symptom_list():
+    """증상 목록 (symptom_seed.csv · sort 순) → [{'code', 'group', 'group_name', 'official', 'label', 'severe', 'count'}]
+    — 나중에 Symptom 테이블 fixture 로 옮길 자리
+    - 칸이 비거나 깨진 줄은 건너뜀 · 같은 code 는 처음 것만
+    - 안전망: 위험 증상 4개(SYMPTOMS_FALLBACK)는 CSV 가 어떻든 늘 위험 증상으로 들어감"""
+    out, seen = [], set()
+    for r in read_csv_rows(SYMPTOM_CSV):
+        get = lambda k: (r.get(k) or '').strip()
+        code, label = get('code'), get('label')
+        if not code or not label or code in seen:
+            continue
+        try:
+            sort = int(get('sort') or 0)
+        except ValueError:
+            sort = 0
+        seen.add(code)
+        out.append({'code': code, 'group': get('group') or 'etc', 'group_name': get('group_name') or '기타',
+                    'official': get('official') or label, 'label': label,
+                    'severe': get('severe').lower() in ('1', 'true', 'y', 'yes'), 'sort': sort})
+    by_code = {x['code']: x for x in out}
+    for i, fb in enumerate(f for f in SYMPTOMS_FALLBACK if f['severe']):
+        if fb['code'] in by_code:                     # 있으면 위험 · 계통을 고정
+            by_code[fb['code']].update(severe=True, group=fb['group'], group_name=fb['group_name'])
+        else:                                         # 빠졌으면 채워 넣음
+            logger.warning('증상 CSV 에 위험 증상이 빠져 기본값으로 채워요: %s', fb['code'])
+            out.append(dict(fb, sort=i - 100))
+    if not any(x['code'] == 'etc' for x in out):
+        out.append(dict(SYMPTOMS_FALLBACK[-1], sort=999))
+    for x in out:
+        x['count'] = x['group'] in COUNT_GROUPS       # ② 계통 수에 세는지 (서버 · JS 같은 값)
+    return sorted(out, key=lambda x: x['sort'])
+
+
+def group_label(names):
+    """계통 이름 목록 → '피부 · 점막 + 소화기 증상이 함께 있어요' (JS 와 같은 모양)"""
+    return ' + '.join(names) + ' 증상이 함께 있어요'
+
+
+def emergency_names(codes):
+    """고른 증상 코드 → 119 안내에 보여 줄 이유 목록 (① 위험 증상 + ② 2계통 이상)"""
+    codes = set(codes)
+    picked = [s for s in symptom_list() if s['code'] in codes]
+    names = [s['label'] for s in picked if s['severe']]
+    groups = list(dict.fromkeys(s['group_name'] for s in picked if s['count']))
+    if len(groups) >= 2:
+        names.append(group_label(groups))
+    return names
+
+
 EXAMPLE_PAST_FOODS = ['땅콩', '밀']             # 전에 반응 기록에 적은 재료 (reaction.food_name 자리)
 REACTION_PHOTO_MB = 10
 REACTION_PHOTO_TYPES = ('image/jpeg', 'image/png', 'image/heic', 'image/heif')
@@ -550,7 +607,7 @@ def parse_local_dt(text):
 
 def check_reaction(post, files, now):
     """POST 로 온 반응 기록 검사 → (정리한 값, 안내 문구 목록)"""
-    codes = {c for c, _, _ in SYMPTOMS}
+    codes = {s['code'] for s in symptom_list()}
     picks = [p.strip() for p in post.getlist('pick') if p.strip()]
     food = post.get('food', '').strip()
     foods = ([food] if food else []) + [p for p in picks if p != food]
@@ -591,19 +648,28 @@ def check_reaction(post, files, now):
     return data, errors
 
 
+def symptom_groups(chosen):
+    """위험 증상이 아닌 증상을 계통별로 묶음 → [{'name': '피부 · 점막', 'count': True, 'items': [...]}]"""
+    groups = {}
+    for sym in symptom_list():
+        if not sym['severe']:
+            g = groups.setdefault(sym['group'], {'name': sym['group_name'], 'count': sym['group'] in COUNT_GROUPS, 'items': []})
+            g['items'].append(dict(sym, on=sym['code'] in chosen))
+    return [groups[g] for g in GROUP_ORDER if g in groups] + [v for k, v in groups.items() if k not in GROUP_ORDER]
+
+
 def reaction_new(request):
     from datetime import datetime, timedelta
     from django.utils import timezone
     now = timezone.localtime().replace(tzinfo=None, second=0, microsecond=0)   # 서버 시간대(Asia/Seoul) 기준 · datetime-local 값과 비교
     fmt = '%Y-%m-%dT%H:%M'
-    emergency = {c for c, _, em in SYMPTOMS if em}
     data = {'food': '', 'picks': [], 'is_new': False, 'symptoms': [], 'memo': '',
             'ate_at': (now - timedelta(minutes=30)).strftime(fmt), 'occurred_at': now.strftime(fmt)}
     errors, show_em = [], []
 
     if request.method == 'POST':
         data, errors = check_reaction(request.POST, request.FILES, now)
-        chosen_em = [name for c, name, em in SYMPTOMS if em and c in data['symptoms']]
+        chosen_em = emergency_names(data['symptoms'])
         # JS 없이 응급 증상을 골라 저장한 경우 → 저장보다 먼저 119 안내 (JS 가 이미 보여 줬으면 seen_em=1)
         if chosen_em and request.POST.get('seen_em') != '1':
             show_em = chosen_em
@@ -625,8 +691,8 @@ def reaction_new(request):
         'form': data,
         'errors': errors,
         'food_chips': [{'name': n, 'on': n in data['picks']} for n in chips],
-        'symptoms_em': [{'code': c, 'name': n, 'on': c in data['symptoms']} for c, n, em in SYMPTOMS if em],
-        'symptoms_etc': [{'code': c, 'name': n, 'on': c in data['symptoms']} for c, n, em in SYMPTOMS if not em],
+        'symptoms_em': [dict(sym, on=sym['code'] in data['symptoms']) for sym in symptom_list() if sym['severe']],
+        'symptom_groups': symptom_groups(data['symptoms']),
         'show_em': show_em,
         'quick_times': QUICK_TIMES,
         'now': now.strftime(fmt),
@@ -653,7 +719,7 @@ EXAMPLE_CHILD = {'name': '하루', 'birth': date(2026, 9, 16)}   # 아이 정보
 #   그림 파일이 아직 없으면 화면에 '예시 사진' 빈 칸이 대신 나옴
 EXAMPLE_REACTIONS = [
     {'ate_at': '2026-12-18T10:50', 'occurred_at': '2026-12-18T11:20', 'food': '땅콩버터 빵',
-     'symptoms': ['rash', 'swell'], 'memo': '처음 먹어 봄. 30분쯤 뒤 입 주변이 빨개짐',
+     'symptoms': ['rash', 'swell', 'vomit'], 'memo': '처음 먹어 봄. 30분쯤 뒤 입 주변이 빨개지고 한 번 토함',
      'photo': 'allergy/examples/reaction_rash_1.webp'},
     {'ate_at': '2026-12-13T17:50', 'occurred_at': '2026-12-13T18:05', 'food': '땅콩',
      'symptoms': ['rash'], 'memo': '소량, 1시간 안에 가라앉음',
@@ -709,7 +775,7 @@ def clinic_summary(request):
     excluded = [dict(f, reason_name=reason_names[f['reason']]) for f in EXAMPLE_EXCLUDED]
 
     # 반응 기록 (기간 안 · 최근 순 · 10개까지)
-    names = {c: (n, em) for c, n, em in SYMPTOMS}
+    names = {sym['code']: (sym['label'], sym['severe']) for sym in symptom_list()}
     rows = []
     for r in EXAMPLE_REACTIONS:
         occurred, ate = parse_local_dt(r['occurred_at']), parse_local_dt(r['ate_at'])
@@ -718,8 +784,8 @@ def clinic_summary(request):
         photo_ok = bool(r['photo']) and finders.find(r['photo']) is not None   # 예시 그림 파일이 실제로 있는지
         rows.append({
             'occurred': occurred, 'food': r['food'], 'memo': r['memo'],
-            'symptoms': [names[c][0] for c in r['symptoms']],
-            'emergency': any(names[c][1] for c in r['symptoms']),
+            'symptoms': [names[c][0] for c in r['symptoms'] if c in names],
+            'emergency': bool(emergency_names(r['symptoms'])),   # B05 와 같은 119 규칙
             'after': after_text(ate, occurred),
             'has_photo': bool(r['photo']), 'photo': r['photo'] if photo_ok else '',
         })

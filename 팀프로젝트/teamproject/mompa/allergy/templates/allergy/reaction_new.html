@@ -1,0 +1,214 @@
+{% extends "home/base.html" %}
+{% comment %}
+  B05 반응 기록 · 응급 안내  (주소: /allergy/reaction/ · B01 '기록하기 ›' 에서 옴)
+  ① 무엇을 먹었나요 (직접 적기 + 전에 적은 재료 · 쉬는 재료 칩, 처음 먹어 본 음식)
+  ② 언제였나요 (먹은 시각 · 반응 시각, JS 있으면 '방금 / 30분 전 / 1시간 전' 칩)
+  ③ 어떤 증상인가요 — 빨간 칸(응급)을 누르면 저장 전에 바로 큰 119 안내
+     · JS 있으면 누르는 즉시 · JS 없으면 저장을 누를 때 서버가 같은 안내를 먼저 보여 줌
+     · 응급 여부는 정해 둔 증상 목록으로만 (AI 판단 아님)
+  ④ 사진 1장 · 메모 (선택, 부모만)   ⑤ 저장 → B01 (이 재료를 쉬는 재료에 넣을지 한 번 물음)
+{% endcomment %}
+{% block title %}mompa(맘빠) | 반응 기록{% endblock %}
+
+{% block extra_css %}
+{% include 'allergy/_style.html' %}
+{% endblock %}
+
+{% block content %}
+<section class="allergy-page al-manual al-reaction">
+
+  <div class="al-head">
+    <div class="al-title">
+      <a href="{% url 'allergy:home' %}" class="back-btn" aria-label="알레르기 홈으로 돌아가기">‹</a>
+      <div>
+        <h2>반응 기록</h2>
+        <p>먹은 음식 · 시각 · 증상을 1분 안에 남겨요</p>
+      </div>
+    </div>
+  </div>
+
+  {% if errors and not show_em %}
+    <div class="up-errors" role="alert">
+      {% for e in errors %}<p>{{ e }}</p>{% endfor %}
+    </div>
+  {% endif %}
+
+  <form method="post" action="{% url 'allergy:reaction' %}" enctype="multipart/form-data" class="mn-form" id="rx-form">
+    {% csrf_token %}
+    <input type="hidden" name="seen_em" id="rx-seen-em" value="">
+
+    <div class="mn-body">
+      <div class="mn-main">
+
+        <!-- ① 무엇을 먹었나요 -->
+        <div class="mn-card">
+          <div class="mn-card-head">
+            <h3>무엇을 먹었나요?</h3>
+            <small>직접 적거나 아래에서 골라요</small>
+          </div>
+          <input type="text" name="food" value="{{ form.food }}" maxlength="{{ food_max }}" class="mn-in mn-name" placeholder="예) 땅콩버터 빵" aria-label="먹은 음식">
+          {% if food_chips %}
+            <div class="rx-group">
+              <span class="rx-label">전에 적은 재료 · 쉬는 재료</span>
+              <div class="mn-chips">
+                {% for f in food_chips %}
+                  <label class="al-chip mn-chip"><input type="checkbox" name="pick" value="{{ f.name }}"{% if f.on %} checked{% endif %}>{{ f.name }}</label>
+                {% endfor %}
+              </div>
+            </div>
+          {% endif %}
+          <div class="rx-new">
+            <label class="al-chip mn-chip"><input type="checkbox" name="is_new" value="1"{% if form.is_new %} checked{% endif %}>처음 먹어 본 음식이에요</label>
+          </div>
+        </div>
+
+        <!-- ② 언제였나요 -->
+        <div class="mn-card">
+          <div class="mn-card-head"><h3>언제였나요?</h3></div>
+          <div class="rx-time">
+            <div class="al-field">
+              <label for="rx-ate">먹은 시각 <small>(모르면 비워도 돼요)</small></label>
+              <input type="datetime-local" id="rx-ate" name="ate_at" value="{{ form.ate_at }}" max="{{ now }}" class="mn-in">
+              <div class="rx-quick" data-for="rx-ate" hidden>
+                {% for m, label in quick_times %}<button type="button" class="al-chip" data-min="{{ m }}">{{ label }}</button>{% endfor %}
+              </div>
+            </div>
+            <div class="al-field">
+              <label for="rx-occ">반응이 나타난 시각</label>
+              <input type="datetime-local" id="rx-occ" name="occurred_at" value="{{ form.occurred_at }}" max="{{ now }}" class="mn-in" required>
+              <div class="rx-quick" data-for="rx-occ" hidden>
+                {% for m, label in quick_times %}<button type="button" class="al-chip" data-min="{{ m }}">{{ label }}</button>{% endfor %}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ③ 어떤 증상인가요 -->
+        <div class="mn-card">
+          <div class="mn-card-head">
+            <h3>어떤 증상인가요?</h3>
+            <small>여러 개 골라도 돼요</small>
+          </div>
+          <div class="rx-group rx-em">
+            <span class="rx-label">이럴 땐 바로 119 · 누르면 바로 안내해요</span>
+            <div class="mn-chips">
+              {% for s in symptoms_em %}
+                <label class="al-chip mn-chip"><input type="checkbox" name="symptom" value="{{ s.code }}" data-em="{{ s.name }}"{% if s.on %} checked{% endif %}>{{ s.name }}</label>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="rx-group">
+            <span class="rx-label">그 밖의 증상</span>
+            <div class="mn-chips">
+              {% for s in symptoms_etc %}
+                <label class="al-chip mn-chip"><input type="checkbox" name="symptom" value="{{ s.code }}"{% if s.on %} checked{% endif %}>{{ s.name }}</label>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+
+        <!-- ④ 사진 · 메모 (선택) -->
+        <div class="mn-card">
+          <div class="mn-card-head">
+            <h3>사진 · 메모</h3>
+            <small>선택 · 부모만 봐요</small>
+          </div>
+          <label class="rx-photo">
+            {% include 'allergy/_icon.html' with name='camera' %}
+            <span>증상 사진 1장 (선택) · {{ photo_mb }}MB 까지 · 우리 서버에만 저장돼요</span>
+            <input type="file" name="photo" accept="image/jpeg,image/png,image/heic,image/heif">
+          </label>
+          <textarea name="memo" maxlength="{{ memo_max }}" class="rx-memo" placeholder="예) 빵 반 개 먹고 20분 뒤 입 주변이 빨개졌어요" aria-label="메모">{{ form.memo }}</textarea>
+        </div>
+
+        <!-- ⑤ 저장 + 참고용 문구 -->
+        <div class="rs-foot">
+          <div class="rs-submit">
+            <a href="{% url 'allergy:home' %}" class="al-btn al-btn-outline">그만두기</a>
+            <button type="submit" class="al-btn al-btn-primary">기록 저장하기</button>
+          </div>
+          <p class="rs-foot-note">{% include 'allergy/_icon.html' with name='info' %} 기록은 참고용이에요 · 진단이 아니에요 · 꼭 전문의와 상담해요</p>
+        </div>
+      </div>
+
+      <!-- 오른쪽: 안내 -->
+      <aside class="mn-side" aria-label="기록 안내">
+        <div class="mn-side-card">
+          <strong>저장하면</strong>
+          <ul class="mn-side-list">
+            <li>알레르기 홈 '반응 기록'에 한 줄로 보여요</li>
+            <li>이 재료를 쉬는 재료에 넣을지 물어봐요</li>
+            <li>진료 갈 때 보여주기(B06)에 모여요</li>
+          </ul>
+        </div>
+        <div class="mn-side-card">
+          <strong>응급 증상은</strong>
+          <small>빨간 칸의 증상을 누르면 기록보다 먼저 119 안내가 떠요. 정해 둔 목록으로만 안내해요 (AI 판단 아님)</small>
+        </div>
+      </aside>
+    </div>
+
+    <!-- 응급 안내 (JS: 빨간 칸을 누르는 즉시 · 서버: JS 없이 저장을 눌렀을 때) -->
+    <div class="rx-overlay" id="rx-em" role="alertdialog" aria-modal="true" aria-labelledby="rx-em-title"{% if not show_em %} hidden{% endif %}>
+      <div class="rx-alert">
+        <h2 id="rx-em-title">지금 바로 119에 전화하세요</h2>
+        <p><strong id="rx-em-names">{{ show_em|join:", " }}</strong> 을(를) 골랐어요</p>
+        <p>숨쉬기 · 얼굴 부기 · 처짐은 응급일 수 있어요</p>
+        <a href="tel:119" class="rx-call">119 전화하기</a>
+        <button type="submit" name="seen_em" value="1" class="rx-later" id="rx-later">창 닫고 기록 이어서 쓰기 ›</button>
+        <small>정해 둔 응급 증상 목록에 따른 안내예요 · AI가 판단하지 않아요</small>
+      </div>
+    </div>
+  </form>
+
+  {% include 'allergy/_emergency.html' %}
+</section>
+{% endblock content %}
+
+{% block extra_js %}
+<script>
+// B05 반응 기록 — 응급 증상을 누르면 바로 119 안내 · 빠른 시각 칩
+// (JS 가 없어도 서버가 저장 전에 같은 안내를 보여 줌)
+document.addEventListener('DOMContentLoaded', () => {
+  const overlay = document.getElementById('rx-em');
+  const names = document.getElementById('rx-em-names');
+  const seen = document.getElementById('rx-seen-em');
+  const later = document.getElementById('rx-later');
+  const call = overlay.querySelector('.rx-call');
+
+  function openEm() {
+    const picked = [...document.querySelectorAll('input[data-em]:checked')].map((i) => i.dataset.em);
+    if (!picked.length) return;
+    names.textContent = picked.join(', ');
+    overlay.hidden = false;
+    call.focus();
+  }
+  function closeEm() {
+    overlay.hidden = true;
+    seen.value = '1';            // 이미 안내를 봤으니 저장할 때 다시 막지 않음
+  }
+  document.querySelectorAll('input[data-em]').forEach((i) => {
+    i.addEventListener('change', () => { if (i.checked) openEm(); });
+  });
+  later.addEventListener('click', (e) => {
+    if (overlay.hidden) return;
+    e.preventDefault();          // JS 있을 땐 창만 닫고 기록을 이어서 씀
+    closeEm();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !overlay.hidden) closeEm(); });
+  if (!overlay.hidden) call.focus();
+
+  // 방금 / 30분 전 / 1시간 전 → datetime-local 값 채우기
+  const pad = (n) => String(n).padStart(2, '0');
+  const toLocal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  document.querySelectorAll('.rx-quick').forEach((box) => {
+    box.hidden = false;
+    const input = document.getElementById(box.dataset.for);
+    box.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      input.value = toLocal(new Date(Date.now() - Number(b.dataset.min) * 60000));
+      box.querySelectorAll('button').forEach((x) => x.classList.toggle('is-on', x === b));
+    }));
+  });
+});
+</script>
+{% endblock %}

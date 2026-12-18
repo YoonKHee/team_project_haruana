@@ -10,4 +10,6 @@ urlpatterns = [
     path('upload/', views.result_upload, name='upload'),   # B02 결과지 올리기 → /allergy/upload/
     path('result/<uuid:public_id>/', views.result_check, name='result'),   # B03 읽은 결과 확인 → /allergy/result/<UUID>/
     path('manual/', views.result_manual, name='manual'),   # B04 직접 입력 → /allergy/manual/ · 빠진 재료 추가는 ?to=<결과 UUID>
+    path('reaction/', views.reaction_new, name='reaction'),   # B05 반응 기록 · 응급 안내 → /allergy/reaction/
+    path('clinic/', views.clinic_summary, name='clinic'),   # B06 진료 갈 때 보여주기 → /allergy/clinic/ · 기간 ?period=3|6|all
 ]

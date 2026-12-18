@@ -506,3 +506,234 @@ def result_manual(request):
         'emergency_signs': EMERGENCY_SIGNS,
     }
     return render_page(request, 'allergy/result_manual.html', context)
+
+
+# ─────────────────────────────────────────────
+# B05 반응 기록 · 응급 안내  (주소: /allergy/reaction/)
+# ① 무엇을 먹었나요: 직접 적기 + 전에 적은 재료 · 쉬는 재료 칩, '처음 먹어 본 음식'
+# ② 언제였나요: 먹은 시각 · 반응 시각 (방금 / 30분 전 / 1시간 전 빠른 칩)
+# ③ 어떤 증상인가요: 응급 증상(빨간 칸)을 누르면 저장 전에 바로 큰 119 안내 (JS) · JS 없으면 저장 누를 때 서버가 안내
+# ④ 사진 1장 · 메모 (선택, 부모만 · 우리 서버에만)   ⑤ 저장 → B01 (이 재료를 쉬는 재료에 넣을지 한 번 물음)
+# - 응급 여부는 증상 목록에 정해 둔 표시로만 (AI 가 판단하지 않음)
+# - ⚠ 증상 목록은 초안 → 공신력 있는 자료(질병관리청 · 소아알레르기 학회 안내문)로 확인 후 바꿀 것
+# (모델 연결 후: Reaction(child, allergen, food_name, is_new_food, ate_at, occurred_at, photo, memo) + ReactionSymptom,
+#  Symptom(name, is_emergency, sort_order) 은 fixture 로, 권한은 child__member=request.user)
+# ─────────────────────────────────────────────
+SYMPTOMS = [                                   # (코드, 이름, 응급)  — Symptom 테이블 자리
+    ('breath', '숨쉬기 힘들어해요', True),
+    ('swell', '입술이나 얼굴이 부어요', True),
+    ('limp', '축 처지고 반응이 없어요', True),
+    ('rash', '입 주변 발진', False),
+    ('hives', '두드러기', False),
+    ('itch', '가려움', False),
+    ('vomit', '토했어요', False),
+    ('diarrhea', '설사', False),
+    ('cough', '기침 · 콧물', False),
+    ('etc', '기타', False),
+]
+EXAMPLE_PAST_FOODS = ['땅콩', '밀']             # 전에 반응 기록에 적은 재료 (reaction.food_name 자리)
+REACTION_PHOTO_MB = 10
+REACTION_PHOTO_TYPES = ('image/jpeg', 'image/png', 'image/heic', 'image/heif')
+FOOD_MAX = 30
+MEMO_MAX = 200
+QUICK_TIMES = [('0', '방금'), ('30', '30분 전'), ('60', '1시간 전')]
+
+
+def parse_local_dt(text):
+    """<input type=datetime-local> 값 → datetime (없거나 틀리면 None)"""
+    from datetime import datetime
+    try:
+        return datetime.strptime(text.strip(), '%Y-%m-%dT%H:%M')
+    except ValueError:
+        return None
+
+
+def check_reaction(post, files, now):
+    """POST 로 온 반응 기록 검사 → (정리한 값, 안내 문구 목록)"""
+    codes = {c for c, _, _ in SYMPTOMS}
+    picks = [p.strip() for p in post.getlist('pick') if p.strip()]
+    food = post.get('food', '').strip()
+    foods = ([food] if food else []) + [p for p in picks if p != food]
+    data = {
+        'food': food,
+        'picks': picks,
+        'foods': foods,
+        'is_new': post.get('is_new') == '1',
+        'ate_at': post.get('ate_at', ''),
+        'occurred_at': post.get('occurred_at', ''),
+        'symptoms': [s for s in post.getlist('symptom') if s in codes],
+        'memo': post.get('memo', '').strip(),
+    }
+    errors = []
+    if not foods:
+        errors.append('먹은 음식을 적거나 골라 주세요')
+    if len(food) > FOOD_MAX:
+        errors.append(f'먹은 음식은 {FOOD_MAX}자까지 적어 주세요')
+    ate, occurred = parse_local_dt(data['ate_at']), parse_local_dt(data['occurred_at'])
+    if not occurred:
+        errors.append('반응이 나타난 시각을 넣어 주세요')
+    elif occurred > now:
+        errors.append('반응 시각이 지금보다 뒤예요')
+    if ate and ate > now:
+        errors.append('먹은 시각이 지금보다 뒤예요')
+    if ate and occurred and ate > occurred:
+        errors.append('먹은 시각이 반응 시각보다 뒤예요')
+    if not data['symptoms']:
+        errors.append('증상을 하나 이상 골라 주세요')
+    if len(data['memo']) > MEMO_MAX:
+        errors.append(f'메모는 {MEMO_MAX}자까지 적어 주세요')
+    photo = files.get('photo')
+    if photo:
+        if photo.content_type not in REACTION_PHOTO_TYPES:
+            errors.append('사진은 JPG · PNG · HEIC 만 올릴 수 있어요')
+        if photo.size > REACTION_PHOTO_MB * 1024 * 1024:
+            errors.append(f'사진은 {REACTION_PHOTO_MB}MB 까지 올릴 수 있어요')
+    return data, errors
+
+
+def reaction_new(request):
+    from datetime import datetime, timedelta
+    from django.utils import timezone
+    now = timezone.localtime().replace(tzinfo=None, second=0, microsecond=0)   # 서버 시간대(Asia/Seoul) 기준 · datetime-local 값과 비교
+    fmt = '%Y-%m-%dT%H:%M'
+    emergency = {c for c, _, em in SYMPTOMS if em}
+    data = {'food': '', 'picks': [], 'is_new': False, 'symptoms': [], 'memo': '',
+            'ate_at': (now - timedelta(minutes=30)).strftime(fmt), 'occurred_at': now.strftime(fmt)}
+    errors, show_em = [], []
+
+    if request.method == 'POST':
+        data, errors = check_reaction(request.POST, request.FILES, now)
+        chosen_em = [name for c, name, em in SYMPTOMS if em and c in data['symptoms']]
+        # JS 없이 응급 증상을 골라 저장한 경우 → 저장보다 먼저 119 안내 (JS 가 이미 보여 줬으면 seen_em=1)
+        if chosen_em and request.POST.get('seen_em') != '1':
+            show_em = chosen_em
+        elif not errors:
+            # (모델 연결 후) Reaction + ReactionSymptom 저장 · 사진은 EXIF 지운 사본만 우리 서버에 (부모만)
+            excluded = {f['name'] for f in EXAMPLE_EXCLUDED}
+            request.session['allergy_saved'] = {
+                'kind': 'reaction',
+                'day': datetime.strptime(data['occurred_at'], fmt).strftime('%m.%d'),
+                'food': ', '.join(data['foods']),
+                'ask': [f for f in data['foods'] if f not in excluded],   # 아직 쉬는 재료가 아닌 것만 물어봄
+            }
+            url = redirect('allergy:home')['Location']
+            return redirect(url + ('#add-ask' if request.session['allergy_saved']['ask'] else ''))
+
+    excluded_names = [f['name'] for f in EXAMPLE_EXCLUDED]
+    chips = list(dict.fromkeys(EXAMPLE_PAST_FOODS + excluded_names))
+    context = {
+        'form': data,
+        'errors': errors,
+        'food_chips': [{'name': n, 'on': n in data['picks']} for n in chips],
+        'symptoms_em': [{'code': c, 'name': n, 'on': c in data['symptoms']} for c, n, em in SYMPTOMS if em],
+        'symptoms_etc': [{'code': c, 'name': n, 'on': c in data['symptoms']} for c, n, em in SYMPTOMS if not em],
+        'show_em': show_em,
+        'quick_times': QUICK_TIMES,
+        'now': now.strftime(fmt),
+        'food_max': FOOD_MAX,
+        'memo_max': MEMO_MAX,
+        'photo_mb': REACTION_PHOTO_MB,
+        'emergency_signs': EMERGENCY_SIGNS,
+    }
+    return render_page(request, 'allergy/reaction_new.html', context)
+
+
+# ─────────────────────────────────────────────
+# B06 진료 갈 때 보여주기  (주소: /allergy/clinic/)
+# - 검사 결과 · 쉬는 재료 · 반응 기록(사진 · 메모)을 한 장으로 모아 보여 줌 → 브라우저 인쇄 / PDF 저장
+# - 새 테이블 없음: 이미 있는 기록을 모아서 보여 주기만 함 (보는 사람: 부모만 · 외부 공유 링크 없음)
+# - 기간(?period=3|6|all)은 서버에서 거름, 넣을 항목 칩은 CSS(:has)로 숨김 → 인쇄에도 그대로 반영
+# - '물어볼 것' 칸은 저장하지 않음 (인쇄에만 나옴)
+# - 기록만 나열하고 "피하세요" 같은 지침은 쓰지 않음
+# (모델 연결 후: TestResult · Reaction(+ReactionSymptom) · ExcludedFood 를 child 로 조회, 권한은 부모만)
+# ─────────────────────────────────────────────
+EXAMPLE_CHILD = {'name': '하루', 'birth': date(2026, 9, 16)}   # 아이 정보 (children 앱 · 이소윤 담당 자리)
+
+# 예시 반응 기록 (reaction 표 자리) · photo: static 안 예시 그림 경로 (실제 아기 사진 아님, 'AI 생성 · 예시' 표시)
+#   그림 파일이 아직 없으면 화면에 '예시 사진' 빈 칸이 대신 나옴
+EXAMPLE_REACTIONS = [
+    {'ate_at': '2026-12-18T10:50', 'occurred_at': '2026-12-18T11:20', 'food': '땅콩버터 빵',
+     'symptoms': ['rash', 'swell'], 'memo': '처음 먹어 봄. 30분쯤 뒤 입 주변이 빨개짐',
+     'photo': 'allergy/examples/reaction_rash_1.webp'},
+    {'ate_at': '2026-12-13T17:50', 'occurred_at': '2026-12-13T18:05', 'food': '땅콩',
+     'symptoms': ['rash'], 'memo': '소량, 1시간 안에 가라앉음',
+     'photo': 'allergy/examples/reaction_rash_2.webp'},
+    {'ate_at': '2026-12-02T08:40', 'occurred_at': '2026-12-02T09:40', 'food': '밀가루 죽',
+     'symptoms': ['cough'], 'memo': '', 'photo': ''},
+]
+CLINIC_PERIODS = [('3', '3개월'), ('6', '6개월'), ('all', '전체')]
+CLINIC_PERIOD_DEFAULT = '6'
+CLINIC_REACTION_MAX = 10              # 반응 기록은 최근 10개까지 (넘으면 '외 N건')
+CLINIC_PARTS = [('test', '검사 결과'), ('excluded', '쉬는 재료'), ('reaction', '반응 기록'),
+                ('photo', '반응 사진'), ('memo', '메모')]
+
+
+def months_before(day, months):
+    """day 에서 months 달 전 날짜 (달 끝이 짧으면 그 달 마지막 날)"""
+    import calendar
+    y, m = divmod(day.year * 12 + day.month - 1 - months, 12)
+    m += 1
+    return date(y, m, min(day.day, calendar.monthrange(y, m)[1]))
+
+
+def after_text(ate, occurred):
+    """먹은 시각 → 반응 시각 사이를 '30분 뒤' · '1시간 10분 뒤' 처럼"""
+    if not ate or not occurred:
+        return '—'
+    minutes = int((occurred - ate).total_seconds() // 60)
+    h, m = divmod(minutes, 60)
+    return (f'{h}시간 ' if h else '') + (f'{m}분 ' if m or not h else '') + '뒤'
+
+
+def clinic_summary(request):
+    from django.contrib.staticfiles import finders
+    from django.utils import timezone
+    today = timezone.localdate()
+
+    period = request.GET.get('period', CLINIC_PERIOD_DEFAULT)
+    if period not in dict(CLINIC_PERIODS):
+        period = CLINIC_PERIOD_DEFAULT
+    since = None if period == 'all' else months_before(today, int(period))
+    # 넣을 항목: 처음 열면 모두 켜짐, 기간 칩으로 다시 불러오면 고른 값 유지
+    parts = set(request.GET.getlist('inc')) if 'period' in request.GET else set(dict(CLINIC_PARTS))
+
+    # 검사 결과 (가장 최근 1건 · 기간 안일 때만)
+    test = None
+    if since is None or EXAMPLE_RESULT['day'] >= since:
+        items = EXAMPLE_RESULT['items']
+        test = {'day': EXAMPLE_RESULT['day'], 'kind': EXAMPLE_RESULT['kind'], 'items': items,
+                'positive': sum(1 for it in items if it['klass'] >= POSITIVE_FROM)}
+
+    # 쉬는 재료 (기간과 상관없이 지금 쉬고 있는 것 모두)
+    reason_names = dict(REASONS)
+    excluded = [dict(f, reason_name=reason_names[f['reason']]) for f in EXAMPLE_EXCLUDED]
+
+    # 반응 기록 (기간 안 · 최근 순 · 10개까지)
+    names = {c: (n, em) for c, n, em in SYMPTOMS}
+    rows = []
+    for r in EXAMPLE_REACTIONS:
+        occurred, ate = parse_local_dt(r['occurred_at']), parse_local_dt(r['ate_at'])
+        if since and occurred.date() < since:
+            continue
+        photo_ok = bool(r['photo']) and finders.find(r['photo']) is not None   # 예시 그림 파일이 실제로 있는지
+        rows.append({
+            'occurred': occurred, 'food': r['food'], 'memo': r['memo'],
+            'symptoms': [names[c][0] for c in r['symptoms']],
+            'emergency': any(names[c][1] for c in r['symptoms']),
+            'after': after_text(ate, occurred),
+            'has_photo': bool(r['photo']), 'photo': r['photo'] if photo_ok else '',
+        })
+    rows.sort(key=lambda x: x['occurred'], reverse=True)
+
+    context = {
+        'child': dict(EXAMPLE_CHILD, days=(today - EXAMPLE_CHILD['birth']).days),
+        'today': today, 'since': since,
+        'periods': CLINIC_PERIODS, 'period': period,
+        'parts': [{'code': c, 'name': n, 'on': c in parts} for c, n in CLINIC_PARTS],
+        'test': test, 'positive_from': POSITIVE_FROM,
+        'excluded': excluded,
+        'reactions': rows[:CLINIC_REACTION_MAX],
+        'reaction_more': max(0, len(rows) - CLINIC_REACTION_MAX),
+        'emergency_signs': EMERGENCY_SIGNS,
+    }
+    return render_page(request, 'allergy/clinic_summary.html', context, show_sidebar=False)

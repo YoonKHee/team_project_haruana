@@ -555,8 +555,107 @@
 .allergy-page .al-svg { width: 1.15em; height: 1.15em; }
 
 /* B04: 입력 표가 길어 붙어 있는 119 띠가 표를 가림 → 이 화면만 맨 아래에 고정 */
-.al-manual .emergency-bar { position: static; box-shadow: none; }
+.al-manual .emergency-bar, .al-clinic .emergency-bar { position: static; box-shadow: none; }   /* 119 띠는 맨 아래 */
 .mn-unit { margin-left: 4px; font-family: var(--font-body); font-weight: 500; font-size: 13px; color: var(--gray-green); }
+
+/* ── B05 반응 기록 · 응급 안내 ── */
+.rx-group { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.rx-label { font-size: 14px; font-weight: 700; color: var(--gray-green); }
+.rx-em .rx-label { color: #A33C32; }
+.rx-em .al-chip { border-color: #E7B8B2; color: #A33C32; }
+.rx-em .al-chip:has(input:checked) { background: #FBE9E6; border-color: #A33C32; color: #A33C32; }
+.rx-new { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.rx-time { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.rx-time label small { font-weight: 400; color: var(--gray-green); }
+.rx-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.rx-quick[hidden] { display: none; }
+.rx-quick .al-chip { padding: 4px 12px; font-size: 14px; background: var(--white); cursor: pointer; font-family: inherit; }
+.rx-quick .al-chip.is-on { background: var(--soft-green); border-color: var(--deep-green); color: var(--deep-green); font-weight: 700; }
+.rx-photo { display: flex; align-items: center; gap: 10px; padding: 14px; border: 1px dashed var(--line); border-radius: 10px; color: var(--gray-green); font-size: 15px; cursor: pointer; }
+.rx-photo input { margin-left: auto; max-width: 220px; font-size: 14px; }
+.rx-memo { width: 100%; box-sizing: border-box; min-height: 76px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 16px; resize: vertical; }
+.rx-overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(21, 23, 21, 0.55); }
+.rx-overlay[hidden] { display: none; }
+.rx-alert { width: min(520px, 100%); padding: 30px 28px 24px; background: var(--white); border-radius: 16px; border-top: 8px solid #C8473B; text-align: center; }
+.rx-alert h2 { margin: 0 0 10px; font-size: 28px; color: #A33C32; }
+.rx-alert p { margin: 0 0 6px; font-size: 16px; }
+.rx-alert .rx-call { display: block; margin: 18px 0 12px; padding: 18px; border-radius: 12px; background: #C8473B; color: var(--white) !important; font-size: 24px; font-weight: 800; text-decoration: none; }
+.rx-alert .rx-later { border: 0; background: none; font: inherit; font-size: 15px; color: var(--gray-green); cursor: pointer; }
+.rx-alert small { display: block; margin-top: 12px; font-size: 13px; color: var(--gray-green); }
+@media (max-width: 780px) { .rx-time { grid-template-columns: 1fr; } }
+
+/* ─── B06 진료 갈 때 보여주기: 왼쪽 한 장 요약 + 오른쪽 고르기 (가이드 818 + 22 + 320) ─── */
+.cs-wrap { display: grid; grid-template-columns: minmax(0, 818px) 320px; gap: 22px; align-items: start; margin-top: 18px; }
+.cs-sheet { min-width: 0; padding: 28px 32px; background: var(--white); border: 1px solid var(--line); border-radius: 13px; }
+.cs-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding-bottom: 14px; border-bottom: 2px solid var(--deep-green); }
+.cs-top h3 { font-family: var(--font-title); font-size: 22px; font-weight: 800; }
+.cs-top p { margin-top: 4px; font-size: 15px; color: var(--gray-green); }
+.cs-top .cs-made { margin: 0; font-size: 13px; line-height: 1.5; text-align: right; }
+.cs-sec { margin-top: 22px; }
+.cs-sec h4 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 10px; font-family: var(--font-title); font-size: 17px; font-weight: 800; }
+.cs-sec h4 small { font-family: inherit; font-size: 14px; font-weight: 400; color: var(--gray-green); }
+.cs-empty { padding: 12px; background: var(--box); border-radius: 8px; font-size: 15px; color: var(--gray-green); }
+.cs-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.cs-table th { padding: 8px 10px; background: #F7F7F1; border-bottom: 1px solid var(--line); text-align: left; font-size: 14px; font-weight: 600; color: var(--gray-green); }
+.cs-table td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.cs-k { display: inline-block; min-width: 28px; padding: 2px 8px; border-radius: 6px; text-align: center; font-weight: 800; color: var(--charcoal); }
+.cs-k.c0 { background: var(--k0); } .cs-k.c1 { background: var(--k1); } .cs-k.c2 { background: var(--k2); } .cs-k.c3 { background: var(--k3); }
+.cs-k.c4 { background: var(--k4); } .cs-k.c5 { background: var(--k5); } .cs-k.c6 { background: var(--k6); color: var(--white); }
+.cs-pos { margin-left: 6px; font-size: 13px; font-weight: 700; color: #A33C32; }
+.cs-ex { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cs-ex li { padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
+.cs-ex small { margin-left: 6px; font-size: 13px; color: var(--gray-green); }
+.cs-rx .cs-col-day { width: 70px; }
+.cs-rx .cs-col-after { width: 96px; }
+.cs-rx .cs-col-photo { width: 76px; }
+.cs-em { display: inline-block; padding: 1px 7px; border-radius: 6px; background: #FBE9E6; color: #A33C32; font-size: 13px; font-weight: 700; }
+.cs-memo { margin-top: 4px; font-size: 14px; color: var(--gray-green); }
+.cs-ph { margin: 0; text-align: center; }
+.cs-ph img { display: block; width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
+.cs-ph figcaption { margin-top: 3px; font-size: 13px; line-height: 1.2; color: var(--gray-green); }
+.cs-ph-empty { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 8px; background: #E5EFF7; text-align: center; font-size: 13px; line-height: 1.2; color: var(--al-blue); }
+.cs-more { margin-top: 8px; font-size: 14px; color: var(--gray-green); }
+.cs-ask { display: block; width: 100%; box-sizing: border-box; min-height: 84px; padding: 12px 14px; border: 1px dashed #A9B3A3; border-radius: 10px; font: inherit; font-size: 16px; line-height: 1.6; resize: vertical; }
+.cs-ask-print { display: none; }
+.cs-foot { margin-top: 22px; }
+.cs-side { display: flex; flex-direction: column; gap: 14px; }
+.cs-box { padding: 18px; background: var(--white); border: 1px solid var(--line); border-radius: 13px; }
+.cs-box h5 { margin: 0 0 10px; font-family: var(--font-title); font-size: 16px; font-weight: 800; }
+.cs-box p { margin-top: 8px; font-size: 14px; line-height: 1.55; color: var(--gray-green); }
+.cs-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cs-chips .al-chip { padding: 7px 12px; font-size: 15px; }
+.cs-print, .cs-apply { display: flex; align-items: center; justify-content: center; width: 100%; height: 48px; border: 0; border-radius: 8px; background: var(--deep-green); color: var(--white); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.cs-apply { height: 44px; margin-top: 10px; }
+.cs-print[hidden] { display: none; }
+/* 넣을 항목 칩을 끄면 그 부분을 숨김 (화면 · 인쇄 모두) */
+.cs-wrap:has(#inc-test:not(:checked)) .cs-sec-test,
+.cs-wrap:has(#inc-excluded:not(:checked)) .cs-sec-excluded,
+.cs-wrap:has(#inc-reaction:not(:checked)) .cs-sec-reaction,
+.cs-wrap:has(#inc-photo:not(:checked)) .cs-col-photo,
+.cs-wrap:has(#inc-memo:not(:checked)) .cs-memo { display: none; }
+@media screen and (max-width: 1180px) { .cs-wrap { grid-template-columns: minmax(0, 1fr) 280px; } }
+@media screen and (max-width: 900px) {          /* 화면에서만 (인쇄 폭엔 적용 안 함) */
+  .cs-wrap { grid-template-columns: 1fr; }
+  .cs-side { order: -1; }                       /* 좁은 화면: 고르기를 위로 */
+  .cs-sheet { padding: 20px 16px; }
+  .cs-top { flex-direction: column; align-items: flex-start; }
+  .cs-top .cs-made { text-align: left; }
+  .cs-rx .cs-col-after { display: none; }       /* 좁으면 '먹고 나서' 칸은 숨김 */
+}
+/* 인쇄: 요약 한 장만 (헤더 · 오른쪽 · 119 띠 · 꼬리말 숨김) · 색 그대로 */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body > header, footer, .al-head, .cs-side, .emergency-bar { display: none !important; }
+  body { background: #fff !important; }
+  main.wrap { width: auto; margin: 0; }
+  .al-clinic * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .cs-wrap { display: block; margin: 0; }
+  .cs-sheet { padding: 0; border: 0; border-radius: 0; }
+  .cs-sec { break-inside: avoid; margin-top: 14px; }
+  .cs-table tr { break-inside: avoid; }
+  .cs-ask { display: none; }
+  .cs-ask-print { display: block; min-height: 70px; padding: 10px 12px; border: 1px dashed #A9B3A3; border-radius: 8px; white-space: pre-wrap; font-size: 15px; line-height: 1.6; }
+}
 
 /* 글씨 크기 (12/18): 화면 본문 16px · 가장 작은 글씨 13px */
 .allergy-page { font-size: 16px; }

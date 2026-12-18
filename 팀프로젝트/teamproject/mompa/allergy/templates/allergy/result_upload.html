@@ -1,0 +1,207 @@
+{% extends "home/base.html" %}
+{% load static %}
+
+{% comment %}
+  B02 결과지 올리기
+  ① 올리는 방법: 찍기(휴대폰 카메라 앱 · capture) · 사진 고르기 · PDF 올리기 — 최대 3장 · 한 장 10MB
+  ② 촬영 가이드: 네 모서리 틀 (실제 펴기는 서버 OpenCV)   ③ 밝기 안내: 브라우저에서 바로 계산 (allergy_upload.js)
+  ④ 촬영 팁   ⑤ 개인정보 안내   + 결과지 없이 직접 입력 (B04)   + 119 띠
+  - 결과지 그림은 예시 (CSS 로 그린 종이) · 원본은 저장하지 않음
+{% endcomment %}
+
+{% block title %}mompa(맘빠) | 알레르기{% endblock %}
+
+{% block extra_css %}
+{% include 'allergy/_style.html' %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/* ─────────────────────────────────────────────
+   B02 결과지 올리기
+   - 고른 파일 검사 (최대 장수 · 크기 · 종류) → 미리보기
+   - ③ 밝기 안내: 사진을 작은 캔버스에 그려 평균 밝기를 계산, 어두우면 다시 찍게 안내
+     (사진은 브라우저 안에서만 계산 · 어디로도 보내지 않음)
+   ───────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', function () {
+  const form = document.getElementById('up-form');
+  if (!form) return;
+  const inputs = form.querySelectorAll('.up-input');
+  const frame = document.getElementById('guide-frame');
+  const list = document.getElementById('up-previews');
+  const msg = document.getElementById('light-msg');
+  const count = document.getElementById('up-count');
+  const go = document.getElementById('up-go');
+  const maxFiles = Number(form.dataset.maxFiles);
+  const maxBytes = Number(form.dataset.maxMb) * 1024 * 1024;
+  const DARK = 90;   // 평균 밝기(0~255)가 이보다 낮으면 '어두워요'
+
+  // 사진 평균 밝기 계산 (작게 줄여서 빠르게)
+  function brightness(file) {
+    return new Promise(function (resolve) {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = function () {
+        const c = document.createElement('canvas');
+        c.width = 64; c.height = 64;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, 64, 64);
+        const d = ctx.getImageData(0, 0, 64, 64).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        resolve({ url: url, value: sum / (d.length / 4) });
+      };
+      img.onerror = function () { resolve({ url: url, value: null }); };
+      img.src = url;
+    });
+  }
+
+  function reset(text) {
+    list.innerHTML = '';
+    list.hidden = true;
+    frame.hidden = false;
+    msg.hidden = true;
+    count.textContent = text;
+    go.disabled = true;
+  }
+
+  async function show(files, from) {
+    // 다른 칸에서 고른 파일은 비움 (한 번에 한 가지 방법으로)
+    inputs.forEach(function (inp) { if (inp !== from) inp.value = ''; });
+
+    if (files.length === 0) return reset('결과지를 골라 주세요');
+    if (files.length > maxFiles) { from.value = ''; return reset('한 번에 ' + maxFiles + '장까지 올릴 수 있어요'); }
+    for (const f of files) {
+      if (f.size > maxBytes) { from.value = ''; return reset(f.name + ' 은(는) ' + form.dataset.maxMb + 'MB 보다 커요'); }
+    }
+
+    list.innerHTML = '';
+    let dark = 0;
+    for (const f of files) {
+      const li = document.createElement('li');
+      if (f.type === 'application/pdf') {
+        li.innerHTML = '<span class="pv-pdf">PDF</span>';
+      } else {
+        const b = await brightness(f);
+        const img = document.createElement('img');
+        img.src = b.url;
+        img.alt = '고른 결과지';
+        li.appendChild(img);
+        if (b.value !== null && b.value < DARK) { li.classList.add('is-dark'); dark += 1; }
+      }
+      const name = document.createElement('small');
+      name.textContent = f.name;
+      li.appendChild(name);
+      list.appendChild(li);
+    }
+    frame.hidden = true;
+    list.hidden = false;
+
+    // ③ 밝기 안내
+    msg.hidden = false;
+    if (dark > 0) {
+      msg.className = 'light-msg is-dark';
+      msg.textContent = '☼ 조금 어두워요. 밝은 곳으로 옮기면 더 잘 읽혀요.';
+    } else {
+      msg.className = 'light-msg is-ok';
+      msg.textContent = '✓ 잘 보여요. 읽기 시작을 눌러 주세요.';
+    }
+    count.textContent = files.length + '장 골랐어요';
+    go.disabled = false;
+  }
+
+  inputs.forEach(function (inp) {
+    inp.addEventListener('change', function () { show(Array.from(inp.files), inp); });
+  });
+});
+</script>
+{% endblock %}
+
+{% block content %}
+<section class="allergy-page al-upload">
+
+  <div class="al-head">
+    <div class="al-title">
+      <a href="{% url 'allergy:home' %}" class="back-btn" aria-label="알레르기 홈으로">‹</a>
+      <div>
+        <h2>결과지 올리기</h2>
+        <p>병원에서 받은 알레르기 검사 결과지</p>
+      </div>
+    </div>
+  </div>
+
+  {% if errors %}
+    <div class="up-errors" role="alert">
+      {% for e in errors %}<p>{{ e }}</p>{% endfor %}
+    </div>
+  {% endif %}
+
+  <form method="post" enctype="multipart/form-data" class="up-form" id="up-form" data-max-files="{{ max_files }}" data-max-mb="{{ max_mb }}">
+    {% csrf_token %}
+
+    <!-- ① 올리는 방법 (세 칸 모두 같은 이름 files 로 보냄) -->
+    <div class="up-ways">
+      <label class="up-way">
+        <input type="file" name="files" accept="image/jpeg,image/png" capture="environment" class="up-input">
+        <span class="up-way-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='camera' %}</span>찍기
+      </label>
+      <label class="up-way">
+        <input type="file" name="files" accept="image/jpeg,image/png" multiple class="up-input">
+        <span class="up-way-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='image' %}</span>사진 고르기
+      </label>
+      <label class="up-way">
+        <input type="file" name="files" accept="application/pdf" multiple class="up-input">
+        <span class="up-way-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='file' %}</span>PDF 올리기
+      </label>
+      <small class="up-limit">최대 {{ max_files }}장 · 한 장 {{ max_mb }}MB까지</small>
+    </div>
+
+    <!-- ② 촬영 가이드 · 미리보기 -->
+    <div class="up-stage" id="up-stage">
+      <span class="stage-tip">결과지 네 모서리를 틀 안에 맞춰 주세요</span>
+      <div class="guide-frame" id="guide-frame" aria-hidden="true">
+        <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
+        <div class="paper-sample">
+          <b>알레르기 검사 결과</b><em>예시</em>
+          {% for i in "123456" %}<span></span>{% endfor %}
+        </div>
+      </div>
+      <ul class="up-previews" id="up-previews" hidden></ul>
+      <!-- ③ 밝기 안내 -->
+      <p class="light-msg" id="light-msg" aria-live="polite" hidden></p>
+    </div>
+
+    <!-- ④ 촬영 팁 -->
+    <ol class="up-tips">
+      <li><b>1</b><span><strong>평평하게</strong><small>구김 없이 펴서</small></span></li>
+      <li><b>2</b><span><strong>전체가 보이게</strong><small>네 모서리 다</small></span></li>
+      <li><b>3</b><span><strong>그림자 없이</strong><small>위에서 똑바로</small></span></li>
+    </ol>
+
+    <!-- ⑤ 개인정보 안내 -->
+    <div class="privacy-box">
+      <p class="privacy-title">{% include 'allergy/_icon.html' with name='lock' %} 개인정보는 이렇게 다뤄요</p>
+      <dl>
+        <div><dt>이름 · 생년월일 · 등록번호</dt><dd>자동으로 가려요</dd></div>
+        <div><dt>원본 사진</dt><dd>저장하지 않아요</dd></div>
+        <div><dt>가린 사본</dt><dd>부모만 봐요</dd></div>
+        <div><dt>글자 읽기</dt><dd>외부로 보내지 않아요</dd></div>
+      </dl>
+    </div>
+
+    <div class="up-submit">
+      <!-- 결과지 없이 직접 입력 (B04) — 읽기 시작 왼쪽 -->
+      <a href="{% url 'allergy:manual' %}" class="manual-link">
+        <span><strong>결과지가 없나요?</strong><small>수치를 보고 재료 · Class를 직접 넣어요</small></span>
+        <span class="manual-go">직접 입력 ›</span>
+      </a>
+      <p id="up-count">결과지를 골라 주세요</p>
+      <button type="submit" class="al-btn al-btn-primary up-go" id="up-go" disabled>읽기 시작</button>
+    </div>
+  </form>
+
+  <p class="al-note">결과지 그림은 예시예요 · 읽은 결과는 참고용이에요 · 꼭 전문의와 상담해요</p>
+
+  {% include 'allergy/_emergency.html' %}
+</section>
+{% endblock content %}

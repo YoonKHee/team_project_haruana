@@ -1,0 +1,184 @@
+{% extends "home/base.html" %}
+{% comment %}
+  B06 진료 갈 때 보여주기  (주소: /allergy/clinic/ · B01 '진료 갈 때 보여주기 ›' 에서 옴)
+  왼쪽: 한 장 요약 (인쇄되는 부분)
+    ① 아이 정보 · 기간 · 만든 날   ② 검사 결과 (가장 최근 1건 · Class 색 + 숫자)
+    ③ 쉬는 재료 (이유 · 시작일)   ④ 반응 기록 (최근 10개 · 사진 · 메모 · 응급 증상 표시)
+    ⑤ 의사 선생님께 물어볼 것 (저장 안 함 · 인쇄에만)   ⑥ 참고용 문구
+  오른쪽: 기간 칩(서버에서 거름) · 넣을 항목 칩(CSS :has 로 숨김) · 인쇄 / PDF 저장 버튼
+  - 기록만 보여 주고 지침("피하세요" 등)은 쓰지 않음 · 외부 공유 링크 없음 (부모만)
+  - 반응 사진은 지금 예시 그림만 ('AI 생성 · 예시' 표시), 파일이 없으면 빈 칸
+{% endcomment %}
+{% load static %}
+{% block title %}mompa(맘빠) | 진료 갈 때 보여주기{% endblock %}
+
+{% block extra_css %}
+{% include 'allergy/_style.html' %}
+{% endblock %}
+
+{% block content %}
+<section class="allergy-page al-clinic">
+
+  <div class="al-head">
+    <div class="al-title">
+      <a href="{% url 'allergy:home' %}" class="back-btn" aria-label="알레르기 홈으로 돌아가기">‹</a>
+      <div>
+        <h2>진료 갈 때 보여주기</h2>
+        <p>검사 결과 · 쉬는 재료 · 반응 기록을 한 장으로 모았어요</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="cs-wrap">
+
+    {# ── 왼쪽: 한 장 요약 (인쇄되는 부분) ── #}
+    <article class="cs-sheet" aria-label="진료 요약">
+      <div class="cs-top">
+        <div>
+          <h3>{{ child.name }} · 생후 {{ child.days }}일</h3>
+          <p>{{ child.birth|date:"Y.m.d" }} 출생 · 알레르기 기록 요약</p>
+        </div>
+        <p class="cs-made">
+          기간 {% if since %}{{ since|date:"Y.m.d" }} ~ {{ today|date:"m.d" }}{% else %}전체{% endif %}<br>
+          만든 날 {{ today|date:"Y.m.d" }}
+        </p>
+      </div>
+
+      {# ② 검사 결과 #}
+      <section class="cs-sec cs-sec-test">
+        {% if test %}
+          <h4>검사 결과 <small>{{ test.day|date:"Y.m.d" }} · {{ test.kind }} · 양성 {{ test.positive }}개</small></h4>
+          <table class="cs-table">
+            <thead><tr><th>항목</th><th>수치 (kU/L)</th><th>Class</th></tr></thead>
+            <tbody>
+              {% for it in test.items %}
+                <tr>
+                  <td>{{ it.name }}</td>
+                  <td>{{ it.value|default:"—" }}</td>
+                  <td>
+                    <span class="cs-k c{{ it.klass }}">{{ it.klass }}</span>
+                    {% if it.klass >= positive_from %}<span class="cs-pos">양성</span>{% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <h4>검사 결과</h4>
+          <p class="cs-empty">이 기간에는 검사 결과가 없어요</p>
+        {% endif %}
+      </section>
+
+      {# ③ 쉬는 재료 (기간과 상관없이 지금 쉬는 것 모두) #}
+      <section class="cs-sec cs-sec-excluded">
+        <h4>쉬는 재료 <small>{{ excluded|length }}개</small></h4>
+        {% if excluded %}
+          <ul class="cs-ex">
+            {% for f in excluded %}
+              <li>{{ f.name }}<small>{{ f.reason_name }} · {{ f.start|date:"m.d" }}부터</small></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="cs-empty">쉬는 재료가 없어요</p>
+        {% endif %}
+      </section>
+
+      {# ④ 반응 기록 #}
+      <section class="cs-sec cs-sec-reaction">
+        <h4>반응 기록 <small>최근 10개까지</small></h4>
+        {% if reactions %}
+          <table class="cs-table cs-rx">
+            <thead>
+              <tr><th class="cs-col-day">날짜</th><th>음식 · 증상</th><th class="cs-col-after">먹고 나서</th><th class="cs-col-photo">사진</th></tr>
+            </thead>
+            <tbody>
+              {% for r in reactions %}
+                <tr>
+                  <td class="cs-col-day">{{ r.occurred|date:"m.d" }}<br>{{ r.occurred|date:"H:i" }}</td>
+                  <td>
+                    {{ r.food }} · {{ r.symptoms|join:", " }}
+                    {% if r.emergency %}<span class="cs-em">응급 증상</span>{% endif %}
+                    {% if r.memo %}<p class="cs-memo">메모: {{ r.memo }}</p>{% endif %}
+                  </td>
+                  <td class="cs-col-after">{{ r.after }}</td>
+                  <td class="cs-col-photo">
+                    {% if r.photo %}
+                      <figure class="cs-ph">
+                        <img src="{% static r.photo %}" alt="{{ r.food }} 반응 사진 (AI 생성 예시)" width="56" height="56">
+                        <figcaption>AI 생성 · 예시</figcaption>   {# 예시 그림엔 꼭 표시 #}
+                      </figure>
+                    {% elif r.has_photo %}
+                      <span class="cs-ph-empty">예시<br>사진</span>   {# 예시 그림 파일을 넣기 전 빈 칸 #}
+                    {% else %}—{% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if reaction_more %}<p class="cs-more">외 {{ reaction_more }}건 (앱에서 모두 볼 수 있어요)</p>{% endif %}
+        {% else %}
+          <p class="cs-empty">이 기간에는 반응 기록이 없어요</p>
+        {% endif %}
+      </section>
+
+      {# ⑤ 물어볼 것 — 저장하지 않음, 인쇄할 때는 아래 cs-ask-print 에 옮겨 찍힘 #}
+      <section class="cs-sec cs-sec-ask">
+        <h4><label for="cs-ask">의사 선생님께 물어볼 것</label> <small>저장하지 않아요 · 인쇄에만 나와요</small></h4>
+        <textarea id="cs-ask" class="cs-ask" maxlength="300" placeholder="예: 달걀은 언제 다시 먹여 봐도 되는지"></textarea>
+        <div class="cs-ask-print" id="cs-ask-print" aria-hidden="true"></div>
+      </section>
+
+      <p class="al-note cs-foot">{% include 'allergy/_icon.html' with name='info' %} 검사 결과는 참고용이에요 · 진단이 아니에요 · 꼭 전문의와 상담해요</p>
+    </article>
+
+    {# ── 오른쪽: 고르기 · 인쇄 (인쇄에는 안 나옴) ── #}
+    <form class="cs-side" method="get" action="{% url 'allergy:clinic' %}" id="cs-form">
+      <div class="cs-box">
+        <h5>기간</h5>
+        <div class="cs-chips">
+          {% for code, name in periods %}
+            <label class="al-chip"><input type="radio" name="period" value="{{ code }}"{% if code == period %} checked{% endif %}>{{ name }}</label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="cs-box">
+        <h5>넣을 항목</h5>
+        <div class="cs-chips">
+          {% for p in parts %}
+            <label class="al-chip"><input type="checkbox" name="inc" value="{{ p.code }}" id="inc-{{ p.code }}"{% if p.on %} checked{% endif %}>{{ p.name }}</label>
+          {% endfor %}
+        </div>
+        <noscript><button type="submit" class="cs-apply">기간 적용</button></noscript>
+      </div>
+      <div class="cs-box">
+        <button type="button" class="cs-print" id="cs-print" hidden>인쇄 / PDF 저장</button>
+        <noscript><p>브라우저 메뉴의 '인쇄'로 저장할 수 있어요.</p></noscript>
+        <p>A4에 맞춰 나와요. 흑백으로 찍어도 Class 숫자가 보여요.</p>
+        <p>링크로 보내지 않아요. 부모님만 볼 수 있어요.</p>
+      </div>
+    </form>
+  </div>
+
+  {% include 'allergy/_emergency.html' %}
+</section>
+{% endblock content %}
+
+{% block extra_js %}
+<script>
+// B06 진료 요약 — 기간 칩을 누르면 바로 다시 불러오기 · 인쇄 버튼 · 물어볼 것을 인쇄 칸에 옮기기
+document.addEventListener('DOMContentLoaded', () => {
+  const form = document.getElementById('cs-form');
+  form.querySelectorAll('input[name=period]').forEach((r) => r.addEventListener('change', () => form.submit()));
+
+  const btn = document.getElementById('cs-print');
+  btn.hidden = false;                       // JS 가 있을 때만 버튼 보임
+  btn.addEventListener('click', () => window.print());
+
+  const ask = document.getElementById('cs-ask');
+  const out = document.getElementById('cs-ask-print');
+  const copy = () => { out.textContent = ask.value; };   // textContent 라서 글자 그대로 (HTML 로 안 읽힘)
+  ask.addEventListener('input', copy);
+  window.addEventListener('beforeprint', copy);
+});
+</script>
+{% endblock %}

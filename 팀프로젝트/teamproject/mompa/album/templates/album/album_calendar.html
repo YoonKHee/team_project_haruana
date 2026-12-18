@@ -1,0 +1,250 @@
+{% extends "home/base.html" %}
+{% load static %}
+
+{% comment %}
+  A03 앨범 달력 (주 단위로 이어지는 달력)
+  ① 달과 생후 기간  ② 달 넘기기(‹ › · 위아래 드래그)  ③ 날짜 칸 사진
+  ④ 첫 순간 도장  ⑤ 오늘 표시  ⑥ 이달 요약(위 티켓 · 아래 첫 순간)
+  - 위아래로 넘기면 한 주씩 움직이고, 11월 · 1월도 이어서 보임
+  - 지금 보이는 달이 아닌 칸은 연하게 → 위쪽 달 · 요약도 같이 바뀜 (album_calendar.js)
+  - 사진 있는 날만 누를 수 있음 → A03-1 날짜별 보기
+  - 지금은 views.py 의 예시 데이터로 모양만 확인
+{% endcomment %}
+
+{% block title %}mompa(맘빠) | 앨범{% endblock %}
+
+{% block extra_css %}
+{% include 'album/_style.html' %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/* ─────────────────────────────────────────────
+   A03 앨범 달력: 주 단위로 이어지는 달력
+   1) 처음 열면 ?ym 의 달(없으면 이번 달) 첫 주로 이동
+   2) 위아래로 넘기면(휠 · 터치 · 마우스 드래그) 한 주씩 움직임
+   3) 지금 보이는 달을 찾아서 위쪽 달 · 생후 기간 · 요약 · 첫 순간을 바꿔 끼움
+   4) ‹ › 를 누르면 이전 · 다음 달 첫 주로 이동
+   ───────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', function () {
+  const scroller = document.getElementById('week-scroll');
+  const dataTag = document.getElementById('cal-months');
+  if (!scroller || !dataTag) return;
+
+  const months = JSON.parse(dataTag.textContent);   // 서버가 넘긴 달마다 요약
+  const weeks = Array.from(scroller.querySelectorAll('.week'));
+  const days = Array.from(scroller.querySelectorAll('.day'));
+  const prevBtn = document.querySelector('[data-go="prev"]');
+  const nextBtn = document.querySelector('[data-go="next"]');
+  let currentYm = null;
+
+  // 그 달 1일이 있는 주 (화면 위로 맞출 줄)
+  function firstWeekOf(ym) {
+    const day = scroller.querySelector('.day[data-ym="' + ym + '"]');
+    return day ? day.closest('.week') : null;
+  }
+
+  function scrollToMonth(ym, smooth) {
+    const week = firstWeekOf(ym);
+    if (week) scroller.scrollTo({ top: week.offsetTop, behavior: smooth ? 'smooth' : 'auto' });
+  }
+
+  // 지금 보이는 달: 보이는 범위 가운데쯤 있는 주의 달 (주의 달 = 목요일 칸 기준)
+  function visibleYm() {
+    const middle = scroller.scrollTop + scroller.clientHeight / 3;
+    let ym = weeks[0].dataset.ym;
+    for (const week of weeks) {
+      if (week.offsetTop > middle) break;
+      ym = week.dataset.ym;
+    }
+    return ym;
+  }
+
+  // 위쪽 달 · 요약 바꿔 끼우기
+  function render(ym) {
+    if (ym === currentYm || !months[ym]) return;
+    currentYm = ym;
+    const m = months[ym];
+
+    document.getElementById('cal-month').textContent = m.month;
+    document.getElementById('cal-year').textContent = m.year + '년 ' + m.month + '월';
+    document.getElementById('cal-age').textContent = m.is_future
+      ? '아직 오지 않은 달이에요'
+      : '생후 ' + m.age + '개월 · ' + m.days + '일';
+    document.getElementById('cal-photos').textContent = m.photos + '장';
+    document.getElementById('cal-days').textContent = m.photo_days + '일';
+    document.getElementById('cal-firsts').textContent = m.firsts.length + '개';
+    document.getElementById('cal-first-label').textContent = m.month + '월 첫 순간';
+
+    // 첫 순간 목록 (글자는 textContent 로만 넣음)
+    const list = document.getElementById('cal-first-list');
+    list.replaceChildren();
+    if (m.firsts.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'empty-text';
+      empty.textContent = '아직 없어요';
+      list.append(empty);
+    }
+    m.firsts.forEach(function (f) {
+      const item = document.createElement('span');
+      item.className = 'first-item';
+      const stamp = document.createElement('span');
+      stamp.className = 'first-stamp';
+      stamp.textContent = '첫';
+      const date = document.createElement('small');
+      date.textContent = f.date;
+      item.append(stamp, f.name + ' ', date);
+      list.append(item);
+    });
+
+    // 화살표: 갈 달이 없으면 흐리게
+    prevBtn.classList.toggle('is-off', !m.prev);
+    nextBtn.classList.toggle('is-off', !m.next);
+
+    // 다른 달 칸은 연하게
+    days.forEach(function (d) { d.classList.toggle('is-other', d.dataset.ym !== ym); });
+  }
+
+  // ‹ › : 이전 · 다음 달 첫 주로
+  [prevBtn, nextBtn].forEach(function (btn) {
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      const target = months[currentYm][btn.dataset.go];
+      if (target) scrollToMonth(target, true);
+    });
+  });
+
+  // 스크롤할 때마다 보이는 달 확인 (한 화면에 한 번만 계산)
+  let ticking = false;
+  scroller.addEventListener('scroll', function () {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function () { render(visibleYm()); ticking = false; });
+  });
+
+  // 마우스로 잡고 위아래로 드래그 (터치 · 휠은 브라우저가 알아서 스크롤)
+  let dragStartY = 0, dragStartTop = 0, dragging = false, moved = false;
+  scroller.addEventListener('pointerdown', function (e) {
+    if (e.pointerType !== 'mouse') return;
+    dragging = true;
+    moved = false;
+    dragStartY = e.clientY;
+    dragStartTop = scroller.scrollTop;
+  });
+  window.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    const dy = e.clientY - dragStartY;
+    if (Math.abs(dy) > 5 && !moved) {
+      moved = true;
+      scroller.classList.add('is-dragging');   // 드래그 중에는 주 맞춤 끄기
+    }
+    if (moved) scroller.scrollTop = dragStartTop - dy;
+  });
+  window.addEventListener('pointerup', function () {
+    if (!dragging) return;
+    dragging = false;
+    scroller.classList.remove('is-dragging');  // 놓으면 가까운 주로 딱 맞춤
+  });
+  // 드래그한 뒤에는 날짜 칸 클릭으로 치지 않기
+  scroller.addEventListener('click', function (e) {
+    if (moved) { e.preventDefault(); moved = false; }
+  }, true);
+  scroller.addEventListener('dragstart', function (e) { e.preventDefault(); });   // 링크 끌기 막기
+
+  // 처음 열 때
+  scrollToMonth(scroller.dataset.start, false);
+  render(visibleYm());
+});
+</script>
+{% endblock %}
+
+{% block content %}
+<section class="album-page album-calendar">
+
+  <!-- 화면 제목 -->
+  <div class="page-head">
+    <a href="{% url 'album:home' %}" class="back-btn" aria-label="앨범 홈으로">‹</a>
+    <div>
+      <h2>앨범 달력</h2>
+      <p>위아래로 넘기면 한 주씩 움직여요 · 사진이 있는 날을 누르면 그날 사진을 모아 봐요</p>
+    </div>
+    <!-- 사진 올리기는 따로 버튼으로 (날짜 칸은 사진 보기 전용) -->
+    <a href="{% url 'album:upload' %}" class="btn btn-primary btn-small head-btn">+ 사진 담기</a>
+  </div>
+
+  <div class="calendar">
+
+    <div class="calendar-head">
+      <!-- ② 이전 달 (JS가 있으면 그 달 첫 주로 스크롤, 없으면 주소 이동) -->
+      <a href="{% if m.prev %}?ym={{ m.prev }}{% endif %}" class="month-arrow{% if not m.prev %} is-off{% endif %}"
+         data-go="prev" aria-label="이전 달">‹</a>
+
+      <!-- ① 달과 생후 기간 -->
+      <strong class="big-month" id="cal-month">{{ m.month }}</strong>
+      <div>
+        <p class="calendar-year" id="cal-year">{{ m.year }}년 {{ m.month }}월</p>
+        <p class="calendar-age" id="cal-age">
+          {% if m.is_future %}아직 오지 않은 달이에요{% else %}생후 {{ m.age }}개월 · {{ m.days }}일{% endif %}
+        </p>
+      </div>
+
+      <!-- ② 다음 달 -->
+      <a href="{% if m.next %}?ym={{ m.next }}{% endif %}" class="month-arrow{% if not m.next %} is-off{% endif %}"
+         data-go="next" aria-label="다음 달">›</a>
+
+      <!-- ⑥ 이달 요약 (티켓) -->
+      <dl class="ticket month-ticket">
+        <div><dt>올린 사진</dt><dd id="cal-photos">{{ m.photos }}장</dd></div>
+        <div><dt>기록한 날</dt><dd id="cal-days">{{ m.photo_days }}일</dd></div>
+        <div><dt>첫 순간</dt><dd id="cal-firsts">{{ m.firsts|length }}개</dd></div>
+      </dl>
+    </div>
+
+    <!-- 요일 (고정) -->
+    <div class="week-head">
+      {% for w in weekdays %}<span>{{ w }}</span>{% endfor %}
+    </div>
+
+    <!-- ③ 주 목록 (이 상자 안에서만 위아래로 넘어감) -->
+    <div class="week-scroll" id="week-scroll" data-start="{{ start_ym }}">
+      {% for week in weeks %}
+        <div class="week" data-ym="{{ week.ym }}">
+          {% for cell in week.cells %}
+            {% if cell.count and not cell.is_off %}
+              <!-- 사진 있는 날: 베스트 컷 + 장수 (누르면 날짜별 보기) -->
+              <a href="{% url 'album:day' cell.iso %}" class="day has-photo{% if cell.is_today %} is-today{% endif %}" data-ym="{{ cell.ym }}">
+                <span class="day-thumb">예시</span>
+                <span class="day-num">{% if cell.day == 1 %}{{ cell.month }}.{% endif %}{{ cell.day }}</span>
+                <span class="day-count">{{ cell.count }}장</span>
+                {% if cell.first %}<span class="first-stamp" title="{{ cell.first }}">첫</span>{% endif %}
+              </a>
+            {% else %}
+              <!-- 사진 없는 날 · 미래 · 태어나기 전: 누를 수 없음 -->
+              <span class="day{% if cell.is_off %} is-off{% endif %}{% if cell.is_today %} is-today{% endif %}" data-ym="{{ cell.ym }}">
+                <span class="day-num">{% if cell.day == 1 %}{{ cell.month }}.{% endif %}{{ cell.day }}</span>
+              </span>
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- ⑥ 이달의 첫 순간 (달력 아래 한 줄) -->
+  <div class="first-line">
+    <span class="label" id="cal-first-label">{{ m.month }}월 첫 순간</span>
+    <span id="cal-first-list">
+      {% for f in m.firsts %}
+        <span class="first-item"><span class="first-stamp">첫</span>{{ f.name }} <small>{{ f.date }}</small></span>
+      {% empty %}
+        <span class="empty-text">아직 없어요</span>
+      {% endfor %}
+    </span>
+    <span class="first-note">사진은 AI로 만든 예시 이미지예요 · 개월은 아이 생년월일 기준</span>
+  </div>
+
+  <!-- 달마다 요약 데이터 (JS가 읽음) -->
+  {{ months|json_script:"cal-months" }}
+
+</section>
+{% endblock content %}

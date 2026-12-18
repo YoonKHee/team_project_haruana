@@ -1,0 +1,1998 @@
+{# album 공통 스타일 — 팀 가이드: CSS는 extra_css 블록 안에 (여러 화면이 같이 쓰므로 조각 하나로 두고 include) #}
+<style>
+/* ─────────────────────────────────────────────
+   앨범 화면 공통 CSS (B안: 스크랩북 느낌 + 가이드 색)
+   - 그림자는 약하게, 애니메이션 없음
+   - 색은 PC 웹 디자인 가이드(12/14) 기준
+   ───────────────────────────────────────────── */
+
+/* 1. 가이드 색 · 글꼴 (변수로 모아 두고 아래에서 가져다 씀) */
+.album-page {     /* 앨범 화면 공통 바깥 상자 (A01, A02 …) */
+  --deep-green: #315522;    /* 로고 · 기능 버튼 글자 */
+  --forest: #245C12;        /* 선택 메뉴 · 강조 */
+  --soft-green: #EDF5E6;    /* 기능 버튼 배경 */
+  --sage: #D5E5CB;          /* 버튼 테두리 · 테이프 */
+  --ivory: #F7F7F1;         /* 전체 배경 */
+  --white: #FFFFFF;
+  --charcoal: #151715;      /* 글자 */
+  --gray-green: #60665E;    /* 보조 글자 */
+  --box: #F8F9F5;           /* 회색 상자 */
+  --line: #E0E4DB;          /* 구분선 1px */
+  --film: #2C3A25;          /* 필름 소품 (예외 색) */
+  --film-hole: #EFE9DC;
+  --film-text: #E8E1D0;
+
+  --font-title: 'Pretendard', sans-serif;   /* 팀 공통 base: Pretendard (base.html 이 글꼴을 불러옴) */
+  --font-body: 'Pretendard', sans-serif;
+
+  font-family: var(--font-body);
+  font-size: 16px;
+  letter-spacing: -0.025em;   /* 가이드 v2.0 기본 본문 */
+  color: var(--charcoal);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.album-page a { color: inherit; text-decoration: none; }
+
+/* 밑줄 링크 (다른 컷으로 바꾸기, 달력으로 보기) */
+.link-underline {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--deep-green) !important;
+  border-bottom: 2px solid var(--sage);
+}
+
+/* 2. ①~④ 베스트 컷 카드 */
+.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 28px;
+  padding: 24px 28px;
+  background-color: var(--box);
+  /* 모눈 점 무늬 (스크랩북 종이 느낌) */
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+
+/* ① 폴라로이드 */
+.polaroid {
+  position: relative;
+  margin: 0;
+  padding: 12px 12px 10px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 3px rgba(21, 23, 21, 0.08);   /* 아주 약한 그림자 */
+  transform: rotate(-3deg);                        /* 살짝 기울임 (움직임 없음) */
+}
+.polaroid img,
+.polaroid .photo-empty {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+}
+.polaroid figcaption {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--gray-green);
+}
+
+/* 사진은 블록으로 (아래 빈 틈 없애기) */
+.polaroid img,
+.frame img { display: block; }
+
+/* 사진이 없을 때 빈 자리 (실제 아기 사진 대신) */
+.photo-empty,
+.frame-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  background: var(--soft-green);
+  color: var(--gray-green);
+  font-size: 15px;
+  text-align: center;
+}
+
+/* 테이프 (폴라로이드 위, 메모 라벨) */
+.tape {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  width: 72px;
+  height: 20px;
+  margin-left: -36px;
+  background: var(--sage);
+  opacity: 0.85;
+  transform: rotate(4deg);
+}
+
+.hero-text { align-self: center; }
+.hero-text .label {
+  margin: 0 0 6px;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--deep-green);
+}
+.hero-text h2 {
+  margin: 0 0 18px;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1.45;
+}
+
+/* ③ 첫 순간 도장 (원형 테두리) */
+.stamp {
+  position: absolute;
+  top: 18px;
+  right: 24px;
+  width: 84px;
+  height: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--deep-green);
+  border-radius: 50%;
+  color: var(--deep-green);
+  transform: rotate(-8deg);
+}
+.stamp span {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 14px;
+  border-bottom: 1px solid var(--deep-green);
+}
+.stamp strong { font-size: 16px; margin-top: 2px; }
+
+/* ④ 오늘 숫자 (티켓 모양) */
+.ticket {
+  position: absolute;
+  right: 28px;
+  bottom: 22px;
+  display: flex;
+  margin: 0;
+  padding: 8px 6px;
+  background: var(--soft-green);
+  border-radius: 9px;
+}
+.ticket > div {
+  padding: 0 16px;
+  text-align: center;
+}
+.ticket > div + div { border-left: 1px dashed var(--sage); }   /* 칸 사이 점선 */
+.ticket dt { font-size: 14px; color: var(--gray-green); }
+.ticket dd { margin: 2px 0 0; font-size: 16px; font-weight: 700; }
+
+/* 3. ⑤ 이번 달 필름 */
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 4px;
+}
+.section-head h3 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 18px;
+}
+.section-head small {
+  margin-left: 6px;
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 15px;
+  color: var(--gray-green);
+}
+
+.film {
+  display: flex;
+  gap: 6px;
+  padding: 18px 8px;
+  overflow-x: auto;     /* 사진 있는 날이 많으면 옆으로 넘김 */
+  width: 0;             /* 필름이 길어도 가운데 칸 폭을 넘지 않게 */
+  min-width: 100%;
+  box-sizing: border-box;   /* 안쪽 여백까지 폭에 포함 */
+  background-color: var(--film);
+  /* 위 · 아래 필름 구멍 */
+  background-image:
+    repeating-linear-gradient(90deg, var(--film-hole) 0 8px, transparent 8px 16px),
+    repeating-linear-gradient(90deg, var(--film-hole) 0 8px, transparent 8px 16px);
+  background-size: 100% 6px, 100% 6px;
+  background-position: 0 5px, 0 calc(100% - 5px);
+  background-repeat: no-repeat;
+  border-radius: 6px;
+}
+.frame {
+  flex: 1 0 100px;     /* 칸이 적으면 늘어나서 채우고, 많으면 옆으로 넘김 */
+  border: 2px solid transparent;
+}
+.frame img,
+.frame .frame-empty {
+  width: 100%;
+  height: 80px;
+  object-fit: cover;
+}
+.frame.is-today { border-color: var(--film-text); }   /* 오늘 칸 표시 */
+.frame-cap {
+  display: block;
+  padding: 4px 2px 0;
+  font-size: 14px;
+  color: var(--film-text);
+}
+.film-none { margin: 0; color: var(--film-text); }
+
+/* 4. ⑥ 자동 정리 메모 */
+.note {
+  position: relative;
+  padding: 18px 20px 14px;
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+.note-label {
+  position: absolute;
+  top: -9px;
+  left: 16px;
+  padding: 2px 12px;
+  background: var(--sage);
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--deep-green);
+  transform: rotate(-2deg);
+}
+.note p { margin: 4px 0 0; line-height: 1.6; }
+
+/* 5. ⑦ 메뉴 탭 (폴더 탭 모양, 3칸 × 2줄) */
+.folder-menu {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px 10px;      /* 위 탭이 보이도록 세로 간격을 더 줌 */
+  margin-top: 10px;
+}
+.folder {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  padding: 10px 16px;
+  background: var(--box);
+  border: 1px solid var(--line);
+  border-radius: 0 9px 9px 9px;
+}
+/* 폴더 위쪽 탭 */
+.folder::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: -1px;
+  width: 64px;
+  height: 11px;       /* 1px 더 길게 → 폴더 윗선을 덮어서 한 덩어리로 보임 */
+  background: inherit;
+  border: 1px solid var(--line);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+}
+.folder.is-soft { background: var(--soft-green); border-color: var(--sage); }
+.folder.is-soft::before { border-color: var(--sage); }
+
+.folder-icon {
+  width: 22px;
+  text-align: center;
+  font-size: 18px;
+  color: var(--deep-green);
+}
+.folder strong {
+  display: block;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 16px;
+}
+.folder small { font-size: 14px; color: var(--gray-green); }
+
+.footnote {
+  margin: 0;
+  text-align: right;
+  font-size: 14px;
+  color: var(--gray-green);
+}
+
+/* ─────────────────────────────────────────────
+   공통: 화면 제목 · 버튼
+   ───────────────────────────────────────────── */
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.back-btn {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--white);
+  font-size: 18px;
+  color: var(--deep-green) !important;
+}
+.page-head h2 {          /* 가이드 v2.0: 페이지 제목 24px */
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+.page-head p { margin: 2px 0 0; font-size: 15px; color: var(--gray-green); }
+
+/* 가이드 v2.0 버튼: 주요 = 진초록 · 보조 = 흰 바탕 + 연한 테두리, 모서리 8, 그림자 없음 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 150px;
+  height: 48px;
+  padding: 0 25px;
+  border-radius: 8px;
+  font-family: var(--font-title);
+  font-weight: 600;
+  font-size: 16px;
+  cursor: pointer;
+}
+.btn-primary { background: var(--deep-green); color: var(--white) !important; border: none; }
+.btn-primary:hover { background: var(--forest); }
+.btn-outline { background: var(--white); color: var(--deep-green) !important; border: 1px solid #C9D8C3; }
+.btn-outline:hover { background: var(--soft-green); }
+.album-page :focus-visible { outline: 3px solid #83A676; outline-offset: 3px; }
+.btn-small { min-width: 0; height: 40px; font-size: 15px; }
+
+/* ─────────────────────────────────────────────
+   A02 사진 담기
+   ───────────────────────────────────────────── */
+
+/* ⑥ 사진 검사 동의 (처음 한 번만) */
+.consent {
+  padding: 18px 20px;
+  background: var(--soft-green);
+  border: 1px solid var(--sage);
+  border-radius: 12px;
+}
+.consent .label {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--deep-green);
+}
+.consent h3 { margin: 4px 0 6px; font-family: var(--font-title); font-size: 18px; }
+.consent p { margin: 0; line-height: 1.6; }
+.consent .actions { display: flex; gap: 10px; margin: 12px 0 8px; }
+.consent small { color: var(--gray-green); font-size: 14px; }
+
+/* ① 사진 고르기 (끌어 놓는 칸, 점선 테두리) */
+.dropzone {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  background: var(--white);
+  border: 2px dashed var(--sage);
+  border-radius: 12px;
+}
+.dropzone-icon { font-size: 24px; color: var(--deep-green); }
+.dropzone-text { flex: 1; }
+.dropzone-text strong { display: block; font-size: 16px; }
+.dropzone-text small { font-size: 14px; color: var(--gray-green); }
+.dropzone input[type="file"] { display: none; }   /* 실제 파일 선택창은 숨기고 버튼(label)으로 엶 */
+
+/* ③ 사진별 상태 (6칸 × 줄) */
+.upload-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.upload-item {
+  position: relative;
+  padding: 6px 6px 8px;
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+.upload-item .thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  background: var(--soft-green);
+  color: var(--gray-green);
+  font-size: 14px;
+}
+.upload-item .num {       /* 고른 순서 번호 */
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--deep-green);
+  color: var(--white);
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 700;
+}
+.upload-item .state {     /* 오른쪽 위 상태 표시 */
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 700;
+}
+.upload-item.is-done .state { background: var(--white); color: var(--deep-green); }
+.upload-item.is-fail .state { background: var(--deep-green); color: var(--white); }
+.upload-item.is-wait .thumb { opacity: 0.55; }
+.upload-item .state-text {
+  display: block;
+  margin-top: 6px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--gray-green);
+}
+.upload-item.is-fail .state-text { color: var(--forest); font-weight: 700; }
+/* 올리는 중: 움직이지 않는 반원 링 (애니메이션 없음) */
+.ring {
+  width: 26px;
+  height: 26px;
+  border: 3px solid var(--sage);
+  border-top-color: var(--deep-green);
+  border-right-color: var(--deep-green);
+  border-radius: 50%;
+}
+
+/* ④ 전체 진행 */
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.progress-bar {
+  flex: 1;
+  height: 10px;
+  background: var(--box);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.progress-bar span { display: block; height: 100%; background: var(--sage); }
+.progress p { margin: 0; font-size: 15px; }
+.progress strong { color: var(--deep-green); }
+
+/* ② 자동 처리 안내 (A01 자동 정리 메모와 같은 모양) */
+.note ul { margin: 6px 0 0; padding: 0; list-style: none; line-height: 1.8; }
+.note li span { display: inline-block; width: 22px; color: var(--deep-green); }
+
+/* ⑤ 다 올렸어요 */
+.done-row { display: flex; justify-content: flex-end; }
+
+/* ─────────────────────────────────────────────
+   A01 베스트 컷 3장 버전 (.hero-three)
+   ───────────────────────────────────────────── */
+.hero.hero-three {
+  display: block;           /* 2칸 그리드 대신 위→아래로 쌓기 */
+  padding: 20px 26px 22px;
+}
+.hero-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.hero-three .hero-text h2 { margin: 0; font-size: 18px; line-height: 1.45; }
+.hero-three .stamp {        /* 위 제목 줄 오른쪽에 놓기 */
+  position: static;
+  width: 72px;
+  height: 72px;
+  flex: 0 0 auto;
+}
+.polaroid-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px;
+  margin: 14px 6px 0;
+}
+/* 3장을 조금씩 다른 각도로 (스크랩북 느낌, 움직임 없음) */
+.polaroid-row .polaroid:nth-child(1) { transform: rotate(-3deg); }
+.polaroid-row .polaroid:nth-child(2) { transform: rotate(1.5deg); }
+.polaroid-row .polaroid:nth-child(3) { transform: rotate(-1deg); }
+.polaroid-row .polaroid { padding: 9px 9px 8px; }
+.polaroid-row figcaption {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 7px;
+  font-size: 14px;
+}
+.swap {
+  color: var(--deep-green) !important;
+  font-weight: 600;
+  border-bottom: 1px solid var(--sage);
+}
+.hero-head { align-items: center; }
+.hero-side {                 /* 제목 줄 오른쪽: 숫자 + 도장 */
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.hero-three .ticket {
+  position: static;
+  display: flex;
+}
+.hero-three .ticket dt { white-space: nowrap; }   /* 숫자 이름이 두 줄로 꺾이지 않게 */
+.hero-three .ticket > div { padding: 0 12px; }
+
+/* ─────────────────────────────────────────────
+   A08 확인이 필요한 사진
+   ───────────────────────────────────────────── */
+/* 걸린 사진 목록 (썸네일 줄) */
+.review-strip {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.review-thumb {
+  position: relative;
+  display: block;
+  width: 120px;
+  padding: 6px;
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+.review-thumb.is-current { border: 2px solid var(--deep-green); padding: 5px; }
+.thumb-img {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  background: var(--soft-green);
+  font-size: 14px;
+  color: var(--gray-green);
+}
+.thumb-reason {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--gray-green);   /* 글씨를 키워서 잘리지 않게 줄바꿈 허용 */
+}
+.thumb-later {                /* '나중에'로 미뤄 둔 사진 표시 */
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  padding: 1px 8px;
+  background: var(--sage);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--deep-green);
+  transform: rotate(4deg);
+}
+
+/* 고른 사진 크게 + 오른쪽 선택 */
+.review-body {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 30px;
+  align-items: start;
+  padding: 22px 26px;
+  background-color: var(--box);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.review-photo { transform: rotate(-2deg); }
+.review-photo .photo-empty { width: 100%; aspect-ratio: 1 / 1; }
+.private-label {              /* ① 지금은 나만 보여요 (라벨) */
+  position: absolute;
+  bottom: 34px;
+  left: -8px;
+  padding: 3px 10px;
+  background: var(--deep-green);
+  color: var(--white);
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.review-form .label {
+  margin: 0 0 6px;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--deep-green);
+}
+.reason-box {                 /* ② 멈춘 이유 */
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--sage);
+}
+.reason-box .label { margin-bottom: 2px; }
+.reason-box h3 { margin: 0 0 4px; font-family: var(--font-title); font-size: 18px; }
+.reason-box p { margin: 0; line-height: 1.6; color: var(--charcoal); }
+
+.choice-list {                /* ③ 세 가지 선택 (세로로 한 줄씩) */
+  display: grid;
+  gap: 8px;
+}
+.choice {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 14px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  cursor: pointer;
+}
+.choice:has(input:checked) { background: var(--soft-green); border-color: var(--deep-green); }
+.choice input { margin: 0; accent-color: var(--deep-green); }
+.choice strong { font-family: var(--font-title); font-size: 16px; margin-right: 8px; }
+.choice small { font-size: 14px; color: var(--gray-green); }
+
+.caution {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  background: #FBF3E2;
+  border-radius: 8px;
+  font-size: 15px;
+  color: #6B4E10;
+}
+.trash-note { margin: 10px 0 0; font-size: 14px; color: var(--gray-green); }   /* ④ */
+
+.review-actions {             /* ⑤ 저장 · 나중에 */
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+/* ─────────────────────────────────────────────
+   A03 앨범 달력
+   ───────────────────────────────────────────── */
+/* 달력 (가운데 칸 전체 폭) */
+.calendar {
+  padding: 14px 14px 8px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+
+/* ② 달 넘기기 화살표 */
+.month-arrow {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 18px;
+  color: var(--deep-green) !important;
+}
+.month-arrow.is-off { color: var(--line) !important; }   /* 태어나기 전 · 다음 달 없음 */
+
+/* ⑥ 이달 요약 티켓 (머리 오른쪽) */
+.month-ticket { position: static; margin-left: auto; }
+.month-ticket > div { padding: 0 12px; }
+
+/* ① 큰 달 숫자 + 생후 기간 */
+.calendar-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.big-month {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 44px;
+  line-height: 1;
+  color: var(--deep-green);
+}
+.calendar-year { margin: 0; font-size: 14px; color: var(--gray-green); }
+.calendar-age { margin: 2px 0 0; font-family: var(--font-title); font-weight: 700; font-size: 16px; }
+
+/* 요일 줄 (고정) + 주 목록 (위아래로 넘어감) */
+.week-head,
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+.week-head { padding: 4px 6px 6px; border-bottom: 1px solid var(--line); }
+.week-head span {
+  text-align: center;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--gray-green);
+}
+.week-head span:first-child { color: var(--forest); }   /* 일요일 */
+
+.week-scroll {
+  position: relative;         /* 주 위치(offsetTop)를 이 상자 기준으로 */
+  height: 480px;              /* 6주가 보이는 높이: 한 주 80px × 6 */
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;   /* 넘기다 멈추면 주 단위로 딱 맞춤 */
+  overscroll-behavior: contain;    /* 바깥 화면까지 같이 스크롤되지 않게 */
+  padding: 0 6px;
+  cursor: grab;
+  user-select: none;
+  scrollbar-width: thin;
+}
+.week-scroll.is-dragging { cursor: grabbing; scroll-snap-type: none; }
+.week {
+  height: 80px;
+  padding-top: 6px;
+  scroll-snap-align: start;
+}
+
+/* 날짜 칸 */
+.day {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  transition: opacity 0.15s;
+}
+.day.is-other { opacity: 0.3; }   /* 지금 보이는 달이 아닌 칸 → 연하게 */
+.day-num {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  z-index: 1;
+  font-size: 15px;
+  font-weight: 600;
+}
+.day.is-off .day-num { color: var(--line); font-weight: 400; }   /* 미래 · 태어나기 전 */
+
+/* ③ 사진 있는 날: 베스트 컷 썸네일 + 장수 */
+.day.has-photo { border: 1px solid var(--line); overflow: hidden; }
+.day-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  background: var(--soft-green);
+  font-size: 13px;
+  color: var(--gray-green);
+}
+.has-photo .day-num {
+  padding: 0 4px;
+  background: var(--white);
+  border-radius: 4px;
+}
+.day-count {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 0 5px;
+  background: var(--deep-green);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--white);
+}
+
+/* ④ 첫 순간 도장 (작은 동그라미 도장) */
+.first-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--forest);
+  border-radius: 50%;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--forest);
+  background: var(--white);
+  transform: rotate(-12deg);
+}
+.day .first-stamp { position: absolute; top: 3px; right: 3px; }
+
+/* ⑤ 오늘: 손으로 그린 듯한 동그라미 */
+.day.is-today .day-num::after {
+  content: '';
+  position: absolute;
+  inset: -5px -8px;
+  border: 2px solid var(--forest);
+  border-radius: 55% 45% 60% 40% / 50% 60% 40% 50%;   /* 일부러 삐뚤게 */
+  transform: rotate(-8deg);
+}
+
+/* ⑥ 이달의 첫 순간 (달력 아래 한 줄) */
+.first-line {
+  display: flex;
+  min-height: 22px;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: var(--box);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.first-line .label {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--deep-green);
+}
+.first-item { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
+.first-item small { color: var(--gray-green); }
+.empty-text { font-size: 15px; color: var(--gray-green); }
+
+/* 화면 제목 오른쪽 버튼 (A03 사진 담기) */
+.page-head .head-btn { margin-left: auto; min-width: 130px; }
+.first-line #cal-first-list { display: flex; gap: 16px; }
+.first-note { margin-left: auto; font-size: 13px; color: var(--gray-green); }
+
+/* ─────────────────────────────────────────────
+   A03-1 날짜별 보기
+   ───────────────────────────────────────────── */
+/* ① 사진 있는 이전 · 다음 날 */
+.day-nav { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.day-nav-text { font-size: 14px; color: var(--gray-green); }
+
+/* ② 하루 메모 (메모지 + 라벨) */
+.day-memo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 0;
+  padding: 16px 14px 10px;
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+.day-memo input {
+  flex: 1;
+  height: 36px;
+  padding: 0 4px;
+  border: none;
+  border-bottom: 1px dashed var(--sage);   /* 줄 노트 느낌 */
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  color: var(--charcoal);
+  outline: none;
+}
+.day-memo input:focus { border-bottom-color: var(--deep-green); }
+.day-memo p { margin: 0; font-size: 16px; }
+
+/* ③ 확인 필요 메모 */
+.review-note {
+  margin: 0;
+  padding: 8px 14px;
+  background: #FBF3E2;
+  border-radius: 8px;
+  font-size: 15px;
+  color: #6B4E10;
+}
+
+/* ⑤ 고른 사진 + ⑦ 정보 */
+.day-body {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  gap: 28px;
+  align-items: start;
+  padding: 20px 24px;
+  background-color: var(--box);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.day-photo { display: block; transform: rotate(-2deg); }
+.day-photo .photo-empty { width: 100%; aspect-ratio: 1 / 1; }
+.day-photo-cap {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--gray-green);
+}
+.day-photo-cap small { color: var(--deep-green); font-weight: 700; }
+.best-label {
+  position: absolute;
+  top: 18px;
+  left: -8px;
+  z-index: 1;
+  padding: 3px 10px;
+  background: var(--deep-green);
+  color: var(--white);
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.photo-info .label {
+  margin: 0 0 6px;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--deep-green);
+}
+.photo-info .label small {
+  margin-left: 6px;
+  font-family: var(--font-body);
+  font-weight: 400;
+  color: var(--gray-green);
+}
+.info-list { margin: 0 0 16px; padding: 8px 14px; background: var(--white); border: 1px solid var(--line); }
+.info-list > div { display: flex; justify-content: space-between; padding: 4px 0; }
+.info-list dt { color: var(--gray-green); }
+.info-list dd { margin: 0; font-weight: 600; }
+
+/* ⑦ 태그 칩 (눌러서 바로 바꿈) */
+.tag-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.tag-kind { width: 36px; font-size: 14px; color: var(--gray-green); }
+.tag-chip {
+  padding: 5px 14px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.tag-chip input { display: none; }
+.tag-chip:has(input:checked) { background: var(--soft-green); border-color: var(--deep-green); color: var(--deep-green); font-weight: 700; }
+.info-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.info-actions small { font-size: 14px; color: var(--gray-green); }
+
+/* ④ 장소 · 활동 칩 */
+.scene-chips { display: flex; gap: 6px; margin-top: 4px; }
+.scene-chip {
+  padding: 5px 14px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 15px;
+}
+.scene-chip small { margin-left: 2px; color: var(--gray-green); }
+.scene-chip.is-current { background: var(--deep-green); border-color: var(--deep-green); color: var(--white) !important; }
+.scene-chip.is-current small { color: var(--sage); }
+
+/* ⑥ 그날 사진 전체 (옆으로 넘김) */
+.day-strip {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 8px 8px 2px;   /* 위 · 오른쪽 여백: 이름 라벨이 잘리지 않게 */
+  list-style: none;
+  overflow-x: auto;
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+.day-thumb-item {
+  position: relative;
+  display: block;
+  width: 96px;
+  padding: 5px;
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+.day-thumb-item.is-current { border: 2px solid var(--deep-green); padding: 4px; }
+.thumb-time { display: block; margin-top: 4px; font-size: 14px; color: var(--gray-green); }
+.thumb-best {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-size: 14px;
+  color: var(--forest);
+}
+.thumb-who {                  /* 가족이 올린 사진: 이름 라벨 */
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  padding: 1px 7px;
+  background: var(--sage);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--deep-green);
+  transform: rotate(3deg);
+}
+
+/* ─────────────────────────────────────────────
+   A04 사진 상세
+   ───────────────────────────────────────────── */
+.photo-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px;   /* 왼쪽이 오른쪽 칸을 밀어내지 않게 */
+  gap: 20px;
+  align-items: center;
+  padding: 16px 22px;
+  background-color: var(--box);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+
+/* ① 크게 보기 + 양옆 화살표 */
+.photo-stage { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.stage-photo { flex: 1; max-width: 260px; transform: rotate(-1.5deg); }
+.stage-photo .photo-empty { width: 100%; aspect-ratio: 1 / 1; }
+.stage-arrow {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 18px;
+  color: var(--deep-green) !important;
+}
+.stage-photo .best-label { top: 22px; }
+/* ② 베스트 컷 이유 */
+.best-reason { color: var(--deep-green) !important; font-weight: 600; }
+
+/* ③ ④ 오른쪽 정보 */
+.photo-side .label {
+  margin: 0 0 6px;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--deep-green);
+}
+.photo-side .label small { margin-left: 6px; font-family: var(--font-body); font-weight: 400; color: var(--gray-green); }
+.photo-side .info-list { margin-bottom: 12px; }
+.growth-box {
+  display: flex;
+  margin-bottom: 12px;
+  background: var(--soft-green);
+  border-radius: 9px;
+}
+.growth-box > div { flex: 1; padding: 8px 14px; }
+.growth-box > div + div { border-left: 1px dashed var(--sage); }
+.growth-box span { display: block; font-size: 14px; color: var(--gray-green); }
+.growth-box strong { font-size: 20px; }
+.growth-box small { margin-left: 2px; font-size: 14px; color: var(--gray-green); }
+
+/* ⑥ 공개 범위 + 도구 */
+.visibility-form { margin-bottom: 12px; }
+.visibility-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }   /* 4개를 2줄로 */
+.visibility-chips .tag-chip { text-align: center; padding: 6px 0; }
+.saved-note { min-height: 18px; margin: 6px 0 0; font-size: 14px; color: var(--deep-green); }
+.photo-tools { display: flex; gap: 6px; padding-top: 12px; border-top: 1px dashed var(--sage); }
+.tool-btn {
+  flex: 1;
+  padding: 8px 0;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--deep-green) !important;
+}
+.tool-btn.is-danger { color: var(--charcoal) !important; }
+
+/* ⑤ 같이 묶인 사진 (사진 크게, 제목 줄 오른쪽에 대표 버튼) */
+.group-head { align-items: center; margin-top: 0; }
+.make-best { display: flex; align-items: center; gap: 10px; }
+.make-best small { font-size: 13px; color: var(--gray-green); }
+.group-strip .day-thumb-item { width: 150px; }   /* 묶인 사진 크게 */
+.group-strip .thumb-best { padding: 0 5px; background: var(--white); font-weight: 700; }
+
+/* 휴지통 확인 창: 주소가 #trash-confirm 일 때만 보임 (JS 없음) */
+.modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+  background: rgba(21, 23, 21, 0.35);
+}
+.modal:target { display: flex; }
+.modal-box {
+  width: 360px;
+  padding: 22px 24px 18px;
+  background: var(--white);
+  border-radius: 13px;
+}
+.modal-box h3 { margin: 0 0 8px; font-family: var(--font-title); font-size: 17px; }
+.modal-box p { margin: 0; line-height: 1.6; color: var(--gray-green); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.modal-actions .btn-small { min-width: 100px; }
+
+/* ─────────────────────────────────────────────
+   A02 올릴 때 공개 범위 · A03-1 여러 장 고르기
+   ───────────────────────────────────────────── */
+.upload-scope { display: flex; align-items: center; gap: 12px; }
+.upload-scope-label { font-family: var(--font-title); font-weight: 700; font-size: 15px; color: var(--deep-green); }
+.scope-chips { display: flex; gap: 6px; }
+
+.scene-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.scene-row .scene-chips { margin-top: 0; }
+
+/* 고르기 모드: 체크박스는 왼쪽 위, 고른 사진은 진한 테두리 */
+.day-strip.is-selecting .day-thumb-item { cursor: pointer; }
+.day-thumb-item .pick {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--deep-green);
+}
+.day-thumb-item:has(.pick:checked) { border: 2px solid var(--deep-green); padding: 4px; }
+.day-thumb-item:has(.pick:checked) .thumb-img { opacity: 0.75; }
+
+/* 고른 사진 처리 막대 (화면 아래에 붙음) */
+.bulk-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 10px 14px;
+  background: var(--deep-green);
+  border-radius: 12px;
+  color: var(--white);
+}
+.bulk-bar strong { margin-right: auto; font-size: 15px; }
+.bulk-label { font-size: 14px; color: var(--sage); }
+.bulk-btn {
+  padding: 6px 12px;
+  background: var(--white);
+  border: none;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--deep-green) !important;
+  cursor: pointer;
+}
+.bulk-btn.is-danger { margin-left: 8px; background: transparent; border: 1px solid var(--sage); color: var(--white) !important; }
+.bulk-btn:disabled,
+.bulk-btn[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+
+/* ─────────────────────────────────────────────
+   A05 가족 관리
+   ───────────────────────────────────────────── */
+.muted { font-size: 14px; color: var(--gray-green); }
+
+/* ① 초대 코드 카드 */
+.invite-card {
+  position: relative;
+  margin-top: 6px;
+  padding: 20px 18px 12px;
+  background: var(--soft-green);
+  border: 1px solid var(--sage);
+  border-radius: 12px;
+}
+.invite-form,
+.invite-made { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.invite-status { margin: 0 0 8px; font-family: var(--font-title); font-weight: 700; font-size: 16px; }
+.invite-status small { margin-left: 6px; font-family: var(--font-body); font-weight: 400; font-size: 14px; color: var(--gray-green); }
+.expire-chips { display: flex; align-items: center; gap: 6px; }
+.expire-chips .tag-kind { width: auto; margin-right: 4px; }
+.invite-hint { display: block; margin-top: 8px; font-size: 14px; color: var(--gray-green); }
+.invite-code {
+  margin: 0 0 4px;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 26px;
+  letter-spacing: 2px;
+  color: var(--deep-green);
+}
+.invite-made small { font-size: 14px; color: var(--gray-green); }
+.invite-actions { display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex-shrink: 0; width: 240px; }
+.share-btn { height: 46px; font-size: 16px; }
+.invite-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.share-note { font-size: 14px; color: var(--gray-green); text-align: center; }
+
+/* ② 승인 기다리는 가족 */
+.pending-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--forest);
+  border-radius: 9px;
+}
+.pending-dot { width: 8px; height: 8px; background: var(--forest); border-radius: 50%; }
+.pending-actions { display: flex; gap: 6px; margin-left: auto; }
+.pending-actions .btn-small { min-width: 72px; height: 34px; font-size: 15px; }
+
+/* ③ ④ 함께 보는 가족 표 */
+.album-family .section-head { align-items: center; }
+.album-family .saved-note { margin: 0; }
+.family-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 15px;
+}
+.family-table th {
+  padding: 8px 6px;
+  background: var(--box);
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--gray-green);
+  white-space: nowrap;
+}
+.family-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+.family-table tr:last-child td { border-bottom: none; }
+.family-table .col-who { text-align: left; padding-left: 14px; }
+.out-link { font-size: 14px; color: var(--gray-green) !important; border-bottom: 1px solid var(--line); }
+
+/* 친가 · 외가 · 그 외 작은 칩 */
+.side-chips { display: flex; gap: 2px; margin-top: 4px; }
+.side-chip {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--gray-green);
+  cursor: pointer;
+}
+.side-chip input { display: none; }
+.side-chip:has(input:checked) { background: var(--sage); border-color: var(--sage); color: var(--deep-green); font-weight: 700; }
+
+/* 권한 스위치 (체크박스를 스위치 모양으로) */
+.switch { position: relative; display: inline-block; width: 36px; height: 20px; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.switch span {
+  position: absolute;
+  inset: 0;
+  background: var(--line);
+  border-radius: 999px;
+  transition: background 0.15s;
+}
+.switch span::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  background: var(--white);
+  border-radius: 50%;
+  transition: transform 0.15s;
+}
+.switch input:checked + span { background: var(--deep-green); }
+.switch input:checked + span::after { transform: translateX(16px); }
+.switch input:focus-visible + span { outline: 2px solid var(--forest); outline-offset: 2px; }
+
+/* ⑤ 권한 기본값 안내 */
+.perm-note { margin-top: 10px; }
+.perm-note ul { margin: 6px 0 0; }
+
+/* ─────────────────────────────────────────────
+   A07 가족 참여 (가입) — 어르신용: 글씨 · 입력칸 크게
+   ───────────────────────────────────────────── */
+.album-join { font-size: 16px; }
+
+/* ① 초대장 (엽서) */
+.postcard {
+  position: relative;
+  padding: 18px 110px 16px 22px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-left: 6px double var(--sage);       /* 엽서 테두리 느낌 */
+  box-shadow: 0 1px 3px rgba(21, 23, 21, 0.08);
+  transform: rotate(-0.6deg);
+}
+.postcard-from { margin: 0; font-size: 15px; color: var(--gray-green); }
+.postcard h3 { margin: 4px 0 6px; font-family: var(--font-title); font-weight: 800; font-size: 22px; color: var(--deep-green); }
+.postcard small { font-size: 15px; color: var(--gray-green); }
+.postcard-stamp {
+  position: absolute;
+  top: 16px;
+  right: 22px;
+  width: 64px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--forest);
+  border-radius: 50%;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--forest);
+  transform: rotate(10deg);
+}
+
+.join-form { display: flex; flex-direction: column; gap: 14px; }
+.join-step { display: flex; flex-direction: column; gap: 8px; }
+.join-label { font-family: var(--font-title); font-weight: 800; font-size: 17px; }
+
+.big-input {
+  height: 50px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--white);
+  font: inherit;
+  font-size: 17px;
+  color: var(--charcoal);
+}
+.big-input:focus { outline: 2px solid var(--sage); border-color: var(--deep-green); }
+.code-row { display: flex; gap: 8px; }
+.code-row .big-input { flex: 1; letter-spacing: 1px; }
+.code-row .btn-small { height: 50px; }
+.code-msg { margin: 0; font-size: 15px; color: var(--gray-green); }
+/* 초대 링크로 들어왔을 때: 코드 칸 대신 한 줄 */
+.link-ok { padding: 12px 16px; background: var(--soft-green); border: 1px solid var(--sage); border-radius: 12px; }
+.link-ok p { margin: 0; font-family: var(--font-title); font-weight: 800; font-size: 16px; color: var(--deep-green); }
+.link-ok p small { margin-left: 6px; font-family: var(--font-body); font-weight: 400; font-size: 15px; color: var(--gray-green); letter-spacing: 0.5px; }
+.code-other summary { margin-top: 6px; font-size: 15px; color: var(--gray-green); cursor: pointer; text-decoration: underline; }
+.code-other .code-row { margin-top: 8px; }
+.code-msg.is-ok { color: var(--deep-green); font-weight: 700; }
+.code-msg.is-wrong { padding: 8px 12px; background: #FBF3E2; border-radius: 8px; color: #6B4E10; line-height: 1.6; }
+.code-msg.is-wrong small { display: block; font-size: 14px; }
+
+/* ⑤ 관계 칩 (크게) */
+.relation-chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.relation-chip {
+  padding: 11px 0;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  text-align: center;
+  font-size: 16px;
+  cursor: pointer;
+}
+.relation-chip input { display: none; }
+.relation-chip:has(input:checked) { background: var(--soft-green); border-color: var(--deep-green); color: var(--deep-green); font-weight: 700; }
+.relation-text[hidden] { display: none; }
+
+/* ④ 회원가입 · 로그인 (팀 공통 화면으로 보내는 버튼) */
+.account-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--box);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.account-box small { font-size: 15px; color: var(--gray-green); }
+.account-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.account-btn { height: 52px; font-size: 16px; }
+.account-box.is-done { background: var(--soft-green); border-color: var(--sage); }
+.account-who { margin: 0; font-family: var(--font-title); font-weight: 800; font-size: 16px; color: var(--deep-green); }
+
+/* ⑤ 승인 요청 */
+.join-submit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  background: var(--soft-green);
+  border-radius: 12px;
+}
+.join-submit p { margin: 0; font-size: 15px; line-height: 1.6; }
+.join-submit .btn { flex-shrink: 0; min-width: 200px; }
+.join-submit .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ─────────────────────────────────────────────
+   A09 승인 대기 (가족) — A07 처럼 글씨 크게
+   ───────────────────────────────────────────── */
+.wait-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 22px 22px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  text-align: center;
+}
+.wait-card p { margin: 0; font-size: 16px; color: var(--gray-green); line-height: 1.6; }
+.wait-card .wait-big { font-family: var(--font-title); font-weight: 800; font-size: 24px; line-height: 1.45; color: var(--charcoal); }
+.wait-big strong { color: var(--forest); }
+.wait-alarm { color: var(--deep-green); }
+.wait-card.is-no { background: #FBF3E2; border-color: #EAD9B4; }
+.wait-card.is-no .wait-big { color: #6B4E10; }
+.wait-card.is-no p { color: #6B4E10; }
+
+/* ① 진행 3칸 */
+.wait-steps { display: flex; gap: 0; margin: 0 0 6px; padding: 0; list-style: none; }
+.wait-steps li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 130px;
+  font-size: 15px;
+  color: var(--gray-green);
+}
+.wait-steps li + li::before {           /* 칸 사이 선 */
+  content: '';
+  position: absolute;
+  top: 17px;
+  right: 50%;
+  width: 100%;
+  border-top: 2px dashed var(--line);
+  z-index: 0;
+}
+.wait-steps span {
+  position: relative;
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--box);
+  border: 1px solid var(--line);
+  font-weight: 800;
+}
+.wait-steps .is-done span { background: var(--deep-green); border-color: var(--deep-green); color: var(--white); }
+.wait-steps .is-done + li::before { border-top-style: solid; border-color: var(--deep-green); }
+.wait-steps .is-now { color: var(--deep-green); font-weight: 700; }
+.wait-steps .is-now span { background: var(--soft-green); border: 2px solid var(--deep-green); color: var(--deep-green); }
+
+/* ③ 보낸 요청 (가운데 한 칸) */
+.wait-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.wait-grid.is-single { grid-template-columns: minmax(0, 420px); justify-content: center; }
+.wait-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  background: var(--box);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.wait-box-title { margin: 0; font-family: var(--font-title); font-weight: 800; font-size: 16px; }
+.wait-info { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.wait-info div { display: flex; justify-content: space-between; gap: 10px; font-size: 16px; }
+.wait-info dt { color: var(--gray-green); }
+.wait-info dd { margin: 0; font-weight: 700; }
+.side-tag { margin-left: 4px; padding: 2px 8px; background: var(--soft-green); border-radius: 999px; font-size: 14px; color: var(--deep-green); }
+
+/* ④ 다시 확인 · 취소 (가운데) */
+.wait-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.wait-btn { min-width: 200px; height: 52px; font-size: 16px; }
+.wait-card .wait-btn { margin-top: 6px; }
+
+/* ─────────────────────────────────────────────
+   A06 오늘의 신문 — 종이 신문 느낌 (굵은 선 · 칸 나눔), 색은 가이드 초록
+   ───────────────────────────────────────────── */
+.album-news { gap: 10px; }
+
+/* ⑧ 지난 신문 · 모아보기 줄 */
+.news-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; font-size: 15px; }
+.news-nav a { color: var(--deep-green); text-decoration: none; }
+.news-nav-prev:hover, .news-nav-next:hover { text-decoration: underline; }
+.news-nav-month { padding: 6px 14px; background: var(--soft-green); border: 1px solid var(--sage); border-radius: 999px; font-weight: 700; }
+.news-nav-next { justify-self: end; }
+.news-nav-next.is-off { color: var(--gray-green); }
+
+.news-form { display: flex; flex-direction: column; }
+
+/* 신문 종이: 둥근 모서리 · 아주 옅은 점무늬 · 양쪽 위 마스킹 테이프 */
+.paper {
+  position: relative;
+  padding: 22px 24px 14px;
+  background:
+    radial-gradient(circle, rgba(213, 229, 203, 0.45) 1px, transparent 1.2px) 0 0 / 14px 14px,
+    #FFFEFA;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  box-shadow: 0 1px 3px rgba(21, 23, 21, 0.08);
+}
+.tape {
+  position: absolute;
+  top: -9px;
+  width: 86px;
+  height: 22px;
+  background: rgba(213, 229, 203, 0.85);
+  border-left: 2px dotted rgba(255, 255, 255, 0.8);
+  border-right: 2px dotted rgba(255, 255, 255, 0.8);
+}
+.tape-left { left: 26px; transform: rotate(-4deg); }
+.tape-right { right: 26px; transform: rotate(3deg); background: rgba(251, 243, 226, 0.95); }
+
+/* ① 호외 띠: 끝이 파인 리본 + 동그란 도장 */
+.extra-band {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 -6px 4px;
+  padding: 8px 26px;
+  background: var(--forest);
+  color: var(--white);
+  font-size: 15px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 50%, 100% 100%, 0 100%, 12px 50%);
+}
+.extra-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin: -6px 0;
+  background: var(--white);
+  border-radius: 50%;
+  color: var(--forest);
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 14px;
+  transform: rotate(-12deg);
+}
+.extra-band strong { font-family: var(--font-title); font-weight: 800; font-size: 16px; }
+.extra-band small { margin-left: auto; font-size: 14px; opacity: 0.9; }
+
+/* 신문 머리 */
+.masthead {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  gap: 10px;
+  padding: 10px 0 10px;
+  border-bottom: 2px dashed var(--deep-green);
+}
+.masthead h2 {
+  position: relative;
+  margin: 0;
+  padding: 0 6px;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 42px;
+  letter-spacing: 10px;
+  white-space: nowrap;                      /* 꽃 장식까지 한 줄로 */
+  color: var(--deep-green);
+  background: linear-gradient(transparent 62%, var(--sage) 62%, var(--sage) 88%, transparent 88%);   /* 형광펜 밑줄 */
+}
+.mast-deco { margin: 0 8px; font-size: 18px; letter-spacing: 0; color: var(--forest); opacity: 0.55; vertical-align: middle; }
+.masthead small { font-size: 14px; line-height: 1.5; color: var(--gray-green); }
+.masthead small b { font-family: var(--font-title); font-size: 15px; color: var(--deep-green); }
+.masthead small:last-child { text-align: right; }
+.sent-tag, .draft-tag { padding: 3px 10px; border-radius: 999px; font-size: 13px; }
+.sent-tag { background: var(--soft-green); border: 1px solid var(--sage); color: var(--deep-green); }
+.draft-tag { background: #FBF3E2; color: #6B4E10; }
+
+/* ② 헤드라인 · 본문 · 사진(폴라로이드) */
+.lead { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 22px; padding: 16px 0 18px; }
+.headline { margin: 0 0 10px; font-family: var(--font-title); font-weight: 800; font-size: 27px; line-height: 1.35; word-break: keep-all; }   /* 한글이 단어 중간에서 줄바꿈되지 않게 */
+.lead-text p { margin: 0 0 10px; font-size: 15px; line-height: 1.8; color: #333; word-break: keep-all; }
+.lead-text .lead-first { font-weight: 700; color: var(--charcoal); }
+.lead-photo {
+  align-self: start;
+  margin: 4px 6px 0;
+  padding: 10px 10px 8px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 6px rgba(21, 23, 21, 0.1);
+  transform: rotate(1.5deg);
+}
+.lead-photo .photo-empty { aspect-ratio: 4 / 3; }
+.lead-photo figcaption { margin-top: 8px; text-align: center; font-size: 14px; color: var(--gray-green); }
+
+/* 글 고치기 */
+.edit-label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 14px; color: var(--gray-green); }
+.edit-headline, .edit-body {
+  padding: 10px 12px;
+  border: 1px solid var(--sage);
+  border-radius: 10px;
+  background: var(--white);
+  font: inherit;
+  color: var(--charcoal);
+}
+.edit-headline { font-family: var(--font-title); font-weight: 800; font-size: 20px; }
+.edit-body { font-size: 15px; line-height: 1.7; resize: vertical; }
+.edit-headline:focus, .edit-body:focus { outline: 2px solid var(--sage); border-color: var(--deep-green); }
+
+/* 칸 공통: 위에 물결선, 제목은 아이콘 알약 */
+.paper-sec { position: relative; padding: 18px 0 14px; }
+.paper-sec::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: radial-gradient(circle at 5px -1px, transparent 4px, var(--sage) 4.5px, var(--sage) 5.5px, transparent 6px) 0 0 / 10px 6px repeat-x;   /* 물결 */
+}
+.paper-sec h4 { margin: 0 0 10px; font-size: 14px; font-weight: 400; color: var(--gray-green); }
+.sec-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 4px;
+  padding: 4px 12px 4px 6px;
+  background: var(--soft-green);
+  border-radius: 999px;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--deep-green);
+}
+.sec-pill i {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background: var(--white);
+  border-radius: 50%;
+  font-style: normal;
+  font-size: 14px;
+}
+
+/* ③ 오늘의 숫자: 둥근 카드 4장, 색을 번갈아 */
+.num-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.num-cell { padding: 12px 14px; background: var(--soft-green); border-radius: 13px; }
+.num-cell:nth-child(2), .num-cell:nth-child(4) { background: #FBF3E2; }
+.num-label { display: block; margin-bottom: 4px; font-size: 14px; color: var(--gray-green); }
+.num-cell { white-space: nowrap; }
+.num-cell strong { font-family: var(--font-title); font-size: 21px; font-weight: 800; color: var(--charcoal); }
+.num-cell small { margin-left: 3px; font-size: 14px; color: var(--gray-green); }
+.ai-tag { padding: 1px 6px; background: var(--white); border-radius: 999px; font-style: normal; font-size: 13px; color: var(--deep-green); }
+
+/* ④ ⑤ 두 칸 */
+.paper-two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.paper-two.is-single { grid-template-columns: 1fr; }
+.meal-list { margin: 0; padding: 0; list-style: none; }
+.meal-list li { display: flex; justify-content: space-between; padding: 7px 2px; border-bottom: 1px dashed var(--sage); font-size: 15px; }
+.meal-list li span:last-child { font-weight: 700; }
+.meal-list li.is-new { color: var(--forest); font-weight: 700; }
+.medical-note { margin: 8px 0 0; font-size: 13px; color: var(--gray-green); }
+.then-box { display: grid; grid-template-columns: 112px 1fr; gap: 14px; align-items: start; }
+.then-box .photo-empty { aspect-ratio: 1 / 1; font-size: 14px; border: 6px solid var(--white); box-shadow: 0 1px 4px rgba(21, 23, 21, 0.12); transform: rotate(-3deg); }
+.then-box p { margin: 0; padding: 10px 12px; background: var(--white); border: 1px solid var(--line); border-radius: 12px 12px 12px 2px; font-size: 15px; line-height: 1.7; word-break: keep-all; }   /* 말풍선 */
+.then-box p small { display: block; margin-top: 4px; font-size: 13px; color: var(--gray-green); }
+
+/* ⑥ 연재: 동그란 회차 스티커 */
+.series-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.series-row li { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--gray-green); }
+.series-row .photo-empty { aspect-ratio: 16 / 10; border: 6px solid var(--white); border-radius: 4px; box-shadow: 0 1px 4px rgba(21, 23, 21, 0.12); }
+.series-row li:nth-child(1) .photo-empty { transform: rotate(-1.5deg); }
+.series-row li:nth-child(3) .photo-empty { transform: rotate(1.5deg); }
+.series-row li.is-today .photo-empty { outline: 2px solid var(--deep-green); outline-offset: 1px; }
+.series-row strong { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--forest); font-size: 14px; }
+.ep-no { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; background: var(--deep-green); border-radius: 50%; color: var(--white); font-size: 13px; }
+.series-row span { color: var(--charcoal); word-break: keep-all; }
+
+.paper-foot { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 10px; border-top: 2px dashed var(--deep-green); font-size: 13px; color: var(--gray-green); }
+.paper-foot span:last-child { margin-left: auto; }
+.family-stamp { padding: 2px 8px; border: 1.5px solid var(--forest); border-radius: 6px; font-family: var(--font-title); font-weight: 800; color: var(--forest); transform: rotate(-6deg); }
+
+/* ⑦ 아래 고정 버튼 (스크롤해도 화면 아래에 붙어 있음) */
+.news-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 0;
+  background: var(--white);                 /* 아래 글이 비치지 않게 */
+  border-top: 1px solid var(--line);
+  box-shadow: 0 24px 0 var(--white);        /* 버튼 줄 아래 빈틈(화면 여백)도 흰색으로 가림 */
+}
+.news-bar .btn { min-width: 120px; height: 44px; font-size: 16px; }
+.news-bar .btn-primary { min-width: 160px; }
+
+/* 사진 바꾸기 창 */
+.pick-box { width: min(560px, 92vw); }
+.pick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; max-height: 300px; overflow-y: auto; }
+.pick-cell { position: relative; cursor: pointer; }
+.pick-cell input { position: absolute; opacity: 0; }
+.pick-cell .photo-empty { aspect-ratio: 1 / 1; font-size: 14px; border: 2px solid transparent; border-radius: 6px; }
+.pick-cell:has(input:checked) .photo-empty { border-color: var(--deep-green); background: var(--sage); }
+.pick-cell em { position: absolute; top: 4px; left: 4px; padding: 1px 6px; background: var(--deep-green); border-radius: 999px; font-style: normal; font-size: 13px; color: var(--white); }
+
+/* ─────────────────────────────────────────────
+   A06-1 신문 받아보기 (가족) — A06 신문을 읽기 전용으로
+   ───────────────────────────────────────────── */
+.received-band {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--soft-green);
+  border: 1px solid var(--sage);
+  border-radius: 13px;
+}
+.received-band .bell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  background: var(--white);
+  border-radius: 50%;
+  color: var(--forest);
+  font-size: 16px;
+}
+.received-band p { margin: 0; font-size: 16px; }
+.received-band strong { font-family: var(--font-title); font-weight: 800; color: var(--deep-green); }
+.received-band small { display: block; margin-top: 2px; font-size: 14px; color: var(--gray-green); }
+.readonly-tag { margin-left: auto; padding: 4px 12px; background: var(--white); border: 1px solid var(--sage); border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--deep-green); }
+
+/* ③ 식단 가림 */
+.meal-lock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 16px 14px;
+  background: var(--white);
+  border: 1.5px dashed var(--sage);
+  border-radius: 12px;
+  font-size: 15px;
+  color: var(--gray-green);
+  word-break: keep-all;
+}
+
+/* ④ 받은 신문 목록 */
+.list-box { width: min(440px, 92vw); }
+.received-list { margin: 10px 0 0; padding: 0; list-style: none; }
+.received-list li + li { border-top: 1px dashed var(--line); }
+.received-list a { display: flex; align-items: center; gap: 10px; padding: 11px 6px; color: var(--charcoal); text-decoration: none; font-size: 15px; }
+.received-list a:hover { background: var(--box); }
+.received-list span { font-family: var(--font-title); font-weight: 800; color: var(--deep-green); }
+.received-list em { margin-left: auto; padding: 2px 8px; background: var(--deep-green); border-radius: 999px; font-style: normal; font-size: 13px; color: var(--white); }
+.received-list li.is-now a { background: var(--soft-green); border-radius: 8px; }
+
+/* A06 사진 바꾸기: '가족 모두'가 아닌 사진은 고를 수 없음 */
+.pick-cell.is-locked { cursor: not-allowed; }
+.pick-cell.is-locked .photo-empty { opacity: 0.45; background: var(--box); }
+
+
+/* 선 아이콘 기본 크기 (공통 base 의 svg 24px 규칙보다 우선 · 화면별로 아래에서 다시 정함) */
+.album-page .ah-svg { width: 1.15em; height: 1.15em; }
+
+/* ═════════════════════════════════════════════
+   A01 앨범 홈 — 팀 디자인 가이드 v2.0 + 12/17 시안
+   - 이 화면(.album-home)에만 적용 (다른 앨범 화면은 위쪽 공통 규칙 + 가이드 값)
+   - 글꼴: 팀 공통 base 의 Pretendard
+   - 탭 색은 가이드 기능 색을 빌려 씀 (달력=일정 파랑, 장면=초록, 첫 순간=앨범 분홍, 가족=보라, 휴지통=주황)
+   ═════════════════════════════════════════════ */
+.album-home {
+  --ink: #151715;
+  --muted: #60665E;
+  --line2: #E0E4DB;
+  --ac: #A16E86;          /* 앨범 강조 (분홍) */
+  --bg: #F6E5EC;          /* 앨범 연한 배경 */
+  --film: #2C3A25;
+  --font-title: 'Pretendard', sans-serif;
+  --font-body: 'Pretendard', sans-serif;
+  width: 100%;
+  max-width: 818px;       /* 넓은 PC에서 왼쪽 본문 최대 폭 */
+  min-width: 0;
+  margin: 0 auto;
+  font-size: 16px;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  gap: 14px;
+}
+.album-home :focus-visible { outline: 3px solid #83A676; outline-offset: 3px; border-radius: 8px; }
+.album-home h2 { margin: 0; color: var(--ink); }
+.ah-svg { width: 18px; height: 18px; flex-shrink: 0; }
+.ah-card { background: #fff; border: 1px solid var(--line2); border-radius: 13px; min-width: 0; }
+
+/* ⑧ 폴더 탭 + 사진 업로드 */
+.ah-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding-top: 10px; }
+.ah-tab {
+  position: relative;
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  padding: 10px 10px;
+  background: var(--tbg); border: 1px solid var(--tline); border-radius: 4px 10px 10px 10px;
+  color: var(--tac);
+}
+.ah-tab::before {   /* 폴더 귀 */
+  content: ''; position: absolute; top: -9px; left: 34%; width: 44%; height: 10px;
+  background: var(--tbg); border: 1px solid var(--tline); border-bottom: 0; border-radius: 6px 6px 0 0;
+}
+.ah-tab span { min-width: 0; }
+.ah-tab strong { display: block; font-size: 15px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.ah-tab small { display: block; font-size: 13px; line-height: 1.35; color: var(--muted); }   /* 좁으면 두 줄 */
+.ah-tab:hover { filter: brightness(0.97); }
+.tab-blue   { --tbg: #E5EFF7; --tline: #CFDFEB; --tac: #507D99; }
+.tab-green  { --tbg: #DFEEE2; --tline: #C6DFCC; --tac: #407451; }
+.tab-pink   { --tbg: #F6E5EC; --tline: #EBCFDB; --tac: #A16E86; }
+.tab-purple { --tbg: #EEE8F7; --tline: #DCD2EC; --tac: #73549A; }
+.tab-peach  { --tbg: #FAEADB; --tline: #F0D6BE; --tac: #A26130; }
+.ah-upload {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--deep-green); border-radius: 10px; color: #fff !important;
+  font-family: var(--font-title); font-size: 16px; font-weight: 600; white-space: nowrap;
+}
+.ah-upload:hover { background: var(--forest); }
+
+/* 가운데 줄: 베스트 컷 + (신문 · 정리할 사진) */
+.ah-row { display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: 14px; align-items: start; }
+.ah-row.no-news { grid-template-columns: 1fr; }
+.ah-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+/* ①~④ 베스트 컷 */
+.ah-best { display: grid; grid-template-columns: minmax(170px, 220px) minmax(0, 1fr); gap: 20px; padding: 18px 18px 16px; }
+.ah-polaroid {
+  position: relative; margin: 10px 0 0;
+  padding: 10px 10px 0; background: #fff; border: 1px solid var(--line2);
+  box-shadow: 0 2px 6px rgba(21, 23, 21, 0.10);
+  transform: rotate(-2deg);
+}
+.ah-polaroid img, .ah-empty { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; }
+.ah-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  background: #F7F8F4; color: #8C9488;
+}
+.ah-empty .ah-svg { width: 38px; height: 38px; stroke-width: 1.3; }
+.ah-empty small { font-size: 14px; }
+.ah-polaroid figcaption { padding: 9px 0 11px; text-align: center; font-size: 14px; color: var(--muted); }
+.ah-tape {
+  position: absolute; top: -11px; left: 50%; width: 68px; height: 20px; margin-left: -34px;
+  background: rgba(235, 207, 219, 0.85); transform: rotate(2deg);
+}
+.ah-stamp {
+  position: absolute; right: -14px; bottom: 30px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 60px; height: 60px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92); border: 2px solid var(--ac); box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px var(--ac);
+  color: var(--ac); font-size: 13px; font-weight: 700; line-height: 1.2; transform: rotate(-14deg);
+}
+.ah-stamp strong { font-size: 14px; font-weight: 800; }
+.ah-best-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding-top: 6px; }
+.ah-chip { padding: 4px 9px; border-radius: 6px; background: var(--bg); color: var(--ac); font-size: 14px; font-weight: 700; }
+.ah-best-text h2 { margin-top: 12px; font-size: 19px; font-weight: 800; }
+.ah-best-text p { word-break: keep-all; margin: 8px 0 14px; font-size: 15px; line-height: 1.6; color: var(--muted); }
+.ah-outline {
+  display: inline-flex; align-items: center; gap: 7px; padding: 10px 16px;
+  background: #fff; border: 1px solid #C9D8C3; border-radius: 8px;
+  color: var(--deep-green) !important; font-size: 15px; font-weight: 600; white-space: nowrap;
+}
+.ah-outline .ah-svg { width: 16px; height: 16px; }
+.ah-outline:hover { background: var(--soft-green); }
+.ah-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; width: 100%; margin: auto 0 0; padding-top: 16px; }
+.ah-stats div { padding: 8px 4px; background: #F7F8F4; border-radius: 8px; text-align: center; }
+.ah-stats dt { font-size: 14px; color: var(--muted); white-space: nowrap; }
+.ah-stats dd { margin: 2px 0 0; font-size: 20px; font-weight: 800; }
+.ah-stats small { margin-left: 1px; font-size: 14px; font-weight: 600; }
+
+/* ⑤ 오늘의 신문 미리보기 (작은 신문 종이) */
+.ah-news {
+  display: flex; flex-direction: column; padding: 10px 11px 10px;
+  background: #FFFDF7; border: 1px solid #DDD8C8; border-radius: 3px;
+  box-shadow: 0 2px 6px rgba(21, 23, 21, 0.10); transform: rotate(1.2deg);
+  color: var(--ink) !important;
+}
+.ah-news:hover { box-shadow: 0 3px 10px rgba(21, 23, 21, 0.16); }
+.ah-news-top {
+  display: flex; align-items: center; gap: 6px; padding: 4px 7px;
+  background: var(--deep-green); color: #fff; font-size: 13px; font-weight: 700;
+}
+.ah-news-top b { padding: 0 5px; border: 1px solid #fff; font-size: 13px; letter-spacing: 0.1em; }
+.ah-news-top small { margin-left: auto; font-size: 13px; font-weight: 400; opacity: .85; white-space: nowrap; }
+.ah-news-name {
+  margin-top: 5px; padding-bottom: 3px; border-bottom: 3px double var(--ink);
+  text-align: center; font-size: 26px; font-weight: 900; letter-spacing: 0.35em; text-indent: 0.35em;
+}
+.ah-news-meta { padding: 3px 0; border-bottom: 1px solid var(--ink); font-size: 13px; color: var(--muted); }
+.ah-news-body { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+.ah-news-photo {
+  display: flex; align-items: center; justify-content: center; height: 108px;
+  background: #F1EEE4; border: 1px solid #E2DDCF; color: #8C9488; font-size: 13px;
+}
+.ah-news-body strong { display: block; font-size: 16px; font-weight: 800; line-height: 1.3; word-break: keep-all; }
+.ah-news-lead {
+  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
+  margin-top: 5px; font-size: 13px; line-height: 1.55; color: #3E443C;
+}
+.ah-news-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 9px; padding-top: 6px; border-top: 1px solid #E2DDCF; }
+.ah-news-state { padding: 2px 7px; border-radius: 5px; background: #F1EEE4; color: var(--muted); font-size: 13px; font-weight: 700; }
+.ah-news-state.is-sent { background: var(--soft-green); color: var(--deep-green); }
+.ah-news-go { font-size: 14px; font-weight: 800; color: var(--deep-green); }
+
+/* ⑥ 정리할 사진 */
+.ah-cleanup { display: flex; align-items: center; gap: 10px; padding: 12px 12px; color: var(--ink) !important; }
+.ah-cleanup:hover { border-color: #C9D8C3; }
+.ah-icon {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 34px; height: 34px; border-radius: 50%; background: var(--bg); color: var(--ac);
+}
+.ah-icon b {
+  position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px;
+  border-radius: 9px; background: var(--ac); color: #fff; font-size: 13px; line-height: 17px; text-align: center;
+}
+.ah-cleanup > span:nth-child(2) { min-width: 0; flex: 1; }
+.ah-cleanup strong { display: block; font-size: 15px; font-weight: 700; word-break: keep-all; }
+.ah-cleanup small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+.ah-cleanup > .ah-svg { width: 16px; height: 16px; color: var(--ink); }
+
+/* ⑦ 이번 달 필름 */
+.ah-film-card { padding: 16px 18px 18px; }
+.ah-phead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.ah-phead h2 { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 800; }
+.ah-phead h2 small { font-size: 15px; font-weight: 400; color: var(--muted); }
+.ah-link { font-size: 15px; font-weight: 700; color: var(--deep-green) !important; white-space: nowrap; }
+.ah-film {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px;
+  padding: 16px 10px;
+  background-color: var(--film);
+  /* 위 · 아래 필름 구멍 */
+  background-image:
+    repeating-linear-gradient(90deg, #EFE9DC 0 9px, transparent 9px 18px),
+    repeating-linear-gradient(90deg, #EFE9DC 0 9px, transparent 9px 18px);
+  background-size: 100% 5px, 100% 5px;
+  background-position: 6px 5px, 6px calc(100% - 5px);
+  background-repeat: no-repeat;
+  border-radius: 4px;
+}
+.ah-frame { position: relative; display: block; min-width: 0; aspect-ratio: 5 / 6; }
+.ah-frame img, .ah-frame-empty {
+  display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; object-fit: cover;
+  background: #3A4A32; color: #9BA893; font-size: 13px;
+}
+.ah-frame-date {
+  position: absolute; left: 4px; bottom: 4px; padding: 1px 5px; border-radius: 3px;
+  background: rgba(21, 23, 21, 0.75); color: #fff; font-size: 13px; font-weight: 600;
+}
+.ah-frame:hover img, .ah-frame:hover .ah-frame-empty { outline: 2px solid #EFE9DC; }
+.ah-frame-more {
+  display: flex; align-items: center; justify-content: center;
+  border: 1px dashed #8C9A84; color: #EFE9DC !important; font-size: 15px; font-weight: 700;
+}
+.ah-none { grid-column: 1 / -1; margin: 0; padding: 18px; text-align: center; color: #EFE9DC; }
+
+.ah-foot { margin: 0; text-align: center; font-size: 14px; color: #747A70; }
+
+/* 창이 좁을 때 (PC 우선, 가로 넘침만 막기) */
+@media (max-width: 1190px) {
+  .ah-best { gap: 16px; }
+  .ah-stats dt { font-size: 13px; }
+}
+@media (max-width: 900px) {
+  .ah-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 18px; }
+  .ah-row { grid-template-columns: 1fr; }
+  .ah-best { grid-template-columns: 180px minmax(0, 1fr); }
+  .ah-film { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* 글씨 크기 (12/18): 화면 본문 16px · 가장 작은 글씨 13px */
+.album-page { font-size: 16px; }
+@media (max-width: 440px) { .ah-outline { white-space: normal; max-width: 100%; } }   /* 글씨를 키워서 좁은 폰에서 버튼이 넘치지 않게 */
+</style>

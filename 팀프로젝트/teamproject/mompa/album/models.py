@@ -284,7 +284,21 @@
 
 #     # 화면에 보여줄 날짜 : 촬영일이 업으면 업로드일(ALB-02)
 #     def shown_date(self):
-#         return self.taken_at or self.uploader_at
+#         return self.taken_at or self.uploaded_at
 
 #     def __str__(self):
 #         return f'사진 # {self.photo_id}({self.get_review_status_display()})'
+
+
+
+# class PhotoTag(models.Model):
+#     KIND_CHOICES = [('place', '장소'), ('activity', '활동'), ('first', '첫 순간')]
+#     photo = models.ForeignKey('Photo', on_delete=models.CASCADE, related_name='tags')  # photo.tags.all()
+#     kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+#     code = models.CharField(max_length=20)        # 예) 'out', 'meal' · 첫 순간은 'roll_over'
+#     name = models.CharField(max_length=30, blank=True)  # 첫 순간 이름 예) '첫 뒤집기'
+#     is_auto = models.BooleanField(default=True)   # AI가 붙였으면 True, 부모가 고르면 False
+#     confidence = models.FloatField(null=True, blank=True)  # AI 확신도 0~1
+#     edited = models.BooleanField(default=False)   # 부모가 고쳤는지 (재학습용)
+#     class Meta:
+#         db_table = 'photo_tag'

@@ -1,0 +1,41 @@
+﻿code,name_en,name_ko,allergen_id,value,cls
+m3,Aspergillus fumigatus,아스퍼질러스,,0.27,0
+m220,"rAsp f 3, (Aspergillus)",아스퍼질러스 성분,,<0.10,0
+ex102,Cat epithelium & dander,고양이,,<0.10,0
+e101,"rCan f 1, (Dog dander)",개 성분,,<0.10,0
+e3,Horse epithelium,말,,<0.10,0
+e84,Hamster,햄스터,,<0.10,0
+i1,Bee venom,꿀벌독,,<0.10,0
+t100,"rAln g 1, (Alder)",오리나무 성분,,<0.10,0
+t3,Birch,자작나무,,<0.10,0
+t241,"rPla a 1, (Sycamore)",플라타너스 성분,,0.20,0
+t14,Cottonwood,미루나무,,0.28,0
+t17,Japanese cedar,삼나무,,<0.10,0
+g205,"rPhl p 1, (Timothy)",큰조아재비 성분,,<0.10,0
+w8,Dandelion,민들레,,<0.10,0
+w234,"rPla l 1, (Plantain)",창질경이 성분,,0.25,0
+w10,"Goosefoot, Lamb's quarters",명아주,,0.22,0
+w11,Russian thistle,명아주과풀,,<0.10,0
+c100,Clavulanate,클라불란산,,<0.10,0
+k215,"rHev b 1, (Latex)",라텍스 성분,,0.27,0
+o214,CCD,CCD 항원,,<0.10,0
+f27,Beef,소고기,16,<0.10,0
+f88,Lamb meat,양고기,,0.30,0
+f78,"nBos d 8, (Milk)",우유 성분,2,<0.10,0
+f3,Codfish,대구,,<0.10,0
+f41,Salmon,연어,,0.23,0
+f254,Plaice,가자미,,0.28,0
+f290,Oyster,굴,19,1.79,2
+f98,"nGliadin, (Wheat)",밀가루 성분,6,<0.10,0
+f442,"rJug r 3, (Walnut)",호두 성분,14,0.29,0
+f299,Sweet chestnut,밤,,0.21,0
+f423,"rAra h 2, (Peanut)",땅콩 성분,4,0.25,0
+f352,"rAra h 8, (Peanut)",땅콩 성분,4,0.14,0
+f353,"rGly m 4, (Soybean)",콩 성분,5,0.18,0
+f431,"nGly m 5, (Soybean)",콩 성분,5,0.17,0
+f33,Orange,오렌지,,<0.10,0
+f44,Strawberry,딸기,,0.11,0
+f49,Apple,사과,,<0.10,0
+f419,"rPru p 1, (Peach)",복숭아 성분,11,<0.10,0
+f244,Cucumber,오이,,0.27,0
+f92,Banana,바나나,,0.21,0

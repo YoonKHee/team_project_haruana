@@ -1,7 +1,8 @@
 # render: 템플릿(html)에 데이터를 채워서 완성된 화면으로 돌려주는 함수
 from django.shortcuts import render, redirect
 from django.urls import reverse   # 이름으로 주소 만들기 (초대 링크)
-from django.http import Http404   # 없는 페이지(404) 알리기
+from django.http import Http404, FileResponse   # 없는 페이지(404) 알리기 · 파일 내려주기 (A04 저장)
+from django.contrib.staticfiles import finders   # static 폴더 안 파일 찾기 (예시 저장 그림)
 
 import calendar             # 달력 칸 만들기 (파이썬 기본 모듈)
 import uuid                 # 예시 사진 주소용 UUID (실제는 Photo.public_id)
@@ -1151,6 +1152,40 @@ def photo_detail(request, public_id):
 
 
 # ─────────────────────────────────────────────
+# A04 ⑥ 사진 저장  (주소: /album/photo/<public_id>/download/)
+# - 누르면 사진 파일을 폰 · PC 로 내려받음 (외부 링크 공유 대신 파일로 간직)
+# - 서버를 거쳐 내려줌 → 볼 수 있는 사람인지 확인 · /media/ 파일 주소는 화면에 안 드러남
+# - 파일 이름: 아이 이름_날짜_시간.jpg  (예) 서아_2026-12-07_13-40.jpg
+# - 지금은 실제 사진이 없어서 '예시 사진' 그림(static/album/example_download.jpg)을 내려줌
+# ─────────────────────────────────────────────
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   1) photo = get_object_or_404(visible_photos(request.user, child), public_id=public_id, deleted_at=None)
+#      ← 볼 수 없는 사진 · 휴지통 사진은 404
+#   2) 권한: can_download = (photo.uploader == request.user) or is_parent(request.user, child)
+#      (가족 권한에 '사진 저장' 스위치를 따로 둘 거면 FamilyMember.perm_ 칸 추가 · 지금은 설계 미정)
+#      아니면 → raise PermissionDenied (403)
+#   3) 원본(위치 정보 지운 사진) 내려주기:
+#      taken = timezone.localtime(photo.taken_at or photo.uploaded_at)
+#      name = f'{child.name}_{taken:%Y-%m-%d_%H-%M}{os.path.splitext(photo.image.name)[1]}'
+#      return FileResponse(photo.image.open('rb'), as_attachment=True, filename=name)
+#   4) 받은 기록은 남기지 않음 (12/21 결정)
+def photo_download(request, public_id):
+    found = find_example_photo(request, public_id)   # 없는 사진 · 휴지통 사진 → None
+    if found is None:
+        raise Http404('사진을 찾을 수 없어요')
+    day, photos, photo = found
+    can_download = True                              # 예시: 올린 본인 · 부모만 True (A04 화면과 같은 값)
+    if not can_download:
+        raise Http404   # 실제는 PermissionDenied (403)
+
+    path = finders.find('album/example_download.jpg')   # 예시 그림 (실제는 photo.image)
+    if path is None:
+        raise Http404('예시 그림이 없어요')
+    name = f"{EXAMPLE_CHILD_NAME}_{day.isoformat()}_{photo['time'].replace(':', '-')}.jpg"   # (예) 서아_2026-12-07_13-40.jpg
+    return FileResponse(open(path, 'rb'), as_attachment=True, filename=name)
+
+
+# ─────────────────────────────────────────────
 # A05 가족 관리 (부모)  (주소: /album/family/)
 # ① 초대 코드 (만료 시간 고르기 · 새로 만들면 이전 코드 막힘 · 원문은 만들 때 한 번만)
 # ② 승인 기다리는 가족 (승인 · 거절)
@@ -1473,6 +1508,69 @@ def find_example_news(public_id):
 def news_latest(request):
     # 가장 최근 신문으로 (모델 연결 후: 지금 고른 아이의 최신 신문)
     return redirect('album:news', public_id=news_id(max(EXAMPLE_NEWS)))
+
+
+# ─────────────────────────────────────────────
+# A06 ⑧ 월별 신문 모아보기 · PDF  (주소: /album/news/month/2026-12/ · 부모만)
+# ① 위 도구 줄(인쇄 안 됨): ‹ 신문으로 · 몇 부 · [PDF로 저장] (브라우저 인쇄 창 → 'PDF로 저장')
+# ② 표지 1쪽: 아이 이름 일보 · 몇 월호 · 생후 며칠 ~ 며칠 · 차례 · 이달의 첫 순간
+# ③ 신문 1부 = A4 1쪽 (날짜순 · 보낸 신문 + 아직 안 보낸 초안 모두 · 초안은 '초안' 표시)
+# - 식단 칸은 넣지 않음 (PDF 는 밖으로 옮겨질 수 있어서 알레르기 · 반응 기록은 빼기)
+# - 서버에서 PDF 를 만들지 않고 브라우저 인쇄로 저장 → 설치할 것 없음 · 한글 글꼴 그대로
+# ─────────────────────────────────────────────
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   1) 권한: 부모만 (is_parent(request.user, child) 아니면 403) · 가족은 A06-1 받은 신문 목록만
+#   2) 신문: Newspaper.objects.filter(child=child, day__year=y, day__month=m).order_by('day')
+#      (Newspaper 모델은 설계 미정 · public_id, child, day, headline, body, caption, best_photo, sent_at …)
+#   3) 사진: paper.best_photo 가 휴지통(deleted_at 있음)이면 사진 없이 (photo-empty 칸)
+#   4) 오늘 사진 수: Photo.objects.filter(child=child, taken_at__date=day, deleted_at=None).count()
+#   5) 첫 순간: FirstMoment.objects.filter(child=child, day__year=y, day__month=m).order_by('day')
+def news_month(request, ym):
+    try:
+        y, m = (int(v) for v in ym.split('-'))
+        first_day = date(y, m, 1)
+    except ValueError:
+        raise Http404('달이 올바르지 않아요')
+    if request.GET.get('as') == 'family':
+        raise Http404   # 가족은 못 봄 (실제는 403)
+
+    days = sorted(d for d in EXAMPLE_NEWS if (d.year, d.month) == (y, m))
+    if not days:
+        raise Http404('이 달은 신문이 없어요')
+
+    birth = EXAMPLE_BIRTH
+    papers = []
+    for page, d in enumerate(days, start=2):              # 1쪽은 표지
+        news = EXAMPLE_NEWS[d]
+        count = EXAMPLE_PHOTOS.get((d.year, d.month), {}).get(d.day, 0)
+        papers.append({
+            'id': news_id(d), 'day': d, 'weekday': WEEKDAYS[d.weekday()],
+            'issue_no': (d - birth).days,                  # 호수 = 생후 일수 (A06 과 같게)
+            'news': news, 'page': page,
+            'numbers': [                                   # 지난 신문이라 '내일 예보'는 뺌
+                {'label': '수면', 'value': news['numbers']['sleep'], 'unit': ''},
+                {'label': '수유', 'value': news['numbers']['feed'], 'unit': '회'},
+                {'label': '오늘 사진', 'value': len(day_photos(request, d, count)), 'unit': '장'},
+            ],
+        })
+
+    firsts = [{'name': r['name'], 'day': date.fromisoformat(r['day'])}
+              for r in firsts_all(request) if r['day'].startswith(f'{y:04d}-{m:02d}')]
+
+    context = {
+        'paper_name': f'{EXAMPLE_CHILD_NAME} 일보',
+        'child_name': EXAMPLE_CHILD_NAME,
+        'month': first_day,
+        'papers': papers,
+        'sent_count': sum(1 for p in papers if p['news'].get('sent_at')),
+        'draft_count': sum(1 for p in papers if not p['news'].get('sent_at')),
+        'age_from': (days[0] - birth).days + 1,           # 생후 일수 (태어난 날 = 1일)
+        'age_to': (days[-1] - birth).days + 1,
+        'firsts': sorted(firsts, key=lambda f: f['day']),
+        'total_pages': len(papers) + 1,
+        'back_id': news_id(days[-1]),
+    }
+    return render_page(request, 'album/news_month.html', context, show_sidebar=False)
 
 
 # 예시: 사진 번호별 공개 범위 (나머지는 '가족 모두') → 실제는 Photo.visibility

@@ -3,6 +3,7 @@ from django.shortcuts import render, redirect
 from django.http import Http404
 from collections import Counter
 from datetime import date
+from decimal import Decimal, InvalidOperation   # DB 수치 칸(DecimalField) 모양으로 바꾸기
 from functools import lru_cache
 from itertools import zip_longest
 from pathlib import Path
@@ -223,9 +224,9 @@ OCR_DEMO_FLAG = 'allergy_ocr_demo'         # OCR 이 설치 안 된 컴퓨터 �
 #        test = AllergyTest.objects.create(child=child, created_by=request.user, test_date=date.today(),
 #                                          kind='blood', source='photo', status='check')
 #        test.masked_file.save(f'{test.public_id}.jpg', ContentFile(base64.b64decode(read['masked_jpeg_b64'])))  # 가린 사본만
-#        AllergyResult.objects.bulk_create([AllergyResult(test=test, item_name=it['name'], value=it['value'] or None,
-#            klass=it['klass'] if it['klass'] != '' else None, needs_check=it['unsure']) for it in read['items']])
+#        AllergyResult.objects.bulk_create([AllergyResult(test=test, **result_fields(it)) for it in read['items']])
 #        return redirect('allergy:result', public_id=test.public_id)
+#      ※ OCR 이 읽은 글자 전체(ocr_text)는 저장하지 않음 (이름 · 등록번호가 섞여 있음 · 가린 사본 이미지만 보관)
 #   4) 나중에: 읽기를 뒤에서(백그라운드 · Celery 등) → 처음엔 status='reading' 으로 만들고 B03 이 다 읽을 때까지 기다림 화면
 #   5) OCR 미설치(ocr_reader.available() False) 예시 결과 분기 · OCR_DEMO_FLAG 는 지움
 def result_upload(request):
@@ -302,15 +303,70 @@ EXAMPLE_RESULT = {
     'day': date(2026, 11, 20),
     'kind': '혈액 검사',
     'pages': 1,
-    # unsure=True: 흐릿하게 읽혀서 부모가 꼭 봐야 하는 줄
+    # unsure=True: 흐릿하게 읽혀서 부모가 꼭 봐야 하는 줄 · reason: 왜 다시 봐야 하는지 (AllergyResult.check_reason)
     'items': [
-        {'name': '달걀흰자', 'value': '5.12', 'klass': 3, 'unsure': False},
-        {'name': '우유', 'value': '1.88', 'klass': 2, 'unsure': False},
-        {'name': '대두', 'value': '0.41', 'klass': 1, 'unsure': False},
-        {'name': '밀', 'value': '0.32', 'klass': 0, 'unsure': True},
-        {'name': '땅콩', 'value': '0.20', 'klass': 0, 'unsure': False},
+        {'name': '달걀흰자', 'value': '5.12', 'klass': 3, 'unsure': False, 'reason': ''},
+        {'name': '우유', 'value': '1.88', 'klass': 2, 'unsure': False, 'reason': ''},
+        {'name': '대두', 'value': '0.41', 'klass': 1, 'unsure': False, 'reason': ''},
+        {'name': '밀', 'value': '0.32', 'klass': 0, 'unsure': True, 'reason': '글자가 흐려서 수치를 두 번 다르게 읽었어요'},
+        {'name': '땅콩', 'value': '0.20', 'klass': 0, 'unsure': False, 'reason': ''},
     ],
 }
+
+
+# ─────────────────────────────────────────────
+# B03 줄 ↔ DB(AllergyResult) 칸 맞추기 (12/21)
+# - 화면 줄(세션) 모양: {'name', 'value', 'klass', 'unsure', 'reason', 'orig', 'manual'}
+#     value  = 결과지 글자 그대로 ('5.12' · '<0.35' · '>100')
+#     orig   = 처음 읽은 값 '이름|수치|Class' (부모가 고쳤는지 비교용 → edited)
+# - DB 칸 (AllergyResult): item_name · value(Decimal) · value_mark('<' '>' '') · klass
+#                         · needs_check · check_reason · edited
+# - 모델 연결 때: AllergyResult(test=test, **result_fields(it)) 한 줄로 저장
+# ─────────────────────────────────────────────
+def _same_value(text):
+    """수치 글자를 비교용으로 맞춤: '0.320' · ' 0.32' → '0.32' (숫자가 아니면 그대로)"""
+    t = str(text).strip()
+    mark = t[0] if t[:1] in ('<', '>') else ''
+    try:
+        return mark + format(Decimal(t[len(mark):].strip()).normalize(), 'f')
+    except InvalidOperation:
+        return t
+
+
+def row_orig(it):
+    """처음 읽은 값 표시 '이름|수치|Class' (B03 숨은 칸 orig 에 넣어 두고, 저장할 때 비교)
+    수치는 _same_value 로 맞춰서 '0.32' → '0.320' 처럼 모양만 바뀐 건 고친 것으로 보지 않음"""
+    return f"{str(it.get('name', '')).strip()}|{_same_value(it.get('value', ''))}|{it.get('klass', '')}"
+
+
+def clean_reason(text):
+    """숨은 칸 reason 은 브라우저에서 바꿀 수 있음 → 정해 둔 문장(ocr_reader.REASON_TEXT)만 받음"""
+    known = set(ocr_reader.REASON_TEXT.values())
+    parts = [t.strip() for t in str(text).split(' · ')]
+    return ' · '.join(t for t in parts if t in known)[:100]
+
+
+def result_fields(it):
+    """화면 줄 하나 → AllergyResult 칸 dict (allergen 은 이름으로 따로 찾음)
+    예) {'name': '밀', 'value': '<0.35', 'klass': 0, ...}
+      → {'item_name': '밀', 'value': Decimal('0.35'), 'value_mark': '<', 'klass': 0, ...}"""
+    raw = str(it.get('value', '')).strip()
+    mark = raw[0] if raw[:1] in ('<', '>') else ''
+    try:
+        value = Decimal(raw[len(mark):].strip()) if raw[len(mark):].strip() else None
+    except InvalidOperation:
+        value = None                        # check_result_items 가 먼저 걸러서 보통은 안 옴
+    return {
+        'item_name': it['name'],
+        'value': value,
+        'value_mark': mark if value is not None else '',
+        'klass': it['klass'] if it['klass'] != '' else None,   # 못 읽은 줄(빈 칸)은 비움 → klass 칸 null=True 필요
+        'needs_check': bool(it.get('unsure')),
+        'check_reason': (it.get('reason') or '')[:100],
+        # 부모가 고친 줄: 처음 읽은 값(orig)과 다르면 True · 직접 입력(manual) 줄은 고친 것으로 보지 않음
+        # ✍ 모델 연결 후: orig 도 브라우저 값이라, 저장 직전 DB 에 있던 줄(처음 읽은 값)과 비교하는 게 더 안전
+        'edited': bool(it.get('orig')) and it['orig'] != row_orig(it) and not it.get('manual'),
+    }
 
 
 def check_result_items(post):
@@ -321,10 +377,16 @@ def check_result_items(post):
     klasses = post.getlist('klass')
     unsures = set(post.getlist('unsure'))          # 아직 '다시 봐 주세요' 인 줄 번호
     manuals = set(post.getlist('manual'))          # B04 에서 직접 입력한 줄 번호 (표시만)
+    reasons = post.getlist('reason')               # 줄마다 '다시 봐 주세요' 이유 (숨은 칸)
+    origs = post.getlist('orig')                   # 줄마다 처음 읽은 값 (숨은 칸 · edited 계산용)
     for i, (name, value, klass) in enumerate(zip(names, values, klasses)):
         name, value = name.strip(), value.strip()
-        row = {'name': name, 'value': value, 'klass': klass, 'unsure': str(i) in unsures,
-               'manual': str(i) in manuals, 'error': ''}
+        unsure = str(i) in unsures
+        row = {'name': name, 'value': value, 'klass': klass, 'unsure': unsure,
+               'manual': str(i) in manuals, 'error': '',
+               # 부모가 '다시 봐 주세요'를 풀었으면 이유도 지움
+               'reason': clean_reason(reasons[i] if i < len(reasons) else '') if unsure else '',
+               'orig': origs[i] if i < len(origs) else ''}
         class_ok = klass.isdigit() and 0 <= int(klass) <= 6
         try:
             if value == '' and class_ok:
@@ -354,12 +416,13 @@ def check_result_items(post):
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   1) test = get_object_or_404(AllergyTest, public_id=public_id, child=child, deleted_at=None) · 부모만
 #      if not is_parent(request.user, child): raise PermissionDenied
-#   2) 화면 줄 = test 의 AllergyResult 들 (item_name · value · klass · needs_check → 화면의 unsure)
+#   2) 화면 줄 = test 의 AllergyResult 들 → 화면 줄 모양으로 (value_mark + value → '<0.35')
+#        items = [{'name': r.item_name, 'value': f'{r.value_mark}{r.value}' if r.value is not None else '',
+#                  'klass': r.klass, 'unsure': r.needs_check, 'reason': r.check_reason} for r in test.results.all()]
 #      가린 사본 = test.masked_file.url (지금은 세션 base64 → data:image/jpeg)
-#   3) 저장 POST: check_result_items 그대로 검사 → 줄 다시 저장 (부모가 고친 줄은 edited=True)
+#   3) 저장 POST: check_result_items 그대로 검사 → 줄 다시 저장 (edited 는 result_fields 가 계산)
 #        test.results.all().delete()
-#        AllergyResult.objects.bulk_create([AllergyResult(test=test, item_name=it['name'], value=it['value'] or None,
-#            klass=it['klass'], needs_check=it['unsure']) for it in items])
+#        AllergyResult.objects.bulk_create([AllergyResult(test=test, **result_fields(it)) for it in items])
 #      → test.status='done' → 새 양성 재료는 세션 allergy_saved['ask'] 로 B01 에서 '추가할까요?'
 #      (세션 OCR_SESSION_KEY 지우는 부분은 없앰)
 #   4) 이미 쉬는 재료 = excluded_now(request) 그대로
@@ -389,6 +452,11 @@ def result_check(request, public_id):
             }
             url = redirect('allergy:home')['Location']
             return redirect(url + ('#add-ask' if new_positive else ''))
+
+    # 처음 읽은 값 표시 (숨은 칸 orig) — 다시 보여 줄 때(POST 오류)는 폼에서 온 값 그대로
+    for it in items:
+        it.setdefault('orig', row_orig(it))
+        it.setdefault('reason', '')
 
     # 이번 결과 한눈에 (Class 2 이상 · 이미 쉬는 재료 · 새 후보) — JS 도 같은 규칙으로 바로 다시 계산
     excluded_names = [f['name'] for f in excluded_now(request)]

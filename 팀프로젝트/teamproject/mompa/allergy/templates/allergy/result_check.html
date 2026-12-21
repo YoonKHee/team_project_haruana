@@ -199,8 +199,11 @@ document.addEventListener('DOMContentLoaded', () => {
               <tr class="rs-row{% if it.unsure %} is-unsure{% endif %}{% if it.error %} is-error{% endif %}" data-row="{{ forloop.counter0 }}">
                 <td>
                   <input type="text" name="name" value="{{ it.name }}" maxlength="20" class="rs-in rs-name" aria-label="재료 이름">
+                  <!-- 숨은 칸: 다시 봐야 하는 이유 · 처음 읽은 값 (저장할 때 AllergyResult.check_reason · edited) -->
+                  <input type="hidden" name="reason" value="{{ it.reason }}">
+                  <input type="hidden" name="orig" value="{{ it.orig }}">
                   {% if it.unsure %}
-                    <span class="rs-flag">다시 봐 주세요</span>
+                    <span class="rs-flag"{% if it.reason %} title="{{ it.reason }}"{% endif %}>다시 봐 주세요</span>
                     <input type="hidden" name="unsure" value="{{ forloop.counter0 }}" class="rs-unsure">
                   {% endif %}
                   {% if it.manual %}

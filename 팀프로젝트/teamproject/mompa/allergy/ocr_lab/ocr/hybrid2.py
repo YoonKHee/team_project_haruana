@@ -18,6 +18,7 @@
   {'f1': {'val': '12.3', 'cls': 3, 'check': False, 'why': '', 'num': 12.3, 'read': True}, ...}
   - val: 읽은 수치 글자 ('<0.35' 처럼 '<' 가능) · cls: Class 0~6
   - check: True 면 부모가 B03 에서 꼭 확인 · why: 확인 필요 이유 (';' 로 이음)
+  - y · tv: 원인 찾기용 (y = 펴진 사진에서 줄 높이 · tv = Tesseract 가 읽은 수치 글자)
   - num · read · num_ok: bar_form 이 쓰는 값
     (num = 숫자로 바꾼 수치 · read = Class 글자를 실제로 읽었나 · num_ok = Tesseract 도 같은 Class 의 수치로 읽었나)
 
@@ -171,7 +172,9 @@ def parse(img):
             if cl is None: cl=cls_of(num); why.append('Class 못 읽어 수치로 계산')
             # 읽은 Class 와 수치로 계산한 Class 가 다르면 확인 필요 (둘 중 하나를 잘못 읽었을 수 있음)
             elif cls_of(num)!=cl: why.append('수치와 Class 안 맞음')
-            out[code]=dict(val=val,cls=cl,check=bool(why),why=';'.join(why),num=num,read=read,num_ok=num_ok)
+            # y · tv: 원인 찾기용 (노트북 11번) — y = 펴진 사진에서 이 줄 높이 · tv = Tesseract 가 읽은 수치 글자
+            out[code]=dict(val=val,cls=cl,check=bool(why),why=';'.join(why),num=num,read=read,num_ok=num_ok,
+                           y=round(r['y']),tv=tv)
     # 다 읽은 뒤 한 번 더: 막대 그래프 양식이면 Class 를 수치로 다시 채움
     bar_form(out)
     return out

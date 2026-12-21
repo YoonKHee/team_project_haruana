@@ -76,8 +76,28 @@ def _item_names():
     return names
 
 
+# 파서의 '확인 필요' 이유 → 부모가 읽는 말 (B03 '다시 봐 주세요' 설명 · AllergyResult.check_reason 에 저장)
+REASON_TEXT = {
+    '수치 없음': '수치를 읽지 못했어요',
+    '두 엔진 Class 다름': '글자가 흐려서 수치를 두 번 다르게 읽었어요',
+    'Class 못 읽어 수치로 계산': 'Class 칸을 읽지 못해 수치로 계산했어요',
+    '수치와 Class 안 맞음': '읽은 수치와 Class가 서로 맞지 않아요',
+}
+
+
+def _reason(why):
+    """파서 why ('두 엔진 Class 다름(12.3);…') → 부모용 문장 (여러 개면 ' · ' 로 이음 · 100자 이내)"""
+    texts = []
+    for w in (why or '').split(';'):
+        t = REASON_TEXT.get(w.split('(')[0].strip())
+        if t and t not in texts:
+            texts.append(t)
+    return ' · '.join(texts)[:100]
+
+
 def _to_row(code, p, names, used):
-    """파서 결과 한 줄 → B03 줄 {'name','value','klass','unsure'} (확실하지 않으면 unsure · 추측하지 않음)"""
+    """파서 결과 한 줄 → B03 줄 {'name','value','klass','unsure','reason'} (확실하지 않으면 unsure · 추측하지 않음)
+    reason: 왜 다시 봐야 하는지 (AllergyResult.check_reason)"""
     name = names.get(code, code)
     if name in used:                         # 같은 이름(…성분) 이 여러 코드면 코드를 붙여 구분
         name = f'{name} ({code})'
@@ -85,10 +105,11 @@ def _to_row(code, p, names, used):
     used.add(name)
     val = p.get('val')
     if val is None:                          # 수치 못 읽음 → 비워 두고 부모가 적게 (Class 도 비움 · 0 으로 두지 않음)
-        return {'name': name, 'value': '', 'klass': '', 'unsure': True}
+        return {'name': name, 'value': '', 'klass': '', 'unsure': True, 'reason': REASON_TEXT['수치 없음']}
     cls = p.get('cls')
+    unsure = bool(p.get('check')) or not isinstance(cls, int)
     return {'name': name, 'value': val, 'klass': cls if isinstance(cls, int) else '',
-            'unsure': bool(p.get('check')) or not isinstance(cls, int)}
+            'unsure': unsure, 'reason': _reason(p.get('why')) if unsure else ''}
 
 
 def _decode(f):

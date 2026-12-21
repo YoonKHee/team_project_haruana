@@ -120,7 +120,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
       <!-- ⑥ 사진 도구 -->
       <div class="photo-tools">
-        {% if can_download %}<a href="#" class="tool-btn" data-placeholder="사진 저장은 추후 연결돼요.">{% include 'album/_icon.html' with name='download' %} 저장</a>{% endif %}
+        {% if can_download %}<a href="{% url 'album:photo_download' photo.public_id %}" class="tool-btn">{% include 'album/_icon.html' with name='download' %} 저장</a>{% endif %}
         <a href="{% url 'album:day' day.isoformat %}?p={{ photo.no }}" class="tool-btn">태그 고치기</a>
         {% if can_trash %}<a href="#trash-confirm" class="tool-btn is-danger">휴지통으로</a>{% endif %}
       </div>

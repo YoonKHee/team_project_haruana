@@ -1,0 +1,181 @@
+{% extends "home/base.html" %}
+
+{% comment %}
+  A11 첫 순간 (A01 폴더 탭 '첫 순간'에서 옴 · 주소 /album/firsts/)
+  ① 머리: ‹ 앨범 홈 · 개수 · [+ 첫 순간 남기기] (창 #add-first)
+  ② 성장 자: 태어난 날 ~ 오늘 · 개월 눈금 · 첫 순간 번호 (오래된 것 = 1) + 번호 · 이름 줄
+  ③ 폴라로이드 벽: 최근 것부터 · 생후 일수 도장 · 사진 없는 첫 순간은 줄무늬 카드
+     [고치기] → 창 #edit-<id> (이름 · 날짜 · 메모 · 지우기)
+  - 창은 :target 방식 (주소 끝이 #add-first 일 때만 보임 · JS 없이 열고 닫음)
+  - 지금은 views.py 의 세션 임시 저장으로 동작
+{% endcomment %}
+
+{% block title %}mompa(맘빠) | 첫 순간{% endblock %}
+
+{% block extra_css %}
+{% include 'album/_style.html' %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/* ─────────────────────────────────────────────
+   A11 첫 순간
+   1) 이름 칩을 누르면 그 창의 이름 칸에 글자가 들어감 (예) '첫 뒤집기')
+   2) 지우기는 한 번 더 물어봄
+   ───────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.fm-chip').forEach(function (chip) {
+    chip.addEventListener('click', function () {
+      const input = chip.closest('form').querySelector('input[name="name"]');
+      input.value = chip.dataset.name;
+      input.focus();
+    });
+  });
+  document.querySelectorAll('.fm-delete').forEach(function (btn) {
+    btn.addEventListener('click', function (e) {
+      if (!confirm('이 첫 순간을 지울까요? 사진은 앨범에 그대로 남아요.')) e.preventDefault();
+    });
+  });
+});
+</script>
+{% endblock %}
+
+{% block content %}
+<section class="album-page album-firsts">
+
+  <!-- ① 머리 -->
+  <div class="fm-head">
+    <a href="{% url 'album:home' %}" class="back-btn" aria-label="앨범 홈으로">‹</a>
+    <div>
+      <h2>첫 순간</h2>
+      <p>처음 해낸 순간을 모아 봐요 · {{ wall|length }}개</p>
+    </div>
+    {% if can_edit %}<a href="#add-first" class="fm-add">+ 첫 순간 남기기</a>{% endif %}
+  </div>
+
+  {% if message and not message.is_error %}
+    <p class="fm-msg{% if message.is_error %} is-error{% endif %}" role="status">{{ message.text }}</p>
+  {% endif %}
+
+  <!-- ② 성장 자 (x: 태어난 날 0% ~ 오늘 100%) -->
+  <div class="fm-ruler">
+    <h3>{{ child_name }}의 성장 자<small>태어난 날부터 오늘(생후 {{ today_age }}일)까지</small></h3>
+    <div class="fm-track">
+      <div class="fm-bar"><i></i></div>
+      {% for t in ticks %}<span class="fm-tick" style="left: {{ t.x }}%">{{ t.label }}</span>{% endfor %}
+      {% for f in pins %}
+        <a href="#first-{{ f.id }}" class="fm-pin{% if f.lift %} is-lift{% endif %}{% if f.is_new %} is-new{% endif %}"
+           style="left: {{ f.x }}%" title="{{ f.name }} · 생후 {{ f.age_days }}일"><b>{{ f.no }}</b></a>
+      {% endfor %}
+    </div>
+    {% if pins %}
+      <p class="fm-legend">{% for f in pins %}<a href="#first-{{ f.id }}"><b>{{ f.no }}</b>{{ f.name }}</a>{% endfor %}</p>
+    {% endif %}
+  </div>
+
+  <!-- ③ 폴라로이드 벽 (최근 것부터) -->
+  <div class="fm-wall">
+    {% for f in wall %}
+      <article class="fm-pol" id="first-{{ f.id }}" style="--r: {{ f.tilt }}deg">
+        {% if f.photo %}
+          <a href="{% url 'album:photo' f.photo %}" class="fm-ph">사진 자리<small>예시</small></a>
+        {% else %}
+          <div class="fm-ph is-none"><strong>{{ f.name }}</strong><small>사진 없이 남긴 순간</small></div>
+        {% endif %}
+        <span class="fm-stamp" aria-label="생후 {{ f.age_days }}일"><span>생후</span><em>{{ f.age_days }}일</em></span>
+        <div class="fm-cap">
+          {% if f.is_new %}<span class="fm-new">가장 최근</span>{% endif %}
+          <strong><span class="fm-no">{{ f.no }}</span>{{ f.name }}</strong>
+          <small>{{ f.date|date:"n월 j일 l" }}</small>
+          {% if f.memo %}<p>{{ f.memo }}</p>{% endif %}
+        </div>
+        <div class="fm-foot">
+          {% if f.news_id %}<a href="{% url 'album:news' f.news_id %}" class="fm-news">신문 호외 ›</a>{% endif %}
+          <span>{{ f.by }}</span>
+          {% if can_edit %}<a href="#edit-{{ f.id }}" class="fm-edit">고치기</a>{% endif %}
+        </div>
+      </article>
+    {% endfor %}
+    {% if can_edit %}
+      <a href="#add-first" class="fm-pol fm-empty" style="--r: 1.5deg">
+        <b>+</b>{% if wall %}다음 첫 순간을<br>남겨 보세요{% else %}첫 순간을<br>남겨 보세요{% endif %}
+        <small>사진이 없어도 괜찮아요</small>
+      </a>
+    {% endif %}
+  </div>
+
+  <!-- 창: 첫 순간 남기기 (주소가 #add-first 일 때만 보임) -->
+  {% if can_edit %}
+  <div id="add-first" class="modal" role="dialog" aria-labelledby="add-first-title">
+    <form method="post" action="{% url 'album:firsts' %}" class="modal-box fm-box">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="add">
+      <h3 id="add-first-title">첫 순간 남기기</h3>
+      {% if message.is_error %}<p class="fm-msg is-error" role="alert">{{ message.text }}</p>{% endif %}
+
+      <p class="fm-label">사진 고르기 <small>최근 사진 · 없으면 '사진 없이'</small></p>
+      <div class="fm-picks" role="radiogroup" aria-label="사진 고르기">
+        <label class="fm-pick fm-pick-none"><input type="radio" name="photo" value="" checked><span>사진 없이</span></label>
+        {% for p in recent %}
+          <label class="fm-pick">
+            <input type="radio" name="photo" value="{{ p.public_id }}">
+            <span>예시</span>
+            <small>{{ p.day|date:"n.j" }} {{ p.time }}</small>
+          </label>
+        {% endfor %}
+      </div>
+
+      <label class="fm-label" for="add-name">이름</label>
+      <input id="add-name" type="text" name="name" maxlength="{{ name_max }}" required placeholder="예) 첫 뒤집기" class="fm-input">
+      <div class="fm-chips">
+        {% for c in chips %}<button type="button" class="fm-chip" data-name="{{ c }}">{{ c }}</button>{% endfor %}
+      </div>
+
+      <label class="fm-label" for="add-day">날짜</label>
+      <input id="add-day" type="date" name="day" value="{{ today|date:'Y-m-d' }}" min="{{ birth|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required class="fm-input">
+
+      <label class="fm-label" for="add-memo">메모 <small>{{ memo_max }}자까지 · 안 써도 돼요</small></label>
+      <input id="add-memo" type="text" name="memo" maxlength="{{ memo_max }}" placeholder="그때 있었던 일을 한 줄로" class="fm-input">
+
+      <div class="fm-acts">
+        <a href="#" class="btn btn-outline btn-small">닫기</a>
+        <button type="submit" class="btn btn-primary btn-small">남기기</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- 창: 고치기 (카드마다 하나 · 주소가 #edit-<id> 일 때만 보임) -->
+  {% for f in wall %}
+    <div id="edit-{{ f.id }}" class="modal" role="dialog" aria-labelledby="edit-title-{{ f.id }}">
+      <form method="post" action="{% url 'album:firsts' %}" class="modal-box fm-box">
+        {% csrf_token %}
+        <input type="hidden" name="id" value="{{ f.id }}">
+        <h3 id="edit-title-{{ f.id }}">첫 순간 고치기</h3>
+        {% if message.is_error %}<p class="fm-msg is-error" role="alert">{{ message.text }}</p>{% endif %}
+
+        <label class="fm-label" for="name-{{ f.id }}">이름</label>
+        <input id="name-{{ f.id }}" type="text" name="name" value="{{ f.name }}" maxlength="{{ name_max }}" required class="fm-input">
+        <div class="fm-chips">
+          {% for c in chips %}<button type="button" class="fm-chip" data-name="{{ c }}">{{ c }}</button>{% endfor %}
+        </div>
+
+        <label class="fm-label" for="day-{{ f.id }}">날짜</label>
+        <input id="day-{{ f.id }}" type="date" name="day" value="{{ f.day }}" min="{{ birth|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required class="fm-input">
+
+        <label class="fm-label" for="memo-{{ f.id }}">메모 <small>{{ memo_max }}자까지</small></label>
+        <input id="memo-{{ f.id }}" type="text" name="memo" value="{{ f.memo }}" maxlength="{{ memo_max }}" class="fm-input">
+
+        <p class="fm-hint">사진은 사진 상세에서 바꿀 수 있어요.</p>
+        <div class="fm-acts">
+          {# 지우기: 같은 form 의 다른 버튼 (formnovalidate: 빈 칸이 있어도 지우기는 됨) #}
+          <button type="submit" name="action" value="delete" formnovalidate class="btn btn-outline btn-small fm-delete">지우기</button>
+          <a href="#first-{{ f.id }}" class="btn btn-outline btn-small">닫기</a>
+          <button type="submit" name="action" value="edit" class="btn btn-primary btn-small">저장</button>
+        </div>
+      </form>
+    </div>
+  {% endfor %}
+  {% endif %}
+
+</section>
+{% endblock %}

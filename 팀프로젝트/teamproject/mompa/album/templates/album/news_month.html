@@ -1,0 +1,149 @@
+{% extends "home/base.html" %}
+{% load static %}
+
+{% comment %}
+  A06 ⑧ 월별 신문 모아보기 · PDF (A06 맨 위 'n월 신문 모아보기 · PDF' 에서 옴 · 부모만)
+  ① 도구 줄 (인쇄 안 됨): ‹ 신문으로 · 몇 부 · [PDF로 저장] → 브라우저 인쇄 창에서 'PDF로 저장'
+  ② 표지 1쪽 (1면처럼): 큰 제호 · 합본호 · 이달의 기사(차례) · 이달의 특종(첫 순간)
+  ③ 신문 1부 = A4 1쪽: 제호 · 날짜 줄(두 줄 괘선) · 명조 헤드라인 · 사진 · 2단 기사 · 오늘의 지표 표 · 그때 오늘 · 연재
+     보낸 신문 + 초안 모두 (초안은 '초안' 도장) · 식단 칸은 넣지 않음
+     '그때 오늘' · 연재가 없는 신문은 사진을 크게 (is-big-photo) → 쪽 아래가 비지 않게
+  - 인쇄용 모양은 _style.html 의 mp-* (@media print) : 머리 · 메뉴 · 바닥글 숨김, 쪽마다 넘김
+  - 제호 · 헤드라인 글꼴: Noto Serif KR Black (static/fonts · OFL 무료 글꼴 · 이 화면에서만 불러옴)
+{% endcomment %}
+
+{% block title %}mompa(맘빠) | {{ month|date:"n" }}월 신문 모아보기{% endblock %}
+
+{% block extra_css %}
+{% include 'album/_style.html' %}
+<style>
+@font-face { font-family: 'Noto Serif KR'; font-weight: 900; font-display: swap; src: url("{% static 'fonts/NotoSerifKR-Black.woff2' %}") format('woff2'); }
+@font-face { font-family: 'Noto Serif KR'; font-weight: 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F; src: url("{% static 'fonts/NotoSerifKR-Black-latin.woff2' %}") format('woff2'); }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/* A06 ⑧ [PDF로 저장] → 브라우저 인쇄 창 (대상에서 'PDF로 저장' 고르기) */
+document.addEventListener('DOMContentLoaded', function () {
+  const btn = document.getElementById('mp-print');
+  if (btn) btn.addEventListener('click', function () { window.print(); });
+});
+</script>
+{% endblock %}
+
+{% block content %}
+<section class="album-page news-month">
+
+  <!-- ① 도구 줄 (인쇄할 때는 안 보임) -->
+  <div class="mp-tools">
+    <a href="{% url 'album:news' back_id %}" class="back-btn" aria-label="신문으로">‹</a>
+    <div class="mp-title">
+      <h2>{{ month|date:"n" }}월 신문 모아보기</h2>
+      <p>신문 {{ papers|length }}부 (보냄 {{ sent_count }} · 초안 {{ draft_count }}) · 표지 포함 A4 {{ total_pages }}쪽</p>
+    </div>
+    <button type="button" id="mp-print" class="mp-print-btn">{% include 'album/_icon.html' with name='download' %} PDF로 저장</button>
+    <p class="mp-hint">인쇄 창이 열리면 대상(프린터)에서 <b>'PDF로 저장'</b>을 골라 주세요 · 배경 그래픽을 켜면 색이 그대로 나와요</p>
+  </div>
+
+  <div class="mp-sheets">
+
+    <!-- ② 표지 (1면) -->
+    <article class="mp-sheet mp-cover">
+      <div class="mp-topline"><span>가족 신문 합본호</span><span>{{ month|date:"Y년 n월" }}</span><span>값 · 사랑 한 스푼</span></div>
+      <div class="mp-flag">
+        <span class="mp-ear">{{ month|date:"n" }}월<br>합본호</span>
+        <h2 class="mp-nameplate">{{ paper_name }}</h2>
+        <span class="mp-ear">생후<br>{{ age_from }}~{{ age_to }}일</span>
+      </div>
+      <div class="mp-dateline"><span>{{ month|date:"Y년 n월호" }}</span><span>신문 {{ papers|length }}부 · 첫 순간 {{ firsts|length }}번</span><span>발행 · {{ child_name }}네 가족</span></div>
+
+      <h3 class="mp-cover-head">한 달 동안 {{ papers|length }}번의 하루를<br>신문에 담았습니다</h3>
+      <figure class="mp-photo mp-cover-photo">
+        <div class="photo-empty">이달의 사진<br><small>예시</small></div>
+        <figcaption>▲ {{ month|date:"n" }}월의 {{ child_name }} (베스트 컷 중 한 장)</figcaption>
+      </figure>
+
+      <div class="mp-cover-grid">
+        <section>
+          <h4 class="mp-bar">이달의 기사</h4>
+          <ol class="mp-toc">
+            {% for p in papers %}
+              <li>
+                <span class="mp-toc-day">{{ p.day|date:"n.j" }} ({{ p.weekday }})</span>
+                <span class="mp-toc-title">{% if p.news.first %}<em class="mp-extra">호외</em>{% endif %}{{ p.news.headline }}{% if not p.news.sent_at %} <em class="mp-draft">초안</em>{% endif %}</span>
+                <span class="mp-toc-page">{{ p.page }}면</span>
+              </li>
+            {% endfor %}
+          </ol>
+        </section>
+        <section>
+          <h4 class="mp-bar">이달의 특종</h4>
+          {% if firsts %}
+            <ul class="mp-scoops">
+              {% for f in firsts %}<li><b>{{ f.name }}</b><span>{{ f.day|date:"n월 j일" }}</span></li>{% endfor %}
+            </ul>
+          {% else %}
+            <p class="mp-none">이달은 아직 첫 순간이 없어요</p>
+          {% endif %}
+        </section>
+      </div>
+
+      <div class="mp-foot"><span>{{ paper_name }} · 가족 한정 · 외부 공유 없음</span><span>사진은 예시 · 기사는 AI 초안을 부모가 고친 글</span><span>1면</span></div>
+    </article>
+
+    <!-- ③ 신문 1부 = 1쪽 -->
+    {% for p in papers %}
+      <article class="mp-sheet mp-paper{% if not p.news.then and not p.news.series %} is-big-photo{% endif %}">
+        {% if not p.news.sent_at %}<span class="mp-draft-stamp">초안</span>{% endif %}
+        <div class="mp-topline"><span>{% if p.news.first %}호외 · {{ p.news.first }} 특별판{% else %}오늘의 가족 소식{% endif %}</span><span>{{ child_name }}네 가족 발행</span><span>값 · 사랑 한 스푼</span></div>
+        <div class="mp-flag">
+          {% if p.news.first %}<span class="mp-seal" aria-label="호외">號外</span>{% else %}<span class="mp-ear">제{{ p.issue_no }}호</span>{% endif %}
+          <h2 class="mp-nameplate">{{ paper_name }}</h2>
+          <span class="mp-ear">생후<br>{{ p.issue_no|add:1 }}일</span>
+        </div>
+        <div class="mp-dateline"><span>{{ p.day|date:"Y년 n월 j일" }} {{ p.weekday }}요일</span><span>제{{ p.issue_no }}호</span><span>{% if p.news.sent_at %}가족에게 보냄 {{ p.news.sent_at }}{% else %}아직 안 보냄{% endif %}</span></div>
+
+        <h3 class="mp-headline">{{ p.news.headline }}</h3>
+
+        <figure class="mp-photo">
+          <div class="photo-empty">오늘의 사진<br><small>예시</small></div>
+          <figcaption>▲ {{ p.news.caption }}</figcaption>
+        </figure>
+
+        <div class="mp-body">
+          {% for para in p.news.body %}<p{% if forloop.first %} class="mp-first"{% endif %}>{{ para }}</p>{% endfor %}
+        </div>
+
+        <div class="mp-bottom">
+          <section class="mp-stats">
+            <h4 class="mp-bar">오늘의 지표</h4>
+            <table>
+              {% for n in p.numbers %}<tr><th>{{ n.label }}</th><td>{{ n.value }}{{ n.unit }}</td></tr>{% endfor %}
+            </table>
+          </section>
+          {% if p.news.then %}
+            <section class="mp-then">
+              <h4 class="mp-bar">그때 오늘 · {{ p.news.then.label }}</h4>
+              <div class="mp-then-row">
+                <div class="photo-empty">{{ p.news.then.day|date:"Y.m.d" }}<br><small>예시</small></div>
+                <p>{{ p.news.then.text }}<small>사진 · {{ p.news.then.by }}</small></p>
+              </div>
+            </section>
+          {% endif %}
+          {% if p.news.series %}
+            <section class="mp-series">
+              <h4 class="mp-bar">연재 · {{ p.news.series.title }}</h4>
+              <ol>
+                {% for s in p.news.series.items %}<li><b>{{ s.no }}화 · {{ s.day }}</b> {{ s.text }}</li>{% endfor %}
+              </ol>
+            </section>
+          {% endif %}
+        </div>
+
+        <div class="mp-foot"><span>{{ paper_name }} · 가족 한정 · 외부 공유 없음</span><span>{{ p.day|date:"Y.m.d" }}</span><span>{{ p.page }}면</span></div>
+      </article>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

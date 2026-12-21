@@ -84,10 +84,24 @@ def parse(img):
             nxt=[t for t in toks if t['x']>vx and re.fullmatch(r'[0-6]',t['t'])]
             ocr2.G=P; cl=int(nxt[0]['t']) if nxt else TESS_CLS(r['y'],vx)
             num=0.0 if val.startswith('<') else float(val)
+            read=cl is not None                      # Class 글자를 읽었나 (막대 양식 알아보기용)
             if cl is None: cl=cls_of(num); why.append('Class 못 읽어 수치로 계산')
             elif cls_of(num)!=cl: why.append('수치와 Class 안 맞음')
-            out[code]=dict(val=val,cls=cl,check=bool(why),why=';'.join(why))
+            out[code]=dict(val=val,cls=cl,check=bool(why),why=';'.join(why),num=num,read=read)
+    bar_form(out)
     return out
+
+CLASS_WHY=('Class 못 읽어 수치로 계산','수치와 Class 안 맞음')
+def bar_form(out):
+    """막대 그래프 양식: Class 글자를 읽은 줄이 절반이 안 되면 Class는 수치로 계산
+    (Class는 kU/L 구간으로 정해짐). 두 엔진 수치가 다르면 '확인 필요'는 그대로 둠"""
+    rows=[o for o in out.values() if o['val'] is not None]
+    if not rows or sum(o['read'] for o in rows) >= len(rows)/2: return False
+    for o in rows:
+        o['cls']=cls_of(o['num'])
+        why=[w for w in o['why'].split(';') if w and w not in CLASS_WHY]
+        o['why']=';'.join(why); o['check']=bool(why)
+    return True
 WHY=[]
 def evaluate(img,gt):
     r=parse(img); n=len(gt); s=dict(n=n,found=0,val=0,cls=0,check=0,silent=0)

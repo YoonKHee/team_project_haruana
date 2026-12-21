@@ -19,8 +19,6 @@
   --box: #F8F9F5;           /* 회색 상자 */
   --line: #E0E4DB;          /* 구분선 1px */
   --film: #2C3A25;          /* 필름 소품 (예외 색) */
-  --film-hole: #EFE9DC;
-  --film-text: #E8E1D0;
 
   --font-title: 'Pretendard', sans-serif;   /* 팀 공통 base: Pretendard (base.html 이 글꼴을 불러옴) */
   --font-body: 'Pretendard', sans-serif;
@@ -45,22 +43,9 @@
   border-bottom: 2px solid var(--sage);
 }
 
-/* 2. ①~④ 베스트 컷 카드 */
-.hero {
-  position: relative;
-  display: grid;
-  grid-template-columns: 220px 1fr;
-  gap: 28px;
-  padding: 24px 28px;
-  background-color: var(--box);
-  /* 모눈 점 무늬 (스크랩북 종이 느낌) */
-  background-image: radial-gradient(var(--line) 1px, transparent 1px);
-  background-size: 14px 14px;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-}
+/* 공통 소품: 폴라로이드 · 빈 사진 자리 · 테이프 · 티켓 (A03 · A03-1 · A04 · A08 · A06 이 같이 씀) */
 
-/* ① 폴라로이드 */
+/* 폴라로이드 */
 .polaroid {
   position: relative;
   margin: 0;
@@ -84,12 +69,10 @@
 }
 
 /* 사진은 블록으로 (아래 빈 틈 없애기) */
-.polaroid img,
-.frame img { display: block; }
+.polaroid img { display: block; }
 
 /* 사진이 없을 때 빈 자리 (실제 아기 사진 대신) */
-.photo-empty,
-.frame-empty {
+.photo-empty {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -113,46 +96,6 @@
   transform: rotate(4deg);
 }
 
-.hero-text { align-self: center; }
-.hero-text .label {
-  margin: 0 0 6px;
-  font-family: var(--font-title);
-  font-weight: 700;
-  font-size: 14px;
-  color: var(--deep-green);
-}
-.hero-text h2 {
-  margin: 0 0 18px;
-  font-family: var(--font-title);
-  font-weight: 700;
-  font-size: 20px;
-  line-height: 1.45;
-}
-
-/* ③ 첫 순간 도장 (원형 테두리) */
-.stamp {
-  position: absolute;
-  top: 18px;
-  right: 24px;
-  width: 84px;
-  height: 84px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid var(--deep-green);
-  border-radius: 50%;
-  color: var(--deep-green);
-  transform: rotate(-8deg);
-}
-.stamp span {
-  font-family: var(--font-title);
-  font-weight: 700;
-  font-size: 14px;
-  border-bottom: 1px solid var(--deep-green);
-}
-.stamp strong { font-size: 16px; margin-top: 2px; }
-
 /* ④ 오늘 숫자 (티켓 모양) */
 .ticket {
   position: absolute;
@@ -172,7 +115,7 @@
 .ticket dt { font-size: 14px; color: var(--gray-green); }
 .ticket dd { margin: 2px 0 0; font-size: 16px; font-weight: 700; }
 
-/* 3. ⑤ 이번 달 필름 */
+/* 구역 제목 줄 (제목 + 작은 설명) */
 .section-head {
   display: flex;
   justify-content: space-between;
@@ -192,43 +135,6 @@
   font-size: 15px;
   color: var(--gray-green);
 }
-
-.film {
-  display: flex;
-  gap: 6px;
-  padding: 18px 8px;
-  overflow-x: auto;     /* 사진 있는 날이 많으면 옆으로 넘김 */
-  width: 0;             /* 필름이 길어도 가운데 칸 폭을 넘지 않게 */
-  min-width: 100%;
-  box-sizing: border-box;   /* 안쪽 여백까지 폭에 포함 */
-  background-color: var(--film);
-  /* 위 · 아래 필름 구멍 */
-  background-image:
-    repeating-linear-gradient(90deg, var(--film-hole) 0 8px, transparent 8px 16px),
-    repeating-linear-gradient(90deg, var(--film-hole) 0 8px, transparent 8px 16px);
-  background-size: 100% 6px, 100% 6px;
-  background-position: 0 5px, 0 calc(100% - 5px);
-  background-repeat: no-repeat;
-  border-radius: 6px;
-}
-.frame {
-  flex: 1 0 100px;     /* 칸이 적으면 늘어나서 채우고, 많으면 옆으로 넘김 */
-  border: 2px solid transparent;
-}
-.frame img,
-.frame .frame-empty {
-  width: 100%;
-  height: 80px;
-  object-fit: cover;
-}
-.frame.is-today { border-color: var(--film-text); }   /* 오늘 칸 표시 */
-.frame-cap {
-  display: block;
-  padding: 4px 2px 0;
-  font-size: 14px;
-  color: var(--film-text);
-}
-.film-none { margin: 0; color: var(--film-text); }
 
 /* 4. ⑥ 자동 정리 메모 */
 .note {
@@ -250,54 +156,6 @@
   transform: rotate(-2deg);
 }
 .note p { margin: 4px 0 0; line-height: 1.6; }
-
-/* 5. ⑦ 메뉴 탭 (폴더 탭 모양, 3칸 × 2줄) */
-.folder-menu {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 18px 10px;      /* 위 탭이 보이도록 세로 간격을 더 줌 */
-  margin-top: 10px;
-}
-.folder {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 50px;
-  padding: 10px 16px;
-  background: var(--box);
-  border: 1px solid var(--line);
-  border-radius: 0 9px 9px 9px;
-}
-/* 폴더 위쪽 탭 */
-.folder::before {
-  content: '';
-  position: absolute;
-  top: -10px;
-  left: -1px;
-  width: 64px;
-  height: 11px;       /* 1px 더 길게 → 폴더 윗선을 덮어서 한 덩어리로 보임 */
-  background: inherit;
-  border: 1px solid var(--line);
-  border-bottom: none;
-  border-radius: 6px 6px 0 0;
-}
-.folder.is-soft { background: var(--soft-green); border-color: var(--sage); }
-.folder.is-soft::before { border-color: var(--sage); }
-
-.folder-icon {
-  width: 22px;
-  text-align: center;
-  font-size: 18px;
-  color: var(--deep-green);
-}
-.folder strong {
-  display: block;
-  font-family: var(--font-title);
-  font-weight: 700;
-  font-size: 16px;
-}
-.folder small { font-size: 14px; color: var(--gray-green); }
 
 .footnote {
   margin: 0;
@@ -493,60 +351,6 @@
 
 /* ⑤ 다 올렸어요 */
 .done-row { display: flex; justify-content: flex-end; }
-
-/* ─────────────────────────────────────────────
-   A01 베스트 컷 3장 버전 (.hero-three)
-   ───────────────────────────────────────────── */
-.hero.hero-three {
-  display: block;           /* 2칸 그리드 대신 위→아래로 쌓기 */
-  padding: 20px 26px 22px;
-}
-.hero-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-}
-.hero-three .hero-text h2 { margin: 0; font-size: 18px; line-height: 1.45; }
-.hero-three .stamp {        /* 위 제목 줄 오른쪽에 놓기 */
-  position: static;
-  width: 72px;
-  height: 72px;
-  flex: 0 0 auto;
-}
-.polaroid-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 22px;
-  margin: 14px 6px 0;
-}
-/* 3장을 조금씩 다른 각도로 (스크랩북 느낌, 움직임 없음) */
-.polaroid-row .polaroid:nth-child(1) { transform: rotate(-3deg); }
-.polaroid-row .polaroid:nth-child(2) { transform: rotate(1.5deg); }
-.polaroid-row .polaroid:nth-child(3) { transform: rotate(-1deg); }
-.polaroid-row .polaroid { padding: 9px 9px 8px; }
-.polaroid-row figcaption {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 7px;
-  font-size: 14px;
-}
-.swap {
-  color: var(--deep-green) !important;
-  font-weight: 600;
-  border-bottom: 1px solid var(--sage);
-}
-.hero-head { align-items: center; }
-.hero-side {                 /* 제목 줄 오른쪽: 숫자 + 도장 */
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.hero-three .ticket {
-  position: static;
-  display: flex;
-}
-.hero-three .ticket dt { white-space: nowrap; }   /* 숫자 이름이 두 줄로 꺾이지 않게 */
-.hero-three .ticket > div { padding: 0 12px; }
 
 /* ─────────────────────────────────────────────
    A08 확인이 필요한 사진
@@ -1780,7 +1584,6 @@
 /* A06 사진 바꾸기: '가족 모두'가 아닌 사진은 고를 수 없음 */
 .pick-cell.is-locked { cursor: not-allowed; }
 .pick-cell.is-locked .photo-empty { opacity: 0.45; background: var(--box); }
-
 
 /* 선 아이콘 기본 크기 (공통 base 의 svg 24px 규칙보다 우선 · 화면별로 아래에서 다시 정함) */
 .album-page .ah-svg { width: 1.15em; height: 1.15em; }

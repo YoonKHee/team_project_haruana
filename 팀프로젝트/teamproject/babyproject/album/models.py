@@ -251,13 +251,17 @@
 #         'PhotoGroup',
 #         on_delete=models.SET_NULL, # 묶음이 지워져도 사진은 남김
 #         null=True, blank=True,
-#         related_name='photos,'     # photo_group.photos.all()
+#         related_name='photos'     # photo_group.photos.all()
 #     )
 
 #     # 베스트컷 계산용 값 (화면에 표시 안 함)
 #     sharpness = models.FloatField(null=True, blank=True) # 선명도 ( 라플라시안 분산 )
 #     face_score = models.FloatField(null=True, blank=True)  # 얼굴점수
 #     feature_file = models.CharField(max_length=200, blank=True) # CNN특징, .npy 경로
+
+#     file_hash = models.CharField(max_length=64, db_index=True, blank=True)  # 파일 지문 예) 'a3f5…'(64자) · 완전 중복 막기
+#     dhash = models.CharField(max_length=16, blank=True)                      # 사진 지문 예) 'f0e1c3a2b4d59687' · 비슷한 사진 1차 비교
+
 
 #     # 업로드 검사
 #     review_status = models.CharField(max_length=10 , choices=REVIEW_CHOICES,default='checking')

@@ -127,13 +127,15 @@ document.addEventListener('DOMContentLoaded', function () {
     </div>
   </div>
 
+  {% if message %}<p class="pd-msg" role="status">{{ message }}</p>{% endif %}   <!-- '이 사진을 대표로' 누른 뒤 한 번만 -->
+
   <!-- ⑤ 같이 묶인 사진 (제목 줄 오른쪽: 이 사진을 대표로 — 부모만, 지금 사진이 대표가 아닐 때) -->
   <div class="section-head group-head">
     <h3>같이 묶인 사진 <small>비슷한 사진 {{ group|length }}장 · ★가 대표 사진</small></h3>
     {% if is_parent and photo.no != group_best.no %}
       <form method="post" class="make-best">
         {% csrf_token %}
-        <input type="hidden" name="make_best" value="{{ photo.public_id }}">
+        <input type="hidden" name="make_best" value="{{ photo.public_id }}">   {# 서버: 세션에 대표 번호 저장 → 앨범 홈 · 달력에도 반영 #}
         <small>앨범 홈 · 달력의 베스트 컷도 바뀌어요</small>
         <button type="submit" class="btn btn-primary btn-small">이 사진을 대표로</button>
       </form>

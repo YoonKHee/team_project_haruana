@@ -161,9 +161,12 @@ document.addEventListener('DOMContentLoaded', function () {
       <span class="stage-tip">결과지 네 모서리를 틀 안에 맞춰 주세요</span>
       <div class="guide-frame" id="guide-frame" aria-hidden="true">
         <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
-        <div class="paper-sample">
+        <div class="paper-sample">   {# A4 세로 비율(1 : 1.414)로 그린 예시 결과지 · 글자는 줄 모양으로만 #}
           <b>알레르기 검사 결과</b><em>예시</em>
-          {% for i in "123456" %}<span></span>{% endfor %}
+          <i class="ps-info"></i><i class="ps-info ps-short"></i>   {# 병원 · 이름 · 날짜 자리 #}
+          <i class="ps-head"></i>                                    {# 표 머리줄 #}
+          {% for i in "1234567890" %}<span></span>{% endfor %}       {# 재료 · 수치 · Class 줄 10개 #}
+          <i class="ps-foot"></i>                                    {# 아래 안내 문구 자리 #}
         </div>
       </div>
       <ul class="up-previews" id="up-previews" hidden></ul>

@@ -12,4 +12,7 @@ urlpatterns = [
     path('manual/', views.result_manual, name='manual'),   # B04 직접 입력 → /allergy/manual/ · 빠진 재료 추가는 ?to=<결과 UUID>
     path('reaction/', views.reaction_new, name='reaction'),   # B05 반응 기록 · 응급 안내 → /allergy/reaction/
     path('clinic/', views.clinic_summary, name='clinic'),   # B06 진료 갈 때 보여주기 → /allergy/clinic/ · 기간 ?period=3|6|all
+    path('tests/', views.test_list, name='tests'),   # 검사 기록 목록 → /allergy/tests/
+    path('reactions/', views.reaction_list, name='reactions'),   # 반응 기록 목록 → /allergy/reactions/ · 재료 ?food=땅콩
+    path('excluded/', views.excluded_edit, name='excluded'),   # 쉬는 재료 고치기 → /allergy/excluded/
 ]

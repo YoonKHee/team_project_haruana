@@ -1,0 +1,107 @@
+{% extends "home/base.html" %}
+{% comment %}
+  검사 기록 목록  (주소: /allergy/tests/ · B01 '최근 검사 · 자세히 ›' 에서 옴)
+  ① 재료별 비교표 (최근 검사 3건까지 · Class 색 + 숫자 · 올라간 칸은 ▲)
+  ② 검사 카드 (최근 순) → 누르면 그 자리에서 펼쳐 재료 · 수치 · Class 표 (<details>, JS 없음)
+  ③ 오른쪽 위 '+ 결과지 올리기'(B02) · 아래 '진료 갈 때 보여주기'(B06) · 참고용 문구 · 119 띠
+  - 표시만 하고 "피하세요" 같은 지침은 쓰지 않음
+{% endcomment %}
+{% block title %}mompa(맘빠) | 검사 기록{% endblock %}
+
+{% block extra_css %}
+{% include 'allergy/_style.html' %}
+{% endblock %}
+
+{% block content %}
+<section class="allergy-page al-list">
+
+  <div class="al-head">
+    <div class="al-title">
+      <a href="{% url 'allergy:home' %}" class="back-btn" aria-label="알레르기 홈으로 돌아가기">‹</a>
+      <div>
+        <h2>검사 기록</h2>
+        <p>지난 검사와 Class를 나란히 비교해요</p>
+      </div>
+    </div>
+    <a href="{% url 'allergy:upload' %}" class="upload-btn">  {# B02 결과지 올리기 #}
+      <span class="upload-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='upload' %}</span>
+      <span><strong>결과지 올리기</strong><small>사진 · PDF · 직접 입력</small></span>
+    </a>
+  </div>
+
+  {# ① 재료별 비교 (검사 2건 이상일 때만) #}
+  {% if compare_cols %}
+    <div class="ls-card">
+      <h3>재료별 비교</h3>
+      <p class="ls-sub">같은 재료의 Class가 어떻게 바뀌었는지 보여요 · 올라간 칸은 ▲ 표시</p>
+      <div class="ls-scroll">
+        <table class="ls-cmp">
+          <thead>
+            <tr>
+              <th scope="col">재료</th>
+              {% for t in compare_cols %}<th scope="col">{{ t.day|date:"m.d" }}<small>{{ t.kind }}</small></th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in compare_rows %}
+              <tr>
+                <th scope="row">{{ row.name }}</th>
+                {% for c in row.cells %}
+                  <td>
+                    {% if c.klass is None %}<span class="ls-none" aria-label="검사 안 함">—</span>
+                    {% else %}<span class="ls-k c{{ c.klass }}">{{ c.klass }}</span>{% if c.up %}<span class="ls-up" aria-label="앞 검사보다 올라감">▲</span>{% endif %}{% endif %}
+                  </td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+
+  {# ② 검사 카드 (누르면 펼침) #}
+  <div class="ls-card">
+    <h3>검사 {{ tests|length }}건</h3>
+    <p class="ls-sub">누르면 그 검사의 재료 · 수치를 봐요</p>
+    {% if tests %}
+      <div class="ls-items">
+        {% for t in tests %}
+          <details class="ls-item"{% if forloop.first %} open{% endif %}>
+            <summary class="ls-test">
+              <b class="ls-day">{{ t.day|date:"Y.m.d" }}</b>
+              <span>
+                {{ t.kind }} · 재료 {{ t.items|length }}개{% if t.positive %} <span class="ls-pos">양성 {{ t.positive }}</span>{% endif %}
+                <small>{{ t.source }}</small>
+              </span>
+              <span class="ls-go" aria-hidden="true"></span>
+            </summary>
+            <div class="ls-body">
+              <table class="ls-res">
+                <thead><tr><th scope="col">재료</th><th scope="col">수치 (kU/L)</th><th scope="col">Class</th></tr></thead>
+                <tbody>
+                  {% for it in t.items %}
+                    <tr>
+                      <th scope="row">{{ it.name }}</th>
+                      <td>{{ it.value }}</td>
+                      <td><span class="ls-k c{{ it.klass }}">{{ it.klass }}</span>{% if it.klass >= positive_from %}<span class="ls-pos-text">양성</span>{% endif %}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+              <a href="#" class="ls-del" data-placeholder="검사 지우기는 추후 연결돼요.">이 검사 지우기 (휴지통 7일)</a>
+            </div>
+          </details>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="ls-empty">아직 올린 검사가 없어요. 오른쪽 위 '결과지 올리기'로 시작해요.</p>
+    {% endif %}
+  </div>
+
+  <a href="{% url 'allergy:clinic' %}" class="ls-clinic">진료 갈 때 보여주기 ›</a>   {# B06 #}
+  <p class="al-note ls-foot">Class는 검사지 기준 참고용이에요 · 진단이 아니에요 · 꼭 전문의와 상담해요</p>
+
+  {% include 'allergy/_emergency.html' %}
+</section>
+{% endblock %}

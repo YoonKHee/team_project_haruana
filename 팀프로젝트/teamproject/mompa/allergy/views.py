@@ -16,6 +16,20 @@ logger = logging.getLogger(__name__)
 
 
 # ─────────────────────────────────────────────
+# 이 파일 읽는 법 (12/21 · 화면용 views → 모델 연결은 직접 씀)
+# - EXAMPLE_… 로 시작하는 값   = 화면 확인용 예시 데이터 → 모델 연결 후 지우고 DB 조회로 바꿈
+# - request.session[...] 저장  = 모델 전 임시 저장 (쉬는 재료 · B04 직접 입력 · 저장 뒤 안내) → DB 저장으로 바꿈
+#   (저장 뒤 '한 번만 보여 줄 안내'(allergy_saved · allergy_excluded_msg)는 세션 그대로 써도 됨 → Django messages 로 바꿔도 됨)
+# - 함수마다 위 '✍ 직접 쓸 부분' = 모델 연결 때 할 일 (순서대로) + 예시 코드
+# - 그대로 두는 것: 입력 검사 함수(check_…) · Class 계산(value_to_class) · 119 규칙(emergency_names) · CSV 읽기
+#
+# 권한 (앨범과 같은 공통 함수 · album 쪽 '이 파일 읽는 법' 참고)
+#   child = get_child(request) · 결과지 · 수치 · 반응 기록 = 부모만 (is_parent 아니면 403)
+#   쉬는 재료 '이름'만 = 가족 중 perm_allergy_view=True 인 사람도 봄 (고치기는 부모만)
+# 모델 이름 (12/18 설계): Allergen · Symptom · AllergyTest · AllergyResult · Reaction · ExcludedFood
+# ─────────────────────────────────────────────
+
+# ─────────────────────────────────────────────
 # 팀 공통 base.html(home/base.html) 계약 값
 # - show_sidebar: 오른쪽 아이 프로필 · 오늘의 육아 요약 / is_logged_in · has_child: 헤더 · 오른쪽 상태
 # - 지금은 시연값 → 인증이 붙으면 서버에서 실제 로그인 · 아이 접근 권한으로 바꿈
@@ -37,7 +51,7 @@ def render_page(request, template, context, **base):
 # - 화면을 조각(_xxx.html)으로 나눠 둠 → 나중에 다른 화면에 AJAX 로 끼워 넣을 때 조각만 돌려주면 됨
 # - 응급 안내는 정해진 규칙(119)으로만, AI 가 판단하지 않음
 # - 지금은 예시 데이터로 화면 모양만 확인
-# (모델 연결 후: TestResult · Reaction · ExcludedFood(reason, start_date) 조회, 권한은 child__member=request.user)
+# (모델 연결 후: AllergyTest · Reaction · ExcludedFood(reason, start_date) 조회, 권한은 부모 · 가족 확인 함수로)
 # ─────────────────────────────────────────────
 
 # 쉬는 재료 이유 (ExcludedFood.reason 자리)
@@ -52,20 +66,105 @@ EMERGENCY_SIGNS = ['숨쉬기 힘들어하거나 쌕쌕거려요', '입술이 �
 
 # 예시 데이터
 EXAMPLE_RECENT_TEST = {'day': date(2026, 11, 20), 'kind': '혈액 검사', 'positive': 2}
-EXAMPLE_RECENT_REACTION = {'day': date(2026, 12, 13), 'food': '땅콩', 'symptom': '입 주변 발진'}
+EXAMPLE_RECENT_REACTION = {'day': date(2026, 12, 18), 'food': '땅콩버터 빵', 'symptom': '입 주변 발진'}
+# 예시 쉬는 재료 (excluded_food 표 자리)
+#   id: 주소 · 버튼에 쓰는 값 (public_id 자리, 예) '3f2a…' UUID 글자)
+#   detail: 이유 한 줄 (예) 'Class 3' · '입 주변 발진')   source: 처음 넣은 곳 (예) '2026.11.20 혈액 검사')
+#   start: 쉬기 시작한 날 · end: 다시 먹기 시작한 날 (None 이면 지금 쉬는 중)
+def _ex_id(key):
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, 'haruana-example-excluded/' + key))
+
+
 EXAMPLE_EXCLUDED = [
-    {'name': '달걀흰자', 'reason': 'test', 'detail': 'Class 3', 'start': date(2026, 11, 20)},
-    {'name': '우유', 'reason': 'test', 'detail': 'Class 2', 'start': date(2026, 11, 20)},
-    {'name': '땅콩', 'reason': 'reaction', 'detail': '입 주변 발진', 'start': date(2026, 12, 13)},
+    {'id': _ex_id('egg-white'), 'name': '달걀흰자', 'reason': 'test', 'detail': 'Class 3', 'memo': '',
+     'source': '2026.11.20 혈액 검사', 'start': date(2026, 11, 20), 'end': None},
+    {'id': _ex_id('milk'), 'name': '우유', 'reason': 'test', 'detail': 'Class 2', 'memo': '',
+     'source': '2026.11.20 혈액 검사', 'start': date(2026, 11, 20), 'end': None},
+    {'id': _ex_id('peanut'), 'name': '땅콩', 'reason': 'reaction', 'detail': '입 주변 발진', 'memo': '',
+     'source': '2026.12.13 반응 기록', 'start': date(2026, 12, 13), 'end': None},
+    {'id': _ex_id('soy'), 'name': '대두', 'reason': 'test', 'detail': 'Class 2', 'memo': '',
+     'source': '2026.10.30 혈액 검사', 'start': date(2026, 10, 30), 'end': date(2026, 12, 10)},
 ]
 
+# 모델 전까지는 고친 내용을 세션에 둠 (브라우저마다 따로 · 서버를 다시 켜도 쿠키에 남음)
+EXCLUDED_SESSION_KEY = 'allergy_excluded'
+EXCLUDED_NAME_MAX = 20       # B01 추가 창 · B03 표 이름칸과 같은 길이
+EXCLUDED_MEMO_MAX = 100
 
+
+# ✍ 모델 연결 후 excluded_all · excluded_save · excluded_add 는 지우고 ExcludedFood 로
+#   excluded_all  → ExcludedFood.objects.filter(child=child).order_by('start_date')
+#   excluded_now  → 위에 .filter(end_date__isnull=True)  (B01 · B03 · B05 · B06 이 그대로 부름 → 안의 몸통만 바꾸면 됨)
+#   excluded_add  → 같은 이름이 쉬는 중이면 넣지 않기 (name_key 로 비교)
+#                   ExcludedFood.objects.create(child=child, created_by=request.user, name=…, reason=…,
+#                                               start_date=…, detail=…, source_test=…, source_reaction=…)
+#   ※ 화면이 쓰는 칸 중 12/18 설계에 없는 것: memo (메모 100자) · public_id (버튼이 고를 때 쓰는 값)
+#      → models.py ExcludedFood 에 추가 권장:
+#        public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+#        memo = models.CharField(max_length=100, blank=True)
+#   source(처음 넣은 곳) 글자는 source_test / source_reaction 에서 만들어 보여 줌 (예) '2026.11.20 혈액 검사')
+def excluded_all(request):
+    """쉬는 재료 전체 (지난 것 포함) · 세션에 고친 게 있으면 그것, 없으면 예시
+    (모델 연결 후: ExcludedFood.objects.filter(child=…) · 권한은 부모만 고침)"""
+    saved = request.session.get(EXCLUDED_SESSION_KEY)
+    if saved is None:
+        return [dict(f) for f in EXAMPLE_EXCLUDED]
+    return [dict(f, start=date.fromisoformat(f['start']), end=date.fromisoformat(f['end']) if f['end'] else None)
+            for f in saved]
+
+
+def excluded_save(request, items):
+    """세션에 저장 (날짜는 글자로 바꿔 넣음: 세션은 JSON 이라 date 를 못 담음)"""
+    request.session[EXCLUDED_SESSION_KEY] = [
+        dict(f, start=f['start'].isoformat(), end=f['end'].isoformat() if f['end'] else None) for f in items]
+
+
+def excluded_now(request):
+    """지금 쉬는 재료만 (end 가 없는 것) + 이유 이름 · B01 · B03 · B05 · B06 이 같이 씀"""
+    reason_names = dict(REASONS)
+    return [dict(f, reason_name=reason_names.get(f['reason'], '기타')) for f in excluded_all(request) if not f['end']]
+
+
+def excluded_add(request, name, reason, start, detail='', source='직접 넣음'):
+    """쉬는 재료 1개 추가 · 이미 쉬는 중인 같은 이름이면 넣지 않고 False"""
+    items = excluded_all(request)
+    if any(name_key(f['name']) == name_key(name) and not f['end'] for f in items):
+        return False
+    items.append({'id': str(uuid.uuid4()), 'name': name, 'reason': reason if reason in dict(REASONS) else 'etc',
+                  'detail': detail, 'memo': '', 'source': source, 'start': start, 'end': None})
+    excluded_save(request, items)
+    return True
+
+
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   1) 부모만 (가족은 쉬는 재료 이름만 보는 다른 화면 · 지금 #family-view 미리보기)
+#   2) recent_test = AllergyTest.objects.filter(child=child, deleted_at=None, status='done').order_by('-test_date').first()
+#      양성 수 = recent_test.results.filter(klass__gte=POSITIVE_FROM).count()   (related_name 은 models.py 에 맞춤)
+#   3) recent_reaction = Reaction.objects.filter(child=child, deleted_at=None).order_by('-occurred_at').first()
+#   4) 추가 POST: excluded_add(...) 그대로 (함수 몸통만 DB 로 바뀜)
+#      B03 · B05 뒤 '추가할까요?'는 source_test / source_reaction 을 같이 넣기 (세션 allergy_saved 에 id 를 담아 두기)
 def allergy_home(request):
     if request.method == 'POST':
-        # 쉬는 재료 추가 (#add-food · B03 저장 후 #add-ask) → (모델 연결 후) ExcludedFood 저장
+        # 쉬는 재료 추가 → (모델 연결 후) ExcludedFood 저장 · 지금은 세션
+        today = date.today()
+        if request.POST.getlist('ask_name'):
+            # B03 · B05 저장 후 '쉬는 재료에 추가할까요?' (#add-ask) → 이유는 검사 양성 / 반응 있음
+            reason = request.POST.get('ask_reason', 'etc')
+            for name in request.POST.getlist('ask_name')[:MANUAL_MAX_ROWS]:
+                name = name.strip()[:EXCLUDED_NAME_MAX]
+                if name:
+                    excluded_add(request, name, reason, today, source='B03 결과 저장' if reason == 'test' else 'B05 반응 기록')
+        else:
+            # B01 '+ 재료 추가' 창 (#add-food) · 날짜가 틀리거나 앞날이면 오늘로
+            name = request.POST.get('name', '').strip()[:EXCLUDED_NAME_MAX]
+            try:
+                start = min(date.fromisoformat(request.POST.get('start_date', '')), today)
+            except ValueError:
+                start = today
+            if name:
+                excluded_add(request, name, request.POST.get('reason', 'etc'), start)
         return redirect('allergy:home')
-    reason_names = dict(REASONS)
-    excluded = [dict(f, reason_name=reason_names[f['reason']]) for f in EXAMPLE_EXCLUDED]
+    excluded = excluded_now(request)
     context = {
         'recent_test': EXAMPLE_RECENT_TEST,
         'recent_reaction': EXAMPLE_RECENT_REACTION,
@@ -111,6 +210,13 @@ def check_upload_files(files):
     return errors
 
 
+# ✍ 직접 쓸 부분 (모델 연결 후 · OCR 노트북 코드가 오면)
+#   1) 부모만
+#   2) POST 검사는 check_upload_files 그대로
+#   3) 원본은 디스크에 저장하지 않음: 메모리에서 읽기 → EXIF 지우기 → 이름 · 생년월일 · 등록번호 가린 사본만 masked_file 로
+#   4) test = AllergyTest.objects.create(child=child, created_by=request.user, kind=…, source='photo', status='reading')
+#   5) OCR 은 뒤에서 (우리 서버 안에서만 · 외부 AI · 클라우드로 안 보냄) → 다 읽으면 AllergyResult 줄들 (needs_check=흐린 줄)
+#      → status='check' → B03 으로: redirect('allergy:result', public_id=test.public_id)
 def result_upload(request):
     errors = []
     if request.method == 'POST':
@@ -140,7 +246,7 @@ def result_upload(request):
 # ⑤ 빠진 재료 추가 (B04 직접 입력)   ⑥ 확인했어요 · 저장 → B01 (새 양성 재료가 있으면 쉬는 재료에 추가할지 한 번 물음)
 # - 부모가 확인한 값만 저장 (OCR 값을 그대로 저장하지 않음)
 # - 결과지 글자는 우리 서버 안에서만 읽음 (외부 AI · 클라우드로 보내지 않음)
-# (모델 연결 후: TestResult(public_id, child, day, kind, masked_image) + TestItem(name, value, unit, klass, checked))
+# (모델 연결 후: AllergyTest(public_id, child, test_date, kind, masked_file, status) + AllergyResult(item_name, value, klass, needs_check, edited))
 # ─────────────────────────────────────────────
 # Class 기준 (ImmunoCAP 등 많이 쓰는 기준 · kU/L) — 검사 기기마다 조금 다를 수 있어 참고용
 CLASS_RANGES = [
@@ -214,6 +320,12 @@ def check_result_items(post):
     return items, errors
 
 
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   1) test = get_object_or_404(AllergyTest, public_id=public_id, child=child, deleted_at=None) · 부모만
+#   2) 화면 줄 = test 의 AllergyResult 들 (item_name · value · klass · needs_check → 화면의 unsure)
+#   3) 저장 POST: check_result_items 그대로 검사 → 줄 다시 저장 (부모가 고친 줄은 edited=True)
+#      → test.status='done' → 새 양성 재료는 세션 allergy_saved['ask'] 로 B01 에서 '추가할까요?'
+#   4) 이미 쉬는 재료 = excluded_now(request) 그대로
 def result_check(request, public_id):
     result = find_result(request, public_id)
     if result is None:
@@ -228,9 +340,9 @@ def result_check(request, public_id):
             store = request.session.get(MANUAL_SESSION_KEY, {})
             if store.pop(str(public_id), None) is not None:
                 request.session[MANUAL_SESSION_KEY] = store
-            # (모델 연결 후) TestItem 저장 · checked=True
+            # (모델 연결 후) AllergyResult 저장 · 부모가 확인한 값 그대로 (edited=고친 줄) · AllergyTest.status='done'
             # 새 양성 재료 = Class 2 이상인데 아직 쉬는 재료에 없는 것 → B01 에서 추가할지 물어봄
-            already = {f['name'] for f in EXAMPLE_EXCLUDED}
+            already = {f['name'] for f in excluded_now(request)}
             new_positive = [it['name'] for it in items if it['klass'] >= POSITIVE_FROM and it['name'] not in already]
             request.session['allergy_saved'] = {
                 'day': result['day'].strftime('%m.%d'),
@@ -241,7 +353,7 @@ def result_check(request, public_id):
             return redirect(url + ('#add-ask' if new_positive else ''))
 
     # 이번 결과 한눈에 (Class 2 이상 · 이미 쉬는 재료 · 새 후보) — JS 도 같은 규칙으로 바로 다시 계산
-    excluded_names = [f['name'] for f in EXAMPLE_EXCLUDED]
+    excluded_names = [f['name'] for f in excluded_now(request)]
     positive = [it['name'] for it in items if isinstance(it['klass'], int) and it['klass'] >= POSITIVE_FROM]
     glance = {
         'positive': positive,
@@ -277,7 +389,7 @@ def result_check(request, public_id):
 # - 지금은 모델이 없어 세션(allergy_manual)에 담아 둠: {결과 UUID: {'new', 'day', 'kind', 'items'}}
 #   새 검사는 새 UUID 를 만들고, ?to= 는 그 결과 UUID 에 줄을 더함 → B03 이 세션 값을 합쳐 보여 줌
 # - JS 가 꺼져 있어도 기본 빈 줄 + '고른 재료 표에 넣기' 버튼으로 입력 가능 (서버 검사가 기준)
-# (모델 연결 후: TestResult(public_id, child, day, kind) + TestItem(name, value, klass, source='manual'))
+# (모델 연결 후: AllergyTest(public_id, child, test_date, kind, source='manual') + AllergyResult(item_name, value, klass))
 # ─────────────────────────────────────────────
 MANUAL_SESSION_KEY = 'allergy_manual'
 MANUAL_BLANK_ROWS = 3          # JS 없이도 바로 적을 수 있는 빈 줄 수
@@ -345,9 +457,10 @@ def name_key(name):
     return re.sub(r'\s+', '', name).lower()
 
 
+# ✍ 모델 연결 후 이 함수는 get_object_or_404(AllergyTest, …) 한 줄로 바뀜 (세션 MANUAL_SESSION_KEY 도 지움)
 def find_result(request, public_id):
     """결과 UUID → 화면에 쓸 결과 (예시 결과 + 세션의 직접 입력 줄 합침) · 없으면 None
-    (모델 연결 후: TestResult.objects.filter(public_id=..., child__member=request.user))"""
+    (모델 연결 후: AllergyTest.objects.filter(public_id=..., child=child, deleted_at=None) · 부모만)"""
     manual = request.session.get(MANUAL_SESSION_KEY, {}).get(str(public_id))
     if public_id == EXAMPLE_RESULT_ID:
         result = dict(EXAMPLE_RESULT, items=[dict(it) for it in EXAMPLE_RESULT['items']])
@@ -451,6 +564,14 @@ def check_manual_rows(post, existing_names=(), require=True):
     return rows, items, errors
 
 
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   1) 부모만
+#   2) 새 검사 (?to 없음): AllergyTest.objects.create(child=child, created_by=request.user, test_date=…, kind=…,
+#                                                    source='manual', status='done')
+#      빠진 재료 추가 (?to=<UUID>): 그 AllergyTest 에 줄만 더함
+#   3) 줄마다: AllergyResult.objects.create(test=test, item_name=…, value=…, klass=value_to_class(value),
+#                                          allergen=이름으로 찾은 Allergen 또는 None)
+#   4) check_manual_rows · search_items · seed_allergens 는 그대로 (CSV → 나중에 Allergen 표로 바꿔도 됨)
 def result_manual(request):
     target_id, target = parse_target(request)
     today = date.today()
@@ -522,7 +643,7 @@ def result_manual(request):
 # - 119 규칙 (정해 둔 규칙 · AI 판단 아님)
 #   ① 위험 증상(severe=1: 호흡곤란 · 쌕쌕거림 · 청색증 · 실신) 하나만 골라도
 #   ② 4계통 중 2계통 이상을 같이 골라도 (질병관리청 기준 '2가지 이상') · 아기 행동 · 기타는 세지 않음
-# (모델 연결 후: Reaction(child, allergen, food_name, is_new_food, ate_at, occurred_at, photo, memo) + ReactionSymptom,
+# (모델 연결 후: Reaction(child, allergen, food_name, is_new_food, ate_at, occurred_at, photo, memo) + symptoms(ManyToMany · reaction_symptom 표),
 #  Symptom(name, is_emergency, sort_order) 은 fixture 로, 권한은 child__member=request.user)
 # ─────────────────────────────────────────────
 SYMPTOM_CSV = 'symptom_seed.csv'
@@ -658,6 +779,16 @@ def symptom_groups(chosen):
     return [groups[g] for g in GROUP_ORDER if g in groups] + [v for k, v in groups.items() if k not in GROUP_ORDER]
 
 
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   1) 부모만 (가족이 기록하게 할지는 팀 회의 · 지금은 부모만)
+#   2) 저장 POST: check_reaction 그대로 검사 → 119 규칙(emergency_names)도 그대로
+#      r = Reaction.objects.create(child=child, created_by=request.user, food_name=…, is_new_food=…,
+#                                  ate_at=…, occurred_at=…, memo=…, photo=EXIF 지운 사본,
+#                                  allergen=이름으로 찾은 Allergen 또는 None)
+#      r.symptoms.set(Symptom.objects.filter(code__in=고른 코드))
+#   3) 전에 적은 재료 칩 (EXAMPLE_PAST_FOODS 자리):
+#      Reaction.objects.filter(child=child).values_list('food_name', flat=True).distinct()[:8]
+#   4) symptom_list 는 CSV 그대로 써도 되고, Symptom 표를 만든 뒤엔 Symptom.objects.order_by('sort_order') 로
 def reaction_new(request):
     from datetime import datetime, timedelta
     from django.utils import timezone
@@ -674,8 +805,8 @@ def reaction_new(request):
         if chosen_em and request.POST.get('seen_em') != '1':
             show_em = chosen_em
         elif not errors:
-            # (모델 연결 후) Reaction + ReactionSymptom 저장 · 사진은 EXIF 지운 사본만 우리 서버에 (부모만)
-            excluded = {f['name'] for f in EXAMPLE_EXCLUDED}
+            # (모델 연결 후) Reaction 저장 + reaction.symptoms.set(고른 Symptom) · 사진은 EXIF 지운 사본만 우리 서버에 (부모만)
+            excluded = {f['name'] for f in excluded_now(request)}
             request.session['allergy_saved'] = {
                 'kind': 'reaction',
                 'day': datetime.strptime(data['occurred_at'], fmt).strftime('%m.%d'),
@@ -685,7 +816,7 @@ def reaction_new(request):
             url = redirect('allergy:home')['Location']
             return redirect(url + ('#add-ask' if request.session['allergy_saved']['ask'] else ''))
 
-    excluded_names = [f['name'] for f in EXAMPLE_EXCLUDED]
+    excluded_names = [f['name'] for f in excluded_now(request)]
     chips = list(dict.fromkeys(EXAMPLE_PAST_FOODS + excluded_names))
     context = {
         'form': data,
@@ -711,21 +842,25 @@ def reaction_new(request):
 # - 기간(?period=3|6|all)은 서버에서 거름, 넣을 항목 칩은 CSS(:has)로 숨김 → 인쇄에도 그대로 반영
 # - '물어볼 것' 칸은 저장하지 않음 (인쇄에만 나옴)
 # - 기록만 나열하고 "피하세요" 같은 지침은 쓰지 않음
-# (모델 연결 후: TestResult · Reaction(+ReactionSymptom) · ExcludedFood 를 child 로 조회, 권한은 부모만)
+# (모델 연결 후: AllergyTest · Reaction(+symptoms) · ExcludedFood 를 child 로 조회, 권한은 부모만)
 # ─────────────────────────────────────────────
 EXAMPLE_CHILD = {'name': '하루', 'birth': date(2026, 9, 16)}   # 아이 정보 (children 앱 · 이소윤 담당 자리)
 
 # 예시 반응 기록 (reaction 표 자리) · photo: static 안 예시 그림 경로 (실제 아기 사진 아님, 'AI 생성 · 예시' 표시)
 #   그림 파일이 아직 없으면 화면에 '예시 사진' 빈 칸이 대신 나옴
+#   allergen: 묶을 재료 이름 (reaction.allergen 자리, 예) '땅콩버터 빵' → '땅콩') · 없으면 food 로 묶음
+#   is_new: 처음 먹어 본 음식인지 · by: 기록한 사람 (reaction.created_by 자리, 예) '엄마')
 EXAMPLE_REACTIONS = [
-    {'ate_at': '2026-12-18T10:50', 'occurred_at': '2026-12-18T11:20', 'food': '땅콩버터 빵',
+    {'ate_at': '2026-12-18T10:50', 'occurred_at': '2026-12-18T11:20', 'food': '땅콩버터 빵', 'allergen': '땅콩',
      'symptoms': ['rash', 'swell', 'vomit'], 'memo': '처음 먹어 봄. 30분쯤 뒤 입 주변이 빨개지고 한 번 토함',
-     'photo': 'allergy/examples/reaction_rash_1.webp'},
-    {'ate_at': '2026-12-13T17:50', 'occurred_at': '2026-12-13T18:05', 'food': '땅콩',
+     'photo': 'allergy/examples/reaction_rash_1.webp', 'is_new': True, 'by': '엄마'},
+    {'ate_at': '2026-12-13T17:50', 'occurred_at': '2026-12-13T18:05', 'food': '땅콩', 'allergen': '땅콩',
      'symptoms': ['rash'], 'memo': '소량, 1시간 안에 가라앉음',
-     'photo': 'allergy/examples/reaction_rash_2.webp'},
-    {'ate_at': '2026-12-02T08:40', 'occurred_at': '2026-12-02T09:40', 'food': '밀가루 죽',
-     'symptoms': ['cough'], 'memo': '', 'photo': ''},
+     'photo': 'allergy/examples/reaction_rash_2.webp', 'is_new': False, 'by': '아빠'},
+    {'ate_at': '2026-12-02T08:40', 'occurred_at': '2026-12-02T09:40', 'food': '밀가루 죽', 'allergen': '밀',
+     'symptoms': ['cough'], 'memo': '', 'photo': '', 'is_new': True, 'by': '엄마'},
+    {'ate_at': '2026-11-28T11:50', 'occurred_at': '2026-11-28T12:10', 'food': '달걀죽', 'allergen': '달걀',
+     'symptoms': ['hives'], 'memo': '배와 팔에 두드러기 몇 개', 'photo': '', 'is_new': True, 'by': '엄마'},
 ]
 CLINIC_PERIODS = [('3', '3개월'), ('6', '6개월'), ('all', '전체')]
 CLINIC_PERIOD_DEFAULT = '6'
@@ -751,8 +886,42 @@ def after_text(ate, occurred):
     return (f'{h}시간 ' if h else '') + (f'{m}분 ' if m or not h else '') + '뒤'
 
 
-def clinic_summary(request):
+# ✍ 모델 연결 후 (몸통만 바꾸면 B06 · 반응 기록 목록이 그대로 씀)
+#   qs = Reaction.objects.filter(child=child, deleted_at=None).prefetch_related('symptoms').order_by('-occurred_at')
+#   since 가 있으면 qs.filter(occurred_at__date__gte=since)
+#   줄마다 같은 키로: occurred · food · memo · allergen(묶을 이름 = r.allergen.name_ko 또는 food_name) · symptoms(label 목록)
+#                    emergency(emergency_names(코드 목록)) · after · photo · is_new · by(created_by 이름)
+#   ※ 함수에 child 를 넘겨야 하니 reaction_rows(child, since=None) 로 바꾸기
+def reaction_rows(since=None):
+    """예시 반응 기록 → 화면용 줄 목록 (최근 순) · B06 진료 요약과 반응 기록 목록이 같이 씀
+    since: 이 날짜부터만 (None 이면 전체)"""
     from django.contrib.staticfiles import finders
+    names = {sym['code']: sym['label'] for sym in symptom_list()}
+    rows = []
+    for r in EXAMPLE_REACTIONS:
+        occurred, ate = parse_local_dt(r['occurred_at']), parse_local_dt(r['ate_at'])
+        if since and occurred.date() < since:
+            continue
+        photo_ok = bool(r['photo']) and finders.find(r['photo']) is not None   # 예시 그림 파일이 실제로 있는지
+        rows.append({
+            'occurred': occurred, 'food': r['food'], 'memo': r['memo'],
+            'allergen': r.get('allergen') or r['food'],       # 칩으로 묶을 이름 (예) '땅콩')
+            'symptoms': [names[c] for c in r['symptoms'] if c in names],
+            'emergency': bool(emergency_names(r['symptoms'])),   # B05 와 같은 119 규칙
+            'after': after_text(ate, occurred),
+            'has_photo': bool(r['photo']), 'photo': r['photo'] if photo_ok else '',
+            'is_new': r.get('is_new', False), 'by': r.get('by', ''),
+        })
+    rows.sort(key=lambda x: x['occurred'], reverse=True)
+    return rows
+
+
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   1) 부모만 · child = get_child(request) → EXAMPLE_CHILD 자리 (이름 · 생일)
+#   2) 검사: 기간 안 가장 최근 AllergyTest 1건 + 그 결과 줄 (EXAMPLE_RESULT 자리)
+#   3) 쉬는 재료: excluded_now(request) 그대로 · 반응: reaction_rows(child, since) 그대로
+#   4) 기간 · 넣을 항목 · 인쇄는 그대로 (저장하는 것 없음)
+def clinic_summary(request):
     from django.utils import timezone
     today = timezone.localdate()
 
@@ -771,25 +940,10 @@ def clinic_summary(request):
                 'positive': sum(1 for it in items if it['klass'] >= POSITIVE_FROM)}
 
     # 쉬는 재료 (기간과 상관없이 지금 쉬고 있는 것 모두)
-    reason_names = dict(REASONS)
-    excluded = [dict(f, reason_name=reason_names[f['reason']]) for f in EXAMPLE_EXCLUDED]
+    excluded = excluded_now(request)
 
     # 반응 기록 (기간 안 · 최근 순 · 10개까지)
-    names = {sym['code']: (sym['label'], sym['severe']) for sym in symptom_list()}
-    rows = []
-    for r in EXAMPLE_REACTIONS:
-        occurred, ate = parse_local_dt(r['occurred_at']), parse_local_dt(r['ate_at'])
-        if since and occurred.date() < since:
-            continue
-        photo_ok = bool(r['photo']) and finders.find(r['photo']) is not None   # 예시 그림 파일이 실제로 있는지
-        rows.append({
-            'occurred': occurred, 'food': r['food'], 'memo': r['memo'],
-            'symptoms': [names[c][0] for c in r['symptoms'] if c in names],
-            'emergency': bool(emergency_names(r['symptoms'])),   # B05 와 같은 119 규칙
-            'after': after_text(ate, occurred),
-            'has_photo': bool(r['photo']), 'photo': r['photo'] if photo_ok else '',
-        })
-    rows.sort(key=lambda x: x['occurred'], reverse=True)
+    rows = reaction_rows(since)
 
     context = {
         'child': dict(EXAMPLE_CHILD, days=(today - EXAMPLE_CHILD['birth']).days),
@@ -803,3 +957,219 @@ def clinic_summary(request):
         'emergency_signs': EMERGENCY_SIGNS,
     }
     return render_page(request, 'allergy/clinic_summary.html', context, show_sidebar=False)
+
+
+# ─────────────────────────────────────────────
+# 검사 기록 목록  (주소: /allergy/tests/ · B01 '최근 검사 · 자세히 ›' 에서 옴)
+# ① 재료별 비교표: 최근 검사 3건까지 나란히, Class 가 올라간 칸은 ▲ (판단이 아니라 표시만)
+# ② 검사 카드: 날짜 · 종류 · 재료 수 · 양성 수 · 올린 방법 → 누르면 그 자리에서 펼쳐 재료 · 수치 · Class 표
+# ③ 오른쪽 위 '+ 결과지 올리기'(B02) · 아래 '진료 갈 때 보여주기'(B06) 링크 · 참고용 문구 · 119 띠
+# - B03 은 '저장 전 확인' 화면이라 여기서 가지 않음 (저장된 검사는 펼쳐서 봄)
+# (모델 연결 후: AllergyTest(child, deleted_at=None) 최근 순 + AllergyResult, 권한은 부모만)
+# ─────────────────────────────────────────────
+TEST_SOURCES = {'photo': '사진으로 올림', 'manual': '직접 입력'}   # AllergyTest.source 자리
+COMPARE_MAX = 3                                                  # 비교표에 나란히 둘 검사 수
+
+# 예시 검사 2건 (11.20 은 B03 예시와 같은 결과 · 10.30 은 직접 입력)
+#   value: 수치(kU/L) 글자 그대로 → Class 는 value_to_class 로 계산 (B03 · B04 와 같은 규칙)
+EXAMPLE_TESTS = [
+    {'id': EXAMPLE_RESULT_ID, 'day': EXAMPLE_RESULT['day'], 'kind': EXAMPLE_RESULT['kind'], 'source': 'photo',
+     'items': [{'name': it['name'], 'value': it['value']} for it in EXAMPLE_RESULT['items']]},
+    {'id': uuid.uuid5(uuid.NAMESPACE_URL, 'haruana-example-allergy-result/2026-10-30'),
+     'day': date(2026, 10, 30), 'kind': '혈액 검사', 'source': 'manual',
+     'items': [{'name': '달걀흰자', 'value': '2.10'}, {'name': '우유', 'value': '0.52'},
+               {'name': '대두', 'value': '0.45'}, {'name': '땅콩', 'value': '0.18'}]},
+]
+
+
+# ✍ 모델 연결 후 (EXAMPLE_TESTS 자리)
+#   tests = AllergyTest.objects.filter(child=child, deleted_at=None, status='done').order_by('-test_date')
+#           .prefetch_related('results')
+#   카드마다 같은 키로: id(public_id) · day(test_date) · kind(get_kind_display) · source(사진으로 올림 / 직접 입력)
+#                       items(item_name · value · klass) · positive(klass ≥ POSITIVE_FROM 수)
+#   compare_table 은 그대로 (카드 목록만 받으면 됨) · test_cards(child) 로 child 를 넘기기
+def test_cards():
+    """예시 검사 → 카드 목록 (최근 순, 줄마다 Class · 양성 표시)"""
+    cards = []
+    for t in sorted(EXAMPLE_TESTS, key=lambda x: x['day'], reverse=True):
+        items = [{'name': it['name'], 'value': it['value'], 'klass': value_to_class(float(it['value']))}
+                 for it in t['items']]
+        cards.append({
+            'id': t['id'], 'day': t['day'], 'kind': t['kind'],
+            'source': TEST_SOURCES.get(t['source'], ''),
+            'items': items,
+            'positive': sum(1 for it in items if it['klass'] >= POSITIVE_FROM),
+        })
+    return cards
+
+
+def compare_table(cards):
+    """최근 검사 COMPARE_MAX 건 → 비교표 (열: 오래된 검사 → 최근 검사)
+    줄마다 cells = [{'klass': 3 또는 None, 'up': 앞 검사보다 올랐는지}, ...]"""
+    cols = list(reversed(cards[:COMPARE_MAX]))       # 왼쪽이 오래된 검사
+    order = []                                       # 재료 순서: 최근 검사 순서 먼저, 나머지는 뒤에
+    for card in reversed(cols):
+        for it in card['items']:
+            if it['name'] not in order:
+                order.append(it['name'])
+    rows = []
+    for name in order:
+        cells, before = [], None
+        for card in cols:
+            klass = next((it['klass'] for it in card['items'] if it['name'] == name), None)
+            cells.append({'klass': klass, 'up': klass is not None and before is not None and klass > before})
+            if klass is not None:
+                before = klass
+        rows.append({'name': name, 'cells': cells})
+    return cols, rows
+
+
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   1) 부모만
+#   2) 지우기 POST (지금 '추후 연결'): test.deleted_at = timezone.now() → 휴지통 7일 뒤 완전 삭제 (관리 명령)
+#      쉬는 재료는 지우지 않음 (source_test 만 SET_NULL 로 비고 이름 · 이유는 남음)
+def test_list(request):
+    cards = test_cards()
+    cols, rows = compare_table(cards)
+    context = {
+        'tests': cards,
+        'compare_cols': cols if len(cols) >= 2 else [],   # 검사가 2건 이상일 때만 비교표
+        'compare_rows': rows,
+        'positive_from': POSITIVE_FROM,
+        'emergency_signs': EMERGENCY_SIGNS,
+    }
+    return render_page(request, 'allergy/test_list.html', context)
+
+
+# ─────────────────────────────────────────────
+# 반응 기록 목록  (주소: /allergy/reactions/ · B01 '반응 기록 · 전체 ›' 에서 옴)
+# ① 재료 칩 (전체 · 재료마다 횟수, 2번 이상은 빨간 숫자) → ?food=땅콩 으로 서버에서 거름
+# ② 반응 카드 (최근 순): 날짜 · 음식 · 증상 · 먹고 나서 · 사진 → 누르면 그 자리에서 메모 · 큰 사진 · 지우기
+# ③ 오른쪽 위 '+ 반응 기록하기'(B05) · 아래 '진료 갈 때 보여주기'(B06) 링크 · 참고용 문구 · 119 띠
+# - 응급 표시는 B05 와 같은 규칙 (AI 판단 아님) · 지우기는 모델 연결 후 휴지통(7일)
+# (모델 연결 후: Reaction(child, deleted_at=None) 최근 순 + symptoms, 권한은 부모만)
+# ─────────────────────────────────────────────
+REPEAT_FROM = 2          # 같은 재료 반응이 2번 이상이면 칩 숫자를 빨갛게 (표시만)
+
+
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   1) 부모만 · rows = reaction_rows(child)
+#   2) 재료 칩 · ?food= 거르기는 그대로 (rows 의 allergen 이름으로 셈)
+#   3) 지우기 POST (지금 '추후 연결'): reaction.deleted_at = timezone.now() (휴지통 7일) · 쉬는 재료는 남음
+def reaction_list(request):
+    rows = reaction_rows()
+    counts = Counter(r['allergen'] for r in rows)              # 예) {'땅콩': 2, '밀': 1, '달걀': 1}
+    food = request.GET.get('food', '')
+    if food not in counts:
+        food = ''                                              # 없는 재료 이름이면 '전체'
+    chips = [{'name': n, 'count': c, 'repeat': c >= REPEAT_FROM}
+             for n, c in sorted(counts.items(), key=lambda x: (-x[1], x[0]))]
+    context = {
+        'chips': chips, 'food': food, 'total': len(rows),
+        'reactions': [r for r in rows if not food or r['allergen'] == food],
+        'emergency_signs': EMERGENCY_SIGNS,
+    }
+    return render_page(request, 'allergy/reaction_list.html', context)
+
+
+# ─────────────────────────────────────────────
+# 쉬는 재료 고치기  (주소: /allergy/excluded/ · B01 '쉬는 재료 · 고치기 ›' 에서 옴)
+# ① 지금 쉬는 재료: 카드를 누르면 펼쳐서 이유 · 시작한 날 · 메모 고치기 (이름은 못 바꿈 → 지우고 다시 추가)
+#    · 다시 먹기 시작 → end 에 오늘 날짜, 아래 '지난 쉬는 재료'로 옮김
+#    · 잘못 넣었어요 · 지우기 → 기록 없이 지움
+# ② 지난 쉬는 재료: 쉰 기간(예) 10.30 ~ 12.10 · 41일) · '다시 쉬기' → 같은 재료를 오늘부터 새 기간으로 추가
+# - 다시 먹일 시기는 판단하지 않음 ('전문의와 상담' 안내만) · 고치는 건 부모만, 가족에게는 이름만
+# (모델 연결 후: ExcludedFood.objects.filter(child=…) · end_date · 지우기는 delete())
+# ─────────────────────────────────────────────
+EXCLUDED_ACTIONS = ('save', 'end', 'delete', 'again')   # 버튼 name="action" 값
+
+
+def check_excluded_edit(post, today):
+    """고치기 폼 검사 → (정리한 값, 안내 문구 목록)"""
+    data = {'reason': post.get('reason', ''), 'memo': post.get('memo', '').strip(), 'start': None}
+    errors = []
+    if data['reason'] not in dict(REASONS):
+        errors.append('쉬는 이유를 골라 주세요.')
+    try:
+        data['start'] = date.fromisoformat(post.get('start', ''))
+        if data['start'] > today:
+            errors.append('시작한 날은 오늘보다 뒤일 수 없어요.')
+    except ValueError:
+        errors.append('시작한 날을 날짜로 넣어 주세요.')
+    if len(data['memo']) > EXCLUDED_MEMO_MAX:
+        errors.append(f'메모는 {EXCLUDED_MEMO_MAX}자까지 쓸 수 있어요.')
+    return data, errors
+
+
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   1) 부모만 (가족은 이 화면에 못 들어옴)
+#   2) items = ExcludedFood.objects.filter(child=child) · target = 그중 public_id == POST 'id'
+#   3) 버튼별 (check_excluded_edit · 메시지는 그대로)
+#      save   → target.reason · target.memo · target.start_date 바꾸고 save()
+#      end    → target.end_date = 오늘 → save()   (지난 쉬는 재료로)
+#      delete → target.delete()                   (잘못 넣은 것 · 기록 없이)
+#      again  → 같은 이름이 쉬는 중이 아니면 ExcludedFood.objects.create(... start_date=오늘, end_date=None)
+#   4) 아래 now / past 나누기 · 날짜 계산은 그대로 (f['start'] → f.start_date 처럼 칸 이름만 맞춤)
+def excluded_edit(request):
+    from django.utils import timezone
+    today = timezone.localdate()
+    items = excluded_all(request)
+    open_id, errors, form = None, [], None
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        target = next((f for f in items if f['id'] == request.POST.get('id')), None)
+        if target is None or action not in EXCLUDED_ACTIONS:
+            return redirect('allergy:excluded')               # 없는 재료 · 틀린 버튼 → 그냥 다시 보여 줌
+        msg = ''
+        if action == 'save':
+            form, errors = check_excluded_edit(request.POST, today)
+            if errors:
+                open_id = target['id']                         # 틀린 카드는 펼친 채로 안내
+            else:
+                target.update(reason=form['reason'], memo=form['memo'], start=form['start'])
+                msg = f"{target['name']}: 고친 내용을 저장했어요."
+        elif action == 'end' and not target['end']:
+            target['end'] = max(today, target['start'])
+            msg = f"{target['name']}: 다시 먹기 시작한 날({target['end']:%m.%d})을 남겼어요."
+        elif action == 'delete':
+            items.remove(target)
+            msg = f"{target['name']}: 지웠어요."
+        elif action == 'again' and target['end']:
+            if any(name_key(f['name']) == name_key(target['name']) and not f['end'] for f in items):
+                msg = f"{target['name']}: 이미 쉬는 중이에요."
+            else:
+                items.append(dict(target, id=str(uuid.uuid4()), memo='', start=today, end=None,
+                                  source=f"다시 쉬기 (전에 {target['start']:%Y.%m.%d} ~ {target['end']:%m.%d})"))
+                msg = f"{target['name']}: 오늘부터 다시 쉬어요."
+        if not errors:
+            excluded_save(request, items)
+            request.session['allergy_excluded_msg'] = msg
+            return redirect('allergy:excluded')
+
+    reason_names = dict(REASONS)
+    now, past = [], []
+    for f in items:
+        row = dict(f, reason_name=reason_names.get(f['reason'], '기타'))
+        if f['end']:
+            row['days'] = (f['end'] - f['start']).days        # 쉬었던 날 수 (예) 41)
+            past.append(row)
+        else:
+            row['days'] = (today - f['start']).days           # 오늘까지 (0 이면 '오늘부터')
+            if f['id'] == open_id:
+                row.update(open=True, errors=errors, form=form)
+            now.append(row)
+    now.sort(key=lambda x: x['start'])
+    past.sort(key=lambda x: x['end'], reverse=True)
+    resting = {name_key(f['name']) for f in now}
+    for row in past:
+        row['resting'] = name_key(row['name']) in resting    # 이미 다시 쉬는 중이면 '다시 쉬기' 대신 '지금 쉬는 중'
+
+    context = {
+        'now': now, 'past': past,
+        'reasons': REASONS, 'today': today,
+        'memo_max': EXCLUDED_MEMO_MAX,
+        'message': request.session.pop('allergy_excluded_msg', ''),
+        'emergency_signs': EMERGENCY_SIGNS,
+    }
+    return render_page(request, 'allergy/excluded_edit.html', context)

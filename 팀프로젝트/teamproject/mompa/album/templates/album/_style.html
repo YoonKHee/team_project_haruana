@@ -1995,4 +1995,29 @@
 /* 글씨 크기 (12/18): 화면 본문 16px · 가장 작은 글씨 13px */
 .album-page { font-size: 16px; }
 @media (max-width: 440px) { .ah-outline { white-space: normal; max-width: 100%; } }   /* 글씨를 키워서 좁은 폰에서 버튼이 넘치지 않게 */
+/* ─── A01 다른 컷으로 바꾸기 창 (#swap-best) ─── */
+.sw-box { width: min(620px, calc(100% - 32px)); box-sizing: border-box; padding: 24px 26px 20px; }
+.sw-box h3 { font-size: 19px; }
+.sw-box .sw-sub { margin: 4px 0 16px; font-size: 14px; }
+.sw-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.sw-pick { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 2px solid transparent; border-radius: 12px; cursor: pointer; }
+.sw-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.sw-pick:has(input:checked) { border-color: var(--deep-green); background: var(--soft-green); }
+.sw-pick:has(input:focus-visible) { outline: 2px solid var(--deep-green); outline-offset: 2px; }
+.sw-img { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; border-radius: 8px; background: #F6E5EC; color: #A16E86; font-size: 13px; }
+.sw-meta { font-size: 14px; color: var(--charcoal); }
+.sw-meta small { display: block; font-size: 13px; color: var(--gray-green); }
+.sw-badge { position: absolute; top: 12px; left: 12px; padding: 1px 7px; border-radius: 6px; background: #fff; font-size: 13px; font-weight: 700; color: var(--deep-green); }
+.sw-badge.sw-ai { top: auto; bottom: 58px; background: #E5EFF7; color: #507D99; }
+.sw-box .sw-note { margin-top: 14px; font-size: 14px; line-height: 1.5; }
+.sw-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.sw-reset { margin-right: auto; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; color: var(--gray-green); text-decoration: underline; cursor: pointer; }
+.sw-acts .btn-small { height: 44px; }
+@media (max-width: 560px) {
+  .sw-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sw-acts { flex-direction: column-reverse; align-items: stretch; }
+  .sw-acts .btn-small { width: 100%; justify-content: center; }
+  .sw-reset { margin: 4px auto 0; }
+}
+.pd-msg { margin: 0; padding: 10px 14px; background: var(--soft-green); border: 1px solid #C9D8C3; border-radius: 10px; font-size: 15px; color: var(--deep-green); }
 </style>

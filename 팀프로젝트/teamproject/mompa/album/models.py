@@ -292,7 +292,7 @@
 
 
 # class PhotoTag(models.Model):
-#     KIND_CHOICES = [('place', '장소'), ('activity', '활동'), ('first', '첫 순간')]
+#     KIND_CHOICES = [('place', '장소'), ('activity', '활동')]
 #     photo = models.ForeignKey('Photo', on_delete=models.CASCADE, related_name='tags')  # photo.tags.all()
 #     kind = models.CharField(max_length=10, choices=KIND_CHOICES)
 #     code = models.CharField(max_length=20)        # 예) 'out', 'meal' · 첫 순간은 'roll_over'
@@ -302,3 +302,19 @@
 #     edited = models.BooleanField(default=False)   # 부모가 고쳤는지 (재학습용)
 #     class Meta:
 #         db_table = 'photo_tag'
+
+
+
+# class FirstMoment(models.Model):
+#     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+#     child = models.ForeignKey('children.Child', on_delete=models.CASCADE, related_name='first_moments')  # ← 팀원 앱 이름
+#     photo = models.ForeignKey('Photo', on_delete=models.SET_NULL, null=True, blank=True,
+#                               related_name='first_moments')   # 사진 없이 남기면 비움 · 사진을 지워도 첫 순간은 남음
+#     name = models.CharField(max_length=20)          # 예) '첫 뒤집기'
+#     day = models.DateField()                        # 그 순간이 있었던 날
+#     memo = models.CharField(max_length=100, blank=True)
+#     created_by = models.ForeignKey('accounts.Member', on_delete=models.SET_NULL, null=True,
+#                                    related_name='first_moments')  # ← 팀원 앱 이름
+#     created_at = models.DateTimeField(auto_now_add=True)
+#     class Meta:
+#         db_table = 'first_moment'

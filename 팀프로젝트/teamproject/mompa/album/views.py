@@ -130,7 +130,7 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
         # ⑧ 앨범 메뉴 (폴더 탭 · color: 탭 색 · icon: album/_icon.html 선 아이콘 이름)
         'tabs': [
             {'name': '달력', 'desc': '개월별로 보기', 'icon': 'calendar', 'color': 'blue', 'url': 'album:calendar'},
-            {'name': '장면별', 'desc': '장소 · 활동', 'icon': 'scene', 'color': 'green'},
+            {'name': '장면별', 'desc': '장소 · 활동', 'icon': 'scene', 'color': 'green', 'url': 'album:scenes'},
             {'name': '첫 순간', 'desc': '모아 보기', 'icon': 'first', 'color': 'pink'},
             {'name': '가족 공유', 'desc': '초대 · 권한', 'icon': 'family', 'color': 'purple', 'url': 'album:family'},
             {'name': '휴지통', 'desc': '7일 보관', 'icon': 'trash', 'color': 'peach'},
@@ -548,6 +548,145 @@ def album_day(request, day):
         'sides': SIDES,
     }
     return render_page(request, 'album/album_day.html', context)
+
+
+# ─────────────────────────────────────────────
+# A10 장면별  (주소: /album/scenes/?place=out&act=meal)
+# ① 폴더 6개: 장소 2개(집 · 외출) + 활동 4개(식사 · 놀이 · 잠 · 기타)
+#    장소 하나 + 활동 하나를 같이 고를 수 있음 (예: 외출 + 식사 = 밖에서 먹은 사진)
+#    고른 폴더를 다시 누르면 풀림 · 폴더의 장수는 '다른 쪽에서 고른 것' 안에서 셈
+# ② 고른 사진: 최근 날짜부터 날짜별로 · 30장씩
+#    아래로 내리면 다음 30장을 이어 붙임 (?page=2&part=1 → 사진 목록 조각만 돌려줌)
+# - 처음 들어오면(주소에 place · act 둘 다 없음) 사진이 가장 많은 폴더를 자동으로 고름
+# - 둘 다 풀면(place=all&act=all) 사진 전체
+# 지금은 예시 데이터로 화면 모양만 확인
+# ─────────────────────────────────────────────
+SCENE_PAGE_SIZE = 30   # 한 번에 보여 줄 장수 (예) 30 → 1쪽 1~30장, 2쪽 31~60장
+
+# 폴더 위 색 탭 (가이드 연한 색에서 고름 · 예) 집 = 연파랑)
+SCENE_COLORS = {
+    'home': '#E5EFF7', 'out': '#EDF5E6',
+    'meal': '#F6E5EC', 'play': '#FFF1DC', 'sleep': '#E5EFF7', 'etc': '#EEEAF4',
+}
+
+
+# ✍ 모델 연결 후 이 함수는 지움 → visible_photos(request.user, child) 를 그대로 씀
+#   날짜 · 시간이 필요하면 .annotate(shown=Coalesce('taken_at', 'uploaded_at')).order_by('-shown')
+def example_all_photos(request):
+    """예시: 사진 있는 날 전체를 최근 날짜부터 (그날 안에서는 시간순) — 오늘 이후 날짜는 뺌"""
+    photos = []
+    days = sorted(
+        (date(y, m, d), n)
+        for (y, m), month in EXAMPLE_PHOTOS.items()
+        for d, n in month.items()
+        if date(y, m, d) <= date.today()
+    )
+    for day, count in reversed(days):
+        for p in day_photos(request, day, count):
+            photos.append({**p, 'day': day})
+    return photos
+
+
+def scene_choice(value, choices):
+    """주소의 값이 맞는 코드인지 확인 (예) 'meal' → 'meal' · 'abc' → 'all' · 없음 → None)"""
+    if value is None:
+        return None
+    return value if value in choices else 'all'
+
+
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   0) models.py 에 PhotoTag 먼저 (작업현황 메모: photo · kind(place/activity/first) · code · is_auto · confidence · edited)
+#   1) child = get_child(request) · photos = visible_photos(request.user, child)
+#   2) 거르기:  if place != 'all': photos = photos.filter(tags__kind='place', tags__code=place)
+#              if act != 'all':   photos = photos.filter(tags__kind='activity', tags__code=act)
+#      (두 번 filter 하면 '외출이면서 식사' 인 사진만 남음 · .distinct() 붙이기)
+#   3) 폴더 장수: PhotoTag.objects.filter(photo__in=다른 쪽만 거른 사진, kind='place')
+#                 .values('code').annotate(n=Count('photo', distinct=True))   ← 쿼리 2번(장소 · 활동)
+#      폴더 최근 날짜: 같은 쿼리에 .annotate(last=Max('photo__taken_at'))
+#   4) 30장씩: from django.core.paginator import Paginator
+#              page = Paginator(photos.order_by('-taken_at'), SCENE_PAGE_SIZE).get_page(request.GET.get('page'))
+#   5) 베스트 표시: is_best = photo.photo_group 의 best_photo 가 이 사진인지
+#      (best_ids = set(PhotoGroup.objects.filter(child=child).values_list('best_photo', flat=True)))
+def album_scenes(request):
+    birth = EXAMPLE_BIRTH
+    photos = example_all_photos(request)
+
+    # ① 고른 장소 · 활동 (all = 안 고름)
+    place = scene_choice(request.GET.get('place'), PLACES)
+    act = scene_choice(request.GET.get('act'), ACTIVITIES)
+
+    def count_in(key, code, rows):
+        return sum(1 for p in rows if p[key] == code)
+
+    # 처음 들어옴: 사진이 가장 많은 폴더 하나를 자동으로 (예) 집 41장이 가장 많으면 place=home)
+    if place is None and act is None:
+        folders = [('place', c, count_in('place', c, photos)) for c in PLACES]
+        folders += [('activity', c, count_in('activity', c, photos)) for c in ACTIVITIES]
+        kind, code, _ = max(folders, key=lambda f: f[2])
+        place, act = (code, 'all') if kind == 'place' else ('all', code)
+    place, act = place or 'all', act or 'all'
+
+    # 다른 쪽에서 고른 것 안에서 폴더 장수 세기 (예) 외출을 고르면 식사 폴더 = 밖에서 먹은 사진 수)
+    in_place = photos if place == 'all' else [p for p in photos if p['place'] == place]
+    in_act = photos if act == 'all' else [p for p in photos if p['activity'] == act]
+
+    def folder(kind, code, name, rows):
+        key = 'place' if kind == 'place' else 'activity'
+        mine = [p for p in rows if p[key] == code]
+        is_on = (place if kind == 'place' else act) == code
+        # 누르면 갈 주소: 고른 폴더면 풀고(all), 아니면 이 폴더로 바꿈 · 다른 쪽 선택은 그대로
+        new_place = ('all' if is_on else code) if kind == 'place' else place
+        new_act = ('all' if is_on else code) if kind == 'activity' else act
+        return {
+            'kind': kind, 'code': code, 'name': name,
+            'count': len(mine),
+            'last': mine[0]['day'] if mine else None,   # photos 가 최근 날짜부터라 첫 장 = 최근
+            'color': SCENE_COLORS[code],
+            'is_on': is_on,
+            'query': urlencode({'place': new_place, 'act': new_act}),
+        }
+
+    folders = [folder('place', c, n, in_act) for c, n in PLACES.items()]
+    folders += [folder('activity', c, n, in_place) for c, n in ACTIVITIES.items()]
+
+    # ② 고른 사진 + 30장씩 나누기
+    shown = [p for p in in_place if act == 'all' or p['activity'] == act]
+    try:
+        page = max(1, int(request.GET.get('page', 1)))
+    except ValueError:
+        page = 1
+    start = (page - 1) * SCENE_PAGE_SIZE
+    chunk = shown[start:start + SCENE_PAGE_SIZE]
+    has_next = start + SCENE_PAGE_SIZE < len(shown)
+
+    # 날짜별로 묶기 (예) [{'day': 12/16, 'photos': [...]}, {'day': 12/15, ...}]
+    groups = []
+    for p in chunk:
+        if not groups or groups[-1]['day'] != p['day']:
+            groups.append({
+                'day': p['day'],
+                'label': f"{p['day'].month}월 {p['day'].day}일 {'월화수목금토일'[p['day'].weekday()]}",
+                'age_days': (p['day'] - birth).days + 1,
+                'photos': [],
+            })
+        groups[-1]['photos'].append(p)
+
+    names = [n for n in (PLACES.get(place), ACTIVITIES.get(act)) if n]
+    context = {
+        'total': len(photos),
+        'folders': folders,
+        'place': place,
+        'act': act,
+        'title': ' · '.join(names) or '사진 전체',     # 예) '외출 · 식사'
+        'count': len(shown),
+        'groups': groups,
+        # 다음 30장 주소 (없으면 빈 값 → 화면에서 '더 보기' 숨김)
+        'next_query': urlencode({'place': place, 'act': act, 'page': page + 1}) if has_next else '',
+    }
+    # 아래로 내렸을 때 부르는 주소(part=1): 사진 목록 조각만 (머리 · 폴더 없이)
+    if request.GET.get('part') == '1':
+        return render(request, 'album/_scene_items.html', context)
+    return render_page(request, 'album/album_scenes.html', context)
 
 
 

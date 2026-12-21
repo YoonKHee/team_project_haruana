@@ -1441,6 +1441,7 @@
   background: radial-gradient(circle at 5px -1px, transparent 4px, var(--sage) 4.5px, var(--sage) 5.5px, transparent 6px) 0 0 / 10px 6px repeat-x;   /* 물결 */
 }
 .paper-sec h4 { margin: 0 0 10px; font-size: 14px; font-weight: 400; color: var(--gray-green); }
+.paper-sec h4 small, .paper .photo-empty small { font-size: 13px; }   /* 가장 작은 글씨 13px (기본 small 은 11.7px 로 작아짐) */
 .sec-pill {
   display: inline-flex;
   align-items: center;
@@ -1520,6 +1521,13 @@
 }
 .news-bar .btn { min-width: 120px; height: 44px; font-size: 16px; }
 .news-bar .btn-primary { min-width: 160px; }
+
+/* ⑨ AI 초안 안내 띠 · 확인 창 */
+.draft-band { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 12px 16px; background: var(--soft-green); border: 1px solid var(--sage); border-radius: 13px; }
+.draft-band p { margin: 0; font-size: 15px; color: var(--charcoal); }
+.draft-band-tag { flex: none; padding: 4px 12px; background: var(--white); border: 1px solid var(--sage); border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--deep-green); }
+.news-bar .btn svg { width: 18px; height: 18px; }
+#draft-confirm .modal-note { margin-top: 8px; font-size: 14px; color: var(--gray-green); }
 
 /* 사진 바꾸기 창 */
 .pick-box { width: min(560px, 92vw); }
@@ -2003,10 +2011,9 @@
 }
 
 /* ─────────────────────────────────────────────
-   A06 ⑧ 월별 신문 모아보기 · PDF (mp-*) — 종이 신문 모양
-   화면: A4 비율 종이(794 × 1123px = 210 × 297mm)를 세로로 쌓아 보여 줌
+   A06 ⑧ 월별 신문 모아보기 · PDF (mp-*) — 오늘의 신문(.paper)과 같은 디자인
+   종이 1장 = A4 794 × 1123px (210 × 297mm) 안에 _paper.html 을 그대로 넣음
    인쇄: 머리 · 메뉴 · 바닥글 · 도구 줄을 숨기고 종이 1장 = A4 1쪽
-   신문 문법: 큰 명조 제호 · 두 줄 괘선 날짜 줄 · 명조 헤드라인 · 2단 기사 · 검은 띠 소제목 · 지표 표
    ───────────────────────────────────────────── */
 .mp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .mp-title { flex: 1; min-width: 220px; }
@@ -2018,85 +2025,18 @@
 .mp-hint b { color: var(--deep-green); }
 .mp-sheets { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 8px 0 24px; }
 
-.mp-sheet { --ink: #2B3326; --rule: #315522; --paper: #FFFDF6; --pink: #A16E86; --pink-soft: #F6E5EC; --mint: #EDF5E6; --butter: #FBF3E2; --serif: 'Noto Serif KR', 'Nanum Myeongjo', 'AppleMyungjo', 'Batang', serif;
-  box-sizing: border-box; position: relative; display: flex; flex-direction: column; gap: 12px; width: 794px; height: 1123px; padding: 40px 48px 30px; overflow: hidden;
-  background: radial-gradient(circle, rgba(213, 229, 203, 0.5) 1px, transparent 1.3px) 0 0 / 16px 16px, var(--paper); color: var(--ink); border: 1px solid #E3DFD2; border-radius: 6px; box-shadow: 0 3px 12px rgba(21, 23, 21, 0.12); }
-/* 맨 위 작은 줄 */
-.mp-topline { display: flex; justify-content: space-between; padding-bottom: 6px; border-bottom: 2px dotted #B9D0AB; font-size: 13px; letter-spacing: 1px; color: #6B7A62; }
-/* 제호 줄: 왼쪽 귀 · 제호 · 오른쪽 귀 */
-.mp-flag { display: grid; grid-template-columns: 110px 1fr 110px; align-items: center; gap: 10px; }
-.mp-nameplate { margin: 0; text-align: center; font-family: var(--serif); font-weight: 900; font-size: 74px; line-height: 1.05; letter-spacing: 6px; color: var(--rule); white-space: nowrap; }
-.mp-nameplate::before, .mp-nameplate::after { content: '✿'; margin: 0 14px; font-size: 26px; color: #E8B4C8; vertical-align: middle; }
-.mp-nameplate { background: linear-gradient(transparent 64%, #D5E5CB 64%, #D5E5CB 90%, transparent 90%) center / 78% 100% no-repeat; }   /* 형광펜 밑줄 */
-.mp-ear { justify-self: start; padding: 7px 10px; background: var(--mint); border: 1.5px dashed #9FBF8C; border-radius: 12px; font-size: 13px; line-height: 1.4; text-align: center; color: var(--rule); }
-.mp-ear:last-child { background: var(--pink-soft); border-color: #E3B9CB; color: #7E4F66; }
-.mp-ear:last-child { justify-self: end; }
-.mp-seal { justify-self: start; display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; border: 3px double var(--pink); border-radius: 50%; background: #FFF6F9; color: var(--pink); font-family: var(--serif); font-weight: 900; font-size: 20px; transform: rotate(-10deg); }
-/* 날짜 줄: 위 굵은 선 + 가는 선, 아래 가는 선 */
-.mp-dateline { display: flex; justify-content: space-between; padding: 5px 2px; border-top: 4px double var(--rule); border-bottom: 2px dashed var(--rule); font-size: 13px; color: var(--rule); }
-/* 헤드라인 · 사진 · 2단 기사 */
-.mp-headline { margin: 4px 0 0; font-family: var(--serif); font-weight: 900; color: var(--ink); font-size: 34px; line-height: 1.3; letter-spacing: -0.5px; word-break: keep-all; }
-.mp-photo { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 220px; margin: 0; }   /* 남는 자리를 사진이 채움 → 쪽 아래가 비지 않게 */
-.mp-photo { position: relative; }
-.mp-photo .photo-empty { flex: 1; min-height: 0; background: repeating-linear-gradient(135deg, #EEF5E8 0 10px, #F6E9EF 10px 20px); color: #7D837A; border: 8px solid #fff; border-radius: 4px; box-shadow: 0 2px 8px rgba(49, 85, 34, 0.12); }
-.mp-photo::before, .mp-photo::after { content: ''; position: absolute; z-index: 1; top: -8px; width: 84px; height: 20px; background: rgba(213, 229, 203, 0.9); }   /* 사진 테이프 */
-.mp-photo::before { left: 24px; transform: rotate(-5deg); }
-.mp-photo::after { right: 24px; transform: rotate(4deg); background: rgba(246, 229, 236, 0.95); }
-.mp-photo figcaption { margin-top: 5px; font-size: 13px; color: #6B7A62; }
-.mp-body { column-count: 2; column-gap: 26px; column-rule: 2px dotted #D5E5CB; font-size: 15px; line-height: 1.75; text-align: justify; word-break: keep-all; }
-.mp-body p { margin: 0 0 8px; text-indent: 1em; }
-.mp-body .mp-first { text-indent: 0; }
-.mp-body .mp-first::first-letter { float: left; margin: 4px 6px 0 0; font-family: var(--serif); font-weight: 900; font-size: 46px; line-height: 0.9; color: var(--pink); }
-/* 아래 칸: 오늘의 지표 · 그때 오늘 · 연재 */
-.mp-bottom { display: grid; grid-template-columns: 190px 1fr; gap: 12px 22px; padding-top: 10px; border-top: 2px dashed var(--rule); }
-.mp-bottom .mp-series { grid-column: 1 / -1; }
-.mp-bar { display: inline-block; margin: 0 0 8px; padding: 4px 14px; background: var(--rule); border-radius: 999px; color: #fff; font-size: 14px; font-weight: 700; letter-spacing: 1px; }
-.mp-bar::before { content: '✿ '; color: #F3C9D9; }
-.mp-then .mp-bar { background: var(--pink); }
-.mp-series .mp-bar { background: #B88A2E; }
-.mp-stats table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.mp-stats th { padding: 5px 0; border-bottom: 1px dotted #B9D0AB; text-align: left; font-weight: 400; color: #6B7A62; }
-.mp-stats td { padding: 5px 0; border-bottom: 1px dotted #B9D0AB; text-align: right; font-weight: 800; color: var(--rule); }
-.mp-then-row { display: grid; grid-template-columns: 96px 1fr; gap: 12px; }
-.mp-then-row .photo-empty { aspect-ratio: 1; font-size: 13px; background: var(--pink-soft); color: #7E4F66; border: 5px solid #fff; box-shadow: 0 1px 4px rgba(21, 23, 21, 0.12); transform: rotate(-3deg); }
-.mp-then-row p { margin: 0; padding: 8px 12px; background: #fff; border: 1px solid #EAD6DF; border-radius: 12px 12px 12px 2px; font-size: 14px; line-height: 1.7; word-break: keep-all; }   /* 말풍선 */
-.mp-then-row small { display: block; margin-top: 4px; font-size: 13px; color: #7E4F66; }
-.mp-series ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 0; padding: 0; list-style: none; }
-.mp-series ol { gap: 10px; }
-.mp-series li { padding: 8px 12px; background: var(--butter); border-radius: 10px; font-size: 14px; line-height: 1.6; word-break: keep-all; }
-.mp-series li:last-child { background: var(--mint); outline: 1.5px solid #9FBF8C; }
-.mp-series b { display: block; font-family: var(--serif); font-weight: 900; color: #8A6420; }
-.mp-series li:last-child b { color: var(--rule); }
-/* 사진 크게 (그때 오늘 · 연재가 없는 신문) */
-.mp-paper.is-big-photo .mp-headline { font-size: 40px; }
-.mp-paper.is-big-photo .mp-body { column-count: 1; }
-.mp-paper.is-big-photo .mp-bottom { grid-template-columns: 1fr; }
-.mp-paper.is-big-photo .mp-stats tbody { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 26px; }   /* 지표를 가로 3칸으로 */
-.mp-paper.is-big-photo .mp-stats tr { display: flex; justify-content: space-between; padding: 2px 12px; background: var(--mint); border-radius: 10px; }
-.mp-paper.is-big-photo .mp-stats tr:nth-child(2) { background: var(--butter); }
-.mp-paper.is-big-photo .mp-stats tr:nth-child(3) { background: var(--pink-soft); }
-.mp-paper.is-big-photo .mp-stats th, .mp-paper.is-big-photo .mp-stats td { border-bottom: 0; }
-/* 초안 도장 */
-.mp-draft-stamp { position: absolute; top: 262px; right: 66px; z-index: 2; padding: 4px 14px; background: #FFF8E8; border: 3px dashed #C08A2A; border-radius: 10px; color: #A06A10; font-family: var(--serif); font-weight: 900; font-size: 22px; letter-spacing: 4px; opacity: 0.8; transform: rotate(8deg); }
-/* 바닥 줄 */
-.mp-foot { display: flex; justify-content: space-between; gap: 10px; padding-top: 6px; border-top: 4px double var(--rule); font-size: 13px; color: #6B7A62; }
-/* 표지 (1면) */
-.mp-cover-head { margin: 8px 0 0; text-align: center; font-family: var(--serif); font-weight: 900; font-size: 30px; line-height: 1.35; color: var(--ink); }
-.mp-cover-grid { display: grid; grid-template-columns: 1fr 210px; gap: 22px; }
-.mp-toc { margin: 0; padding: 0; list-style: none; }
-.mp-toc li { display: flex; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px dotted #B9D0AB; font-size: 15px; }
-.mp-toc-day { flex: none; width: 64px; font-size: 13px; color: #6B7A62; }
-.mp-toc-title { flex: 1; font-weight: 700; word-break: keep-all; }
-.mp-toc-page { flex: none; padding: 0 8px; background: var(--mint); border-radius: 999px; font-size: 13px; color: var(--rule); }
-.mp-extra, .mp-draft { padding: 0 8px; border-radius: 999px; font-style: normal; font-size: 13px; font-weight: 700; }
-.mp-extra { margin-right: 5px; background: var(--pink-soft); color: #7E4F66; }
-.mp-draft { background: var(--butter); color: #8A6420; }
-.mp-scoops { margin: 0; padding: 0; list-style: none; }
-.mp-scoops { display: flex; flex-direction: column; gap: 8px; }
-.mp-scoops li { display: flex; flex-direction: column; padding: 8px 14px; background: var(--pink-soft); border: 1.5px dashed #E3B9CB; border-radius: 14px; }
-.mp-scoops li:nth-child(even) { background: var(--mint); border-color: #B9D0AB; }
-.mp-scoops b { font-family: var(--serif); font-weight: 900; font-size: 18px; color: var(--ink); }
-.mp-scoops span, .mp-none { font-size: 13px; color: #6B7A62; }
+/* 종이 1장: 안의 신문(.paper)이 높이를 꽉 채우고, 바닥글은 맨 아래로 */
+.mp-sheet { box-sizing: border-box; display: flex; flex-direction: column; width: 794px; height: 1123px; overflow: hidden; }
+.mp-sheet > .paper { flex: 1; display: flex; flex-direction: column; margin: 0; }
+.mp-sheet .paper-foot { margin-top: auto; }
+/* 그때 오늘 · 연재가 없는 짧은 신문(과 표지): 사진을 글 아래로 내리고 남는 자리를 채움 → 쪽 아래가 비지 않게 */
+.mp-sheet.is-short .lead { flex: 1; display: flex; flex-direction: column; gap: 14px; }
+.mp-sheet.is-short .lead-photo { flex: 1; display: flex; flex-direction: column; width: auto; max-width: none; margin: 0; align-self: stretch; transform: none; }
+.mp-sheet.is-short .lead-photo .photo-empty { flex: 1; height: auto; aspect-ratio: auto; }
+/* 표지: 이달의 기사 · 특종 목록 (식단 목록과 같은 줄 모양) */
+.mp-toc li span:first-child { word-break: keep-all; }
+.mp-toc .mp-tag { margin-left: 6px; padding: 0 8px; background: var(--butter, #FBF3E2); border-radius: 999px; font-size: 13px; font-weight: 700; color: #8A6420; }
+.mp-none { margin: 0; font-size: 14px; color: var(--gray-green); }
 /* 좁은 화면: 종이를 통째로 줄여서 보여 줌 (인쇄는 그대로 A4) */
 @media (max-width: 900px) { .mp-sheets { zoom: 0.8; } }
 @media (max-width: 680px) { .mp-sheets { zoom: 0.45; } }
@@ -2107,7 +2047,8 @@
   main.wrap { width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
   .album-page.news-month { padding: 0; gap: 0; }
   .mp-sheets { zoom: 1; display: block; padding: 0; }
-  .mp-sheet { width: 210mm; height: 297mm; margin: 0; border: 0; border-radius: 0; box-shadow: none; break-after: page; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .mp-sheet { width: 210mm; height: 297mm; margin: 0; break-after: page; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .mp-sheet > .paper { border-radius: 0; }
   .mp-sheet:last-child { break-after: auto; }
 }
 </style>

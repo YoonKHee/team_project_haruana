@@ -1,0 +1,579 @@
+{% load static %}
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}mompa(맘빠){% endblock %}</title>
+<style>
+@font-face{font-family:'Pretendard';font-weight:100 900;src:url("{% static 'home/fonts/pretendard-variable.woff2' %}") format('woff2'); font-display: swap;}
+
+:root{--deep:#315522;--green:#245c12;--paper:#f7f7f1;--line:#e0e4db;--ink:#151715;--muted:#60665e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px 'Pretendard',sans-serif;letter-spacing:-.025em}
+h1,h2,h3,p{margin:0}
+h1,h2,h3,.brand,.shortcut b{font-family:'Pretendard',sans-serif}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;flex:none}
+header{background:white;border-bottom:1px solid var(--line);height:78px}
+.head{max-width:1160px;height:100%;margin:auto;display:flex;align-items:center;justify-content:space-between;position:relative}
+.brand{color:var(--deep);font-weight:800;font-size:30px;letter-spacing:-.06em}
+.nav{display:flex;gap:48px;position:absolute;left:50%;transform:translateX(-50%);font-size:16px;font-weight:600}
+.account{display:flex;align-items:center;gap:22px;color:var(--deep);font-weight:600}
+.account .chev{width:16px}
+.btn{background:var(--deep);color:white;border:0;border-radius:8px;padding:13px 25px;font:600 15px 'Pretendard',sans-serif;display:inline-flex;align-items:center;gap:10px}
+.btn svg{width:19px}
+.wrap{max-width:1160px;margin:0 auto}
+.sleep{--ac:#73549a;--bg:#eee8f7}
+.feed{--ac:#a26130;--bg:#faeadb}
+.diaper{--ac:#407451;--bg:#dfeee2}
+.food{--ac:#936b1c;--bg:#faf1d8}
+.album{--ac:#a16e86;--bg:#f6e5ec}
+.calendar{--ac:#507d99;--bg:#e5eff7}
+.baby,.edit,.clock{--ac:#315522;--bg:#edf5e6}
+.bubble{display:grid;place-items:center;border-radius:50%;width:52px;height:52px;background:var(--bg);color:var(--ac);flex:none}
+.bubble svg{width:26px;height:26px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:13px}
+.muted{color:var(--muted)}
+.footer{font-size:12px;color:#747a70;display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:17px 0;margin-top:24px}
+.footer div{display:flex;gap:20px}
+.landing{padding-top:30px}
+.hero{display:grid;grid-template-columns:1fr 410px;min-height:320px;background:#eaf0e1;border:1px solid #dce5d2;border-radius:16px;overflow:hidden}
+.herotext{padding:44px 48px;align-self:center}
+.kicker{font-size:16px;font-weight:600;color:var(--deep);margin-bottom:13px}
+.hero h1{font-size:43px;line-height:1.23;letter-spacing:-.055em;color:var(--deep);font-weight:800}
+.hero p{margin:17px 0 24px;font-size:17px;line-height:1.65;color:#4d5b48}
+.hero-image{background:linear-gradient(90deg,#eaf0e1 0%,transparent 20%),url("{% static 'home/images/hero.jpg' %}") center 58%/cover;min-height:320px}
+.section-title{display:flex;align-items:baseline;justify-content:space-between;margin:28px 0 13px}
+.section-title h2{font-size:22px}
+.section-title .muted{font-size:14px}
+/* 카드 배치 */
+.features, .steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+}
+
+/* 공통 카드 디자인 */
+.feature, .step {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 21px 20px;
+    min-height: 96px;
+}
+
+/* 원형 아이콘 */
+.feature .bubble, .step .bubble {
+    width: 52px;
+    height: 52px;
+}
+
+/* 내부 SVG 아이콘 */
+.feature .bubble svg, .step .bubble svg {
+    width: 26px;
+    height: 26px;
+}
+
+/* 카드 제목 */
+.feature b, .step b {
+    display: block;
+    font-size: 17px;
+    font-weight: 700;
+    margin-bottom: 5px;
+}
+
+/* 카드 설명 */
+.feature p, .step p {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.45;
+}
+
+/* 활동별 제목 색상 유지 */
+.feature b {
+    color: var(--ac);
+}
+.dashboard{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:22px;padding-top:26px}
+.left,.right{min-width:0;display:flex;flex-direction:column;gap:18px}
+.predict{padding:23px 24px 18px}
+.predict h2{font-size:22px;display:flex;align-items:center;gap:9px}
+.ai{background:var(--deep);color:white;border-radius:6px;padding:3px 8px;font:700 15px 'Pretendard',sans-serif;letter-spacing:0}
+.intro{margin:7px 0 17px;font-size:14px;color:var(--muted)}
+.predrow{display:grid;grid-template-columns:48px 1fr 1fr;align-items:center;gap:14px;background:var(--bg);border-radius:10px;padding:15px 18px;margin-top:9px;color:var(--ac)}
+.predrow .bubble{background:rgba(255,255,255,.62);width:46px;height:46px}
+.pred-label{font-size:14px;font-weight:600}
+.time{font-size:27px;font-weight:750;letter-spacing:-.04em;line-height:1.12;margin:4px 0 3px}
+.time small{font-size:15px;font-weight:650}
+.remaining{font-size:12px;color:var(--ac)}
+.recent{border-left:1px solid color-mix(in srgb,var(--ac) 27%,transparent);padding-left:21px;color:#353a34;font-size:13px}
+.recent b{display:block;line-height:1.5;font-size:16px;font-weight:650;margin-top:5px}
+.recent small{font-size:13px;color:#5b6158}
+.pred-note{font-size:12px;color:var(--muted);padding-top:13px}
+.shortcuts{display:grid;grid-template-columns:repeat(6,1fr);padding:18px 7px;gap:5px}
+.shortcut{display:flex;flex-direction:column;align-items:center;gap:8px;color:#303a2c}
+.shortcut .bubble{width:52px;height:52px}
+.shortcut b{font-size:14px;font-weight:700}
+.schedule,.community{padding:18px 22px}
+.phead{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.phead h2{font-size:19px}
+.more{font-size:13px;color:var(--muted)}
+.sched-row{display:flex;align-items:center;gap:12px}
+.sched-row svg{color:var(--deep)}
+.sched-row b{display:block;font-weight:600}
+.sched-row small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.dday{margin-left:auto;background:#edf5e6;color:var(--deep);padding:5px 10px;border-radius:6px;font-size:13px;font-weight:650}
+.post{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid #eef0eb;align-items:center;font-size:14px}
+.post small{color:var(--muted);font-size:12px;margin-left:10px}
+.profile{padding:21px}
+.profile .phead{margin-bottom:17px}
+.profile .phead svg{width:17px;height:17px;color:var(--deep)}
+.profile-main{display:flex;align-items:center;gap:14px}
+.profile-main .bubble{width:72px;height:72px}
+.profile-main .bubble svg{width:37px;height:37px}
+.profile h3{font-size:20px;margin-bottom:5px}
+.profile .birth{font-size:13px;color:var(--muted);margin-top:4px}
+.growth{display:grid;grid-template-columns:1fr 1fr;background:#f7f8f4;border-radius:9px;margin-top:18px;padding:12px 0;text-align:center;font-size:13px;color:var(--muted)}
+.growth>div+div{border-left:1px solid #dfe4d9}
+.growth strong{display:block;color:var(--ink);font-size:22px;font-weight:700;margin-top:3px}
+.growth small{font-size:13px}
+.summary{padding:22px}
+.summary .phead{margin-bottom:12px}
+.summary-date{font-size:13px;color:var(--muted);margin-bottom:16px}
+.sumrow{display:flex;gap:12px;align-items:flex-start;border-top:1px solid #ebeee7;padding:15px 0}
+.sumrow:last-child{padding-bottom:0}
+.sumrow .bubble{width:35px;height:35px}
+.sumrow .bubble svg{width:19px;height:19px}
+.sumcontent{flex:1}
+.sumhead{display:flex;justify-content:space-between;font-weight:650;font-size:15px;margin-bottom:7px}
+.sumdetail{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;line-height:1.65}
+.sumdetail b{font-weight:650;color:var(--ink)}
+.register-banner{background:white;border:1px solid #d5e5cb;border-radius:12px;display:flex;gap:18px;align-items:center;padding:18px 24px;margin-bottom:18px}
+.register-banner .bubble{width:58px;height:58px}
+.register-banner h2{font-size:20px;margin-bottom:5px}
+.register-banner p{color:var(--muted);font-size:14px}
+.register-banner .btn{margin-left:auto;white-space:nowrap}
+.childless .hero{min-height:285px}
+.childless .hero-image{min-height:285px}
+.childless .herotext{padding:30px 48px}
+.childless .hero h1{font-size:36px}
+.childless .hero p{margin-bottom:0}
+.childless .section-title{margin-top:23px}
+
+
+button,input{font:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #83a676;outline-offset:3px}
+.head a,.nav span{color:inherit;text-decoration:none}
+.nav span{white-space:nowrap}
+.account button{padding:6px;background:none;border:0;color:var(--deep);font-weight:600}
+.account .btn{background:var(--deep);color:white;padding:12px 23px}
+.dropdown{position:relative}
+.pop{position:absolute;right:0;top:40px;background:white;border:1px solid var(--line);border-radius:8px;padding:12px;z-index:5;min-width:125px}
+.pop[hidden]{display:none}
+.landing .hero{min-height:350px}
+.landing .hero-image{min-height:350px}
+.landing{padding-bottom:15px}
+.section-title{margin-top:32px}
+.details-block{margin:58px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:center;background:white;border:1px solid var(--line);border-radius:15px;padding:40px}
+.details-block h2{color:var(--deep);font-size:30px;line-height:1.4;margin:0 0 15px}
+.details-block p{color:var(--muted);font-size:16px;line-height:1.75}
+.details-list{display:grid;gap:12px}
+.details-list .feature{background:#f7f9f4}
+.ending{margin:38px 0 0;background:#e8efdf;border-radius:14px;padding:33px;text-align:center}
+.ending h2{font-size:26px;margin-bottom:8px;color:var(--deep)}
+.ending p{color:var(--muted);margin:0 0 18px}
+.auth-wrap{max-width:510px;margin:36px auto 48px}
+.auth-card{padding:31px 34px}
+.auth-card h1{font-size:28px;color:var(--deep);margin:0 0 8px;text-align:center}
+.auth-card>p{text-align:center;line-height:1.6;margin-bottom:22px;color:var(--muted)}
+.auth-card label{display:block;margin:14px 0 7px;font-weight:600}
+.auth-card input:not([type=checkbox]){width:100%;height:44px;border:1px solid #d7dfd2;border-radius:7px;background:white;padding:10px 13px;color:var(--ink);min-width:0}
+.auth-card .field-row{display:flex;gap:8px;align-items:center}
+.auth-card .field-row button{white-space:nowrap;padding:10px 13px}
+.outline{border:1px solid #c9d8c3;color:var(--deep);background:white;border-radius:8px;padding:12px 16px;font-weight:600}
+.auth-footer{display:flex;flex-direction:column;gap:10px;margin-top:20px}
+.auth-footer .btn,.auth-footer .outline{width:100%;justify-content:center;text-align:center}
+.auth-note{font-size:12px;color:#687562;background:#f2f6ed;border-radius:8px;padding:10px 12px;line-height:1.55}
+.photo-preview{margin:auto;width:84px;height:84px;border-radius:50%;background:#edf5e6;display:grid;place-items:center;overflow:hidden;color:#315522}
+.photo-preview svg{width:40px;height:40px}
+.photo-preview img{width:100%;height:100%;object-fit:cover}
+.checkrow{display:flex;align-items:flex-start;gap:9px;margin-top:12px;font-size:13px;color:#4a5148}
+.checkrow input{margin-top:3px;accent-color:#315522}
+.field-hint{font-size:12px;color:var(--muted);margin-top:7px}
+.auth-card .err{color:#a33c32;font-size:13px;margin-top:10px}
+.register-banner .btn{margin-left:auto}
+.childless .hero-image{min-height:260px}
+.childless .hero{min-height:260px}
+.dashboard{padding-bottom:36px}
+.profile h3 button{border:0;background:none;padding:0;color:#315522;font:inherit}
+.notice-state{font-size:12px;color:var(--muted)}
+.status-msg{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:12px 20px;background:#315522;color:white;border-radius:8px;z-index:100;box-shadow:0 3px 12px #0002;display:none}
+.status-msg.show{display:block}
+.sample{font-size:12px;color:#60665e;text-align:center;margin-top:12px}
+
+@media (max-width:1190px) {
+.head,.wrap{margin-left:22px;margin-right:22px}
+.nav{gap:25px}
+.predrow{padding:12px;gap:10px}
+.time{font-size:24px}
+.recent{padding-left:12px}
+.dashboard{grid-template-columns:minmax(0,1fr) 290px}
+}
+
+@media (max-width:780px){header{height:auto;min-height:74px}
+.head{flex-wrap:wrap;padding:14px 0;gap:14px}
+.nav{position:static;transform:none;order:3;width:100%;justify-content:space-between;gap:10px;font-size:14px}
+.brand{font-size:25px}
+.account{gap:10px}
+.wrap{margin:0 14px}
+.hero{grid-template-columns:1fr 40%}
+.herotext,.childless .herotext{padding:24px 20px}
+.hero h1,.childless .hero h1{font-size:29px}
+.hero p{font-size:14px}
+.landing .hero,.landing .hero-image{min-height:280px}
+.features,.steps{grid-template-columns:1fr}
+.section-title{align-items:flex-start;gap:4px;flex-direction:column}
+.section-title h2{font-size:20px}
+.feature,.step{padding:17px}
+.details-block{grid-template-columns:1fr;padding:23px;margin-top:26px}
+.details-block h2{font-size:24px}
+.dashboard{display:flex;flex-direction:column}
+.right{order:2}
+.shortcuts{grid-template-columns:repeat(3,1fr);gap:20px}
+.predrow{grid-template-columns:36px 1fr 1fr;gap:7px;padding:13px 8px}
+.predrow .bubble{width:34px;height:34px}
+.predrow .bubble svg{width:20px;height:20px}
+.time{font-size:19px}
+.recent b{font-size:13px}
+.recent{padding-left:10px}
+.pred-label{font-size:12px}
+.predict{padding:16px}
+.register-banner{flex-wrap:wrap;padding:16px;gap:10px}
+.register-banner .btn{margin:0;width:100%;justify-content:center}
+.auth-wrap{margin:24px 14px}
+.auth-card{padding:24px 18px}
+.footer{flex-wrap:wrap;gap:12px}
+.post{gap:14px}
+.post small{white-space:nowrap}
+.hero .btn{padding:12px 14px}
+}
+
+
+.dashboard-empty .empty-predict .empty-center{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:30px 12px 34px;}
+
+.dashboard-empty .empty-center .bubble{width:76px;height:76px;}
+
+.dashboard-empty .empty-center .bubble svg{width:40px;height:40px;}
+
+.dashboard-empty .empty-center h3{font-size:22px;color:var(--deep);}
+
+.dashboard-empty .empty-center p{max-width:400px;font-size:14px;line-height:1.65;color:var(--muted);}
+
+.dashboard-empty .empty-center .btn{margin-top:3px;}
+
+.dashboard-empty .unavailable-shortcuts .shortcut{background:transparent;border:0;color:#777e74;padding:0;cursor:pointer;}
+
+.dashboard-empty .unavailable-shortcuts .bubble,.dashboard-empty .empty-summary .bubble{background:#eff1ed;color:#8c9488;}
+
+.dashboard-empty .empty-profile{display:flex;flex-direction:column;align-items:center;gap:14px;padding:17px 0 20px;color:var(--muted);font-size:14px;}
+
+.dashboard-empty .empty-profile .bubble{width:72px;height:72px;}
+
+.dashboard-empty .empty-profile .bubble svg{width:37px;height:37px;}
+
+.dashboard-empty .empty-summary .sumhead span:nth-child(2),.dashboard-empty .empty-summary .sumdetail b{color:var(--muted);font-weight:500;}
+
+.dashboard-empty .empty-summary-note{border-top:1px solid #ebeee7;text-align:center;color:var(--muted);font-size:12px;margin-top:6px;padding-top:13px;}
+
+@media (max-width:780px) {
+.dashboard-empty .empty-center h3{font-size:19px;}
+.dashboard-empty .empty-predict .empty-center{padding:22px 4px;}
+}
+
+
+
+/* mompa v2.1 — 공통 영역 확정 변경 */
+html { min-height: 100%; }
+body { min-height: 100vh; display: flex; flex-direction: column; }
+header { flex-shrink: 0; }
+.wrap { width: min(1160px, calc(100% - 44px)); margin-left: auto; margin-right: auto; }
+.brand { display: inline-flex; align-items: center; text-decoration: none; }
+.brand img { display: block; width: auto; height: 60px; object-fit: contain; }
+a { color: inherit; text-decoration: none; }
+.nav a { white-space: nowrap; }
+.account .btn { background: var(--deep); color: white; padding: 12px 23px; }
+.account .outline { display: inline-flex; }
+.pop a { display: block; padding: 6px; color: var(--deep); }
+.dashboard { align-items: start; padding-bottom: 0; }
+.right { position: sticky; top: 26px; align-self: start; max-height: calc(100vh - 52px); max-height: calc(100dvh - 52px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #c9d8c3 transparent; }
+.right > .panel { flex-shrink: 0; }
+.allergy { --ac: #507d99; --bg: #e5eff7; }
+.shortcut { text-align: center; }
+.shortcut b { white-space: nowrap; }
+.sched-row + .sched-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid #eef0eb; }
+.schedule-empty { color: var(--muted); font-size: 14px; padding: 7px 0; }
+.more { white-space: nowrap; }
+.predrow > div { min-width: 0; }
+.sumcontent { min-width: 0; }
+.profile-main > div { min-width: 0; }
+.profile h3 { overflow-wrap: anywhere; }
+.footer { flex-shrink: 0; margin-top: auto; }
+main.wrap { margin-bottom: 24px; }
+.footer div { flex-wrap: wrap; gap: 8px 20px; }
+.status-msg { box-shadow: none; max-width: calc(100% - 28px); text-align: center; }
+@media (max-width: 1190px) {
+    .head { margin-left: 22px; margin-right: 22px; }
+    .wrap { margin-left: auto; margin-right: auto; }
+}
+@media (max-width: 780px) {
+    .wrap { width: calc(100% - 28px); }
+    .head { margin-left: 14px; margin-right: 14px; }
+    .brand img { height: 60px; }
+    .dashboard { display: flex; flex-direction: column; }
+    .left, .right { width: 100%; }
+    .right { position: static; max-height: none; overflow: visible; align-self: stretch; }
+}
+@media (max-width: 440px) {
+    .hero { grid-template-columns: 1fr; }
+    .landing .hero-image { min-height: 200px; }
+    .predrow { grid-template-columns: 34px minmax(0, 1fr); }
+    .recent { grid-column: 2; border-left: 0; padding-left: 0; }
+    .time { white-space: normal; }
+}
+</style>
+{% block extra_css %}{% endblock %}
+</head>
+<body>
+<header>
+    <div class="head">
+<a class="brand" href="{% if is_logged_in %}{% if has_child %}{% url 'home:demo_with_child' %}{% else %}{% url 'home:demo_no_child' %}{% endif %}{% else %}{% url 'home:index' %}{% endif %}" aria-label="mompa(맘빠) 홈">
+    <img src="{% static 'home/images/logo.png' %}" alt="mompa(맘빠)">
+</a>
+        
+<nav class="nav">
+    <a href="#" data-placeholder="아직 연결되지 않은 기능입니다.">기록</a>
+    <a href="#" data-placeholder="아직 연결되지 않은 기능입니다.">앨범</a>
+    <a href="#" data-placeholder="아직 연결되지 않은 기능입니다.">스토어</a>
+    <a href="#" data-placeholder="아직 연결되지 않은 기능입니다.">커뮤니티</a>
+</nav>
+        
+{% if is_logged_in %}
+<div class="account">
+    <a title="알림 설정" aria-label="알림 설정" href="#" data-placeholder="알림 기능은 추후 연결됩니다.">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM9.5 20a2.6 2.6 0 0 0 5 0"></path>
+        </svg>
+    </a>
+    <div class="dropdown">
+        <button type="button" id="account-menu-button" aria-expanded="false" aria-controls="account-menu">소윤님 <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m6 9 6 6 6-6"></path>
+            </svg>
+        </button>
+        <div class="pop" hidden id="account-menu">
+            <a href="{% url 'home:index' %}">로그아웃</a>
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="account">
+    <a class="btn" href="#" data-placeholder="회원 로그인 기능은 추후 연결됩니다.">로그인</a>
+</div>
+{% endif %}
+    </div>
+</header>
+<main class="wrap {% if show_sidebar %}dashboard{% if not has_child %} dashboard-empty{% endif %}{% else %}{% block full_width_class %}{% endblock %}{% endif %}">
+    <!-- 담당 앱은 content 블록만 작성합니다. -->
+    <section class="{% if show_sidebar %}left{% else %}full-content{% endif %}">
+        {% block content %}{% endblock %}
+    </section>
+    {% if show_sidebar %}
+    <!-- 아이 프로필과 육아 요약을 같은 sticky 컨테이너에 배치 -->
+    <aside class="right" aria-label="아이 프로필 및 오늘의 육아 요약" tabindex="0">
+    <section class="panel profile">
+<div class="phead">
+    <h2>아이 프로필</h2>
+    <a class="outline" style="padding:4px" aria-label="아이 등록" href="#" data-placeholder="아이 등록 기능은 추후 연결됩니다.">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14"></path>
+        </svg>
+    </a>
+</div>
+{% if has_child %}
+<div class="profile-main">
+    <div class="bubble baby">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 4c0-2.4 4.7-2.9 4.7-.3 0 1.4-1.9 2.1-3.8 2.1M5.1 10.1a7 7 0 0 1 13.8 0 2.1 2.1 0 1 1 .1 4.2 7 7 0 0 1-14 0 2.1 2.1 0 1 1 .1-4.2Z"></path>
+            <path d="M9 12h.01m5.99 0h.01M10 16q2 1.7 4 0"></path>
+        </svg>
+    </div>
+    <div>
+        <h3>
+            <span id="profile-name">하루</span>
+            <svg style="width:15px;height:15px;color:#60665e" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m6 9 6 6 6-6"></path>
+            </svg>
+        </h3>
+        <b id="profile-age">생후 92일</b>
+        <div class="birth" id="profile-birth">2026.09.16 출생</div>
+    </div>
+</div>
+<div class="growth">
+    <div>키<strong id="profile-height">63<small> cm</small>
+        </strong>
+    </div>
+    <div>몸무게<strong id="profile-weight">6.8<small> kg</small>
+        </strong>
+    </div>
+</div>
+{% else %}
+<div class="empty-profile">
+    <div class="bubble baby">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 4c0-2.4 4.7-2.9 4.7-.3 0 1.4-1.9 2.1-3.8 2.1M5.1 10.1a7 7 0 0 1 13.8 0 2.1 2.1 0 1 1 .1 4.2 7 7 0 0 1-14 0 2.1 2.1 0 1 1 .1-4.2Z"></path>
+            <path d="M9 12h.01m5.99 0h.01M10 16q2 1.7 4 0"></path>
+        </svg>
+    </div>
+    <p>등록된 아이가 없어요.</p>
+</div>
+{% endif %}
+</section>
+<section class="panel summary{% if not has_child %} empty-summary{% endif %}">
+    <div class="phead">
+        <h2>오늘의 육아 요약</h2>
+    </div>
+    <div class="summary-date">12월 17일 목요일</div>
+    <div class="sumrow">
+        <div class="bubble sleep">
+            <svg class="activity-icon" aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M20.9 14.4A9 9 0 0 1 9.6 3.1 9.2 9.2 0 1 0 20.9 14.4Z"></path>
+            </svg>
+        </div>
+        <div class="sumcontent">
+            <div class="sumhead">
+                <span>수면</span>
+                <span>{% if has_child %}3회{% else %}— 회{% endif %}</span>
+            </div>
+            <div class="sumdetail">
+                <span>누적 수면</span>
+                <b>{% if has_child %}8시간 20분{% else %}— 시간 — 분{% endif %}</b>
+            </div>
+        </div>
+    </div>
+    <div class="sumrow">
+        <div class="bubble feed">
+            <svg class="activity-icon" aria-hidden="true" viewBox="0 0 24 24">
+                <g transform="rotate(40 12 12)">
+                    <rect x="8" y="9" width="8" height="13" rx="2.6"></rect>
+                    <rect x="7.4" y="6.9" width="9.2" height="2.4" rx=".8"></rect>
+                    <path d="M9.4 6.9V5.1Q9.4 4.3 10.6 3.8V2.7a1.4 1.4 0 0 1 2.8 0v1.1q1.2.5 1.2 1.3v1.8M8.2 13h3.4m-3.4 3.5h3.4"></path>
+                </g>
+            </svg>
+        </div>
+        <div class="sumcontent">
+            <div class="sumhead">
+                <span>수유</span>
+                <span>{% if has_child %}4회{% else %}— 회{% endif %}</span>
+            </div>
+            <div class="sumdetail">
+                <span>누적 수유량</span>
+                <b>{% if has_child %}520 ml{% else %}— ml{% endif %}</b>
+            </div>
+            <div class="sumdetail">
+                <span>1회 평균</span>
+                <b>{% if has_child %}130 ml{% else %}— ml{% endif %}</b>
+            </div>
+        </div>
+    </div>
+    <div class="sumrow">
+        <div class="bubble diaper">
+            <svg class="activity-icon" aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M4 5h16a1 1 0 0 1 1 1v5.5a9 9 0 1 1-18 0V6a1 1 0 0 1 1-1Zm0 4h4m8 0h4M4 13c3.3 0 6 3 6 7.3M20 13c-3.3 0-6 3-6 7.3"></path>
+            </svg>
+        </div>
+        <div class="sumcontent">
+            <div class="sumhead">
+                <span>기저귀</span>
+                <span>{% if has_child %}6회 교체{% else %}— 회 교체{% endif %}</span>
+            </div>
+            <div class="sumdetail">
+                <span>소변</span>
+                <b>{% if has_child %}4회{% else %}— 회{% endif %}</b>
+            </div>
+            <div class="sumdetail">
+                <span>대변</span>
+                <b>{% if has_child %}2회{% else %}— 회{% endif %}</b>
+            </div>
+        </div>
+    </div>
+    <div class="sumrow">
+        <div class="bubble food">
+            <svg class="activity-icon" aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M3 11h18l-1.4 4.2A7.5 7.5 0 0 1 12.5 20h-1A7.5 7.5 0 0 1 4.4 15.2L3 11ZM8 21h8M13 11l5-6a2 2 0 0 1 3 2.3L17.5 11"></path>
+                <path d="M5.5 8.5h6"></path>
+            </svg>
+        </div>
+        <div class="sumcontent">
+            <div class="sumhead">
+                <span>이유식</span>
+                <span>{% if has_child %}0회{% else %}— 회{% endif %}</span>
+            </div>
+            <div class="sumdetail">
+                <span>누적 섭취량</span>
+                <b>{% if has_child %}0 g{% else %}— g{% endif %}</b>
+            </div>
+        </div>
+    </div>
+{% if not has_child %}<p class="empty-summary-note">아이 등록 후 기록을 확인할 수 있어요.</p>{% endif %}
+</section>
+
+    </aside>
+    {% endif %}
+</main>
+<footer class="wrap footer">
+    <span>© mompa</span>
+    <div>
+        <a href="#" data-placeholder="이용약관은 추후 연결됩니다.">이용약관</a>
+        <a href="#" data-placeholder="개인정보처리방침은 추후 연결됩니다.">개인정보처리방침</a>
+        <a href="#" data-placeholder="문의 기능은 추후 연결됩니다.">문의하기</a>
+    </div>
+</footer>
+<div class="status-msg" role="status" aria-live="polite" id="status"></div>
+<script>
+    // 임시 링크는 개발 단계 안내만 표시합니다. 실제 인증/기능 동작이 아닙니다.
+    const statusMessage = document.getElementById('status');
+    let statusTimer;
+    document.addEventListener('click', function(event) {
+        const link = event.target.closest('[data-placeholder]');
+        if (link) {
+            event.preventDefault();
+            statusMessage.textContent = link.dataset.placeholder;
+            statusMessage.classList.add('show');
+            clearTimeout(statusTimer);
+            statusTimer = setTimeout(() => statusMessage.classList.remove('show'), 2000);
+        }
+    });
+    const menuButton = document.getElementById('account-menu-button');
+    const accountMenu = document.getElementById('account-menu');
+    if (menuButton && accountMenu) {
+        function closeMenu() {
+            accountMenu.hidden = true;
+            menuButton.setAttribute('aria-expanded', 'false');
+        }
+        menuButton.addEventListener('click', function() {
+            accountMenu.hidden = !accountMenu.hidden;
+            menuButton.setAttribute('aria-expanded', String(!accountMenu.hidden));
+        });
+        document.addEventListener('click', function(event) {
+            if (!menuButton.parentElement.contains(event.target)) closeMenu();
+        });
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape' && !accountMenu.hidden) { closeMenu(); menuButton.focus(); }
+        });
+    }
+</script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

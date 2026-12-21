@@ -54,7 +54,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return 0;
   }
   function paint(select) {
-    select.className = select.className.replace(/\bc\d\b/, 'c' + select.value);
+    select.className = select.className.replace(/\bc\d?(?=\s|$)/, 'c' + select.value);
   }
   function clearUnsure(row) {
     if (!row.classList.contains('is-unsure')) return;
@@ -75,7 +75,11 @@ document.addEventListener('DOMContentLoaded', () => {
       clearUnsure(row);
       row.classList.remove('is-error');
       row.querySelector('.rs-err')?.remove();
-      const v = parseFloat(value.value);
+      // 결과지 표기 '<0.35' · '>100' 도 받음 ('<X' 는 X 바로 아래 → Class 0 · 서버 check_result_items 와 같은 규칙)
+      const raw = value.value.trim();
+      const mark = /^[<>]/.test(raw) ? raw[0] : '';
+      let v = parseFloat(raw.slice(mark.length));
+      if (mark === '<') v = Math.max(v - 1e-9, 0);
       if (!Number.isNaN(v) && v >= 0 && !select.dataset.manual) {
         select.value = toClass(v);
         paint(select);
@@ -123,6 +127,10 @@ document.addEventListener('DOMContentLoaded', () => {
   </ol>
   {% endif %}
 
+  {% if ocr_demo %}
+    <p class="rs-demo-note">{% include 'allergy/_icon.html' with name='info' %} 예시 결과예요 (이 컴퓨터엔 글자 읽기가 설치되지 않았어요)</p>
+  {% endif %}
+
   {% if errors %}
     <div class="up-errors" role="alert">
       {% for e in errors %}<p>{{ e }}</p>{% endfor %}
@@ -135,7 +143,12 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="rs-body">
       <div class="rs-left">
       <!-- ② 가린 사본 (누르면 크게 · 직접 입력한 검사는 없음) -->
-      {% if not result.manual %}
+      {% if result.ocr and result.masked %}
+      <a href="#masked-view" class="rs-masked" aria-label="가린 사본 크게 보기">
+        <img src="data:image/jpeg;base64,{{ result.masked }}" alt="개인정보를 가린 결과지 사본" class="masked-photo">
+        <small>가린 사본만 보여 줘요 · 누르면 크게 보고 결과지와 비교할 수 있어요</small>
+      </a>
+      {% elif not result.manual %}
       <a href="#masked-view" class="rs-masked" aria-label="가린 사본 크게 보기">
         <span class="masked-sample" aria-hidden="true">
           <em>예시</em>
@@ -201,6 +214,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </td>
                 <td>
                   <select name="klass" class="rs-class c{{ it.klass }}" aria-label="{{ it.name }} Class">
+                    {% if it.klass == '' or it.klass is None %}<option value="" selected>?</option>{% endif %}
                     {% for c in class_numbers %}<option value="{{ c }}"{% if c == it.klass %} selected{% endif %}>{{ c }}</option>{% endfor %}
                   </select>
                   <small class="rs-manual" hidden>직접 바꿈</small>
@@ -237,7 +251,7 @@ document.addEventListener('DOMContentLoaded', () => {
         {% if not result.manual %}<a href="#retake" class="al-btn al-btn-outline">다시 찍기</a>{% endif %}
         <button type="submit" class="al-btn al-btn-primary">확인했어요 · 저장</button>
       </div>
-      <p class="rs-foot-note">{% include 'allergy/_icon.html' with name='info' %} 검사 결과는 참고용이에요 · 진단이 아니에요 · 꼭 전문의와 상담해요{% if not result.manual %} · 결과지 그림은 예시예요{% endif %}</p>
+      <p class="rs-foot-note">{% include 'allergy/_icon.html' with name='info' %} 검사 결과는 참고용이에요 · 진단이 아니에요 · 꼭 전문의와 상담해요{% if not result.manual and not result.ocr %} · 결과지 그림은 예시예요{% endif %}</p>
     </div>
       </div>
     </div>
@@ -249,6 +263,10 @@ document.addEventListener('DOMContentLoaded', () => {
   <div id="masked-view" class="modal" role="dialog" aria-labelledby="masked-title">
     <div class="modal-box masked-box">
       <h3 id="masked-title">가린 사본</h3>
+      {% if result.ocr and result.masked %}
+      <div class="masked-photo-big"><img src="data:image/jpeg;base64,{{ result.masked }}" alt="개인정보를 가린 결과지 사본 (크게)"></div>
+      <p class="modal-hint">이름 · 생년월일 · 등록번호 줄을 자동으로 가렸어요. 덜 가려진 곳이 있으면 저장하지 말고 다시 찍어 주세요. 원본은 저장하지 않아요.</p>
+      {% else %}
       <span class="masked-sample is-big" aria-hidden="true">
         <em>예시</em>
         <b>알레르기 검사 결과</b>
@@ -258,6 +276,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <span class="ms-line"></span><span class="ms-line"></span><span class="ms-line"></span><span class="ms-line"></span><span class="ms-line"></span><span class="ms-line"></span>
       </span>
       <p class="modal-hint">이름 · 생년월일 · 등록번호는 자동으로 가렸어요. 원본은 저장하지 않아요.</p>
+      {% endif %}
       <div class="modal-actions">
         <a href="#" class="al-btn al-btn-outline">닫기</a>
       </div>

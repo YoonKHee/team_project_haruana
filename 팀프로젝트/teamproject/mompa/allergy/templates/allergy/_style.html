@@ -391,6 +391,12 @@
 .masked-sample.is-big .mask-row s { height: 13px; }
 .masked-sample.is-big .ms-line { height: 7px; margin-top: 6px; }
 .masked-box { width: min(480px, 92vw); }
+/* 서버에서 읽은 결과지의 가린 사본 (원본 아님 · 세션 data:image → 모델 연결 후 masked_file) */
+.masked-photo { display: block; width: 100%; max-height: 360px; object-fit: contain; object-position: top; background: #FDFDFB; border: 1px solid var(--line); border-radius: 4px; }
+.masked-photo-big { max-height: 70vh; overflow: auto; border: 1px solid var(--line); border-radius: 4px; }
+.masked-photo-big img { display: block; width: 100%; height: auto; }
+.rs-demo-note { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 12px; background: var(--soft-green); border-radius: 8px; font-size: 14px; color: var(--gray-green); }
+.rs-demo-note svg { width: 16px; height: 16px; flex: none; }
 
 .rs-table-card { min-width: 0; padding: 16px 18px; background: var(--white); border: 1px solid var(--line); border-radius: 13px; }
 .rs-table-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }

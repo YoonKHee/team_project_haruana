@@ -12,6 +12,8 @@ import math
 import re
 import uuid
 
+from . import ocr_reader     # 결과지 글자 읽기 (패키지가 없으면 available()=False · 늦게 불러옴)
+
 logger = logging.getLogger(__name__)
 
 
@@ -210,23 +212,47 @@ def check_upload_files(files):
     return errors
 
 
-# ✍ 직접 쓸 부분 (모델 연결 후 · OCR 노트북 코드가 오면)
-#   1) 부모만
-#   2) POST 검사는 check_upload_files 그대로
-#   3) 원본은 디스크에 저장하지 않음: 메모리에서 읽기 → EXIF 지우기 → 이름 · 생년월일 · 등록번호 가린 사본만 masked_file 로
-#   4) test = AllergyTest.objects.create(child=child, created_by=request.user, kind=…, source='photo', status='reading')
-#   5) OCR 은 뒤에서 (우리 서버 안에서만 · 외부 AI · 클라우드로 안 보냄) → 다 읽으면 AllergyResult 줄들 (needs_check=흐린 줄)
-#      → status='check' → B03 으로: redirect('allergy:result', public_id=test.public_id)
+OCR_SESSION_KEY = 'allergy_ocr'           # {결과 UUID: {'day', 'kind', 'pages', 'items', 'masked'(가린 사본 base64)}}
+OCR_DEMO_FLAG = 'allergy_ocr_demo'         # OCR 이 설치 안 된 컴퓨터 → B03 에 '예시 결과예요' 안내 (한 번만)
+
+
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   1) 부모만: child = get_child(request) · if not is_parent(request.user, child): raise PermissionDenied
+#   2) POST 검사는 check_upload_files 그대로 · 글자 읽기는 ocr_reader.read_sheet 그대로 (원본은 메모리에서만)
+#   3) 세션 OCR_SESSION_KEY 대신 DB 에 저장:
+#        test = AllergyTest.objects.create(child=child, created_by=request.user, test_date=date.today(),
+#                                          kind='blood', source='photo', status='check')
+#        test.masked_file.save(f'{test.public_id}.jpg', ContentFile(base64.b64decode(read['masked_jpeg_b64'])))  # 가린 사본만
+#        AllergyResult.objects.bulk_create([AllergyResult(test=test, item_name=it['name'], value=it['value'] or None,
+#            klass=it['klass'] if it['klass'] != '' else None, needs_check=it['unsure']) for it in read['items']])
+#        return redirect('allergy:result', public_id=test.public_id)
+#   4) 나중에: 읽기를 뒤에서(백그라운드 · Celery 등) → 처음엔 status='reading' 으로 만들고 B03 이 다 읽을 때까지 기다림 화면
+#   5) OCR 미설치(ocr_reader.available() False) 예시 결과 분기 · OCR_DEMO_FLAG 는 지움
 def result_upload(request):
     errors = []
     if request.method == 'POST':
         files = request.FILES.getlist('files')
         errors = check_upload_files(files)
         if not errors:
-            # (모델 · OCR 연결 후) 파일을 디스크에 저장하지 않고 메모리에서:
-            #   EXIF 지우기 → 모서리 찾아 펴기(OpenCV) → 글자 읽기(서버 OCR) → 개인정보 가리기
-            #   → 가린 사본만 저장 → B03 읽은 결과 확인으로 이동
-            return redirect('allergy:result', public_id=EXAMPLE_RESULT_ID)   # 지금은 예시 결과로
+            if not ocr_reader.available():
+                # 이 컴퓨터엔 OCR 패키지 · Tesseract 가 없음 → 지금처럼 예시 결과로 (B03 에 안내 한 줄)
+                request.session[OCR_DEMO_FLAG] = True
+                return redirect('allergy:result', public_id=EXAMPLE_RESULT_ID)
+            # 우리 서버 안에서 읽기 (동기 · 한 장 20~30초) · 원본은 메모리에서만, 가린 사본만 받음
+            read = ocr_reader.read_sheet(files)
+            if read['ok']:
+                public_id = uuid.uuid4()
+                store = request.session.get(OCR_SESSION_KEY, {})
+                store[str(public_id)] = {
+                    'day': date.today().isoformat(),
+                    'kind': '혈액 검사',
+                    'pages': read['pages'],
+                    'items': read['items'],
+                    'masked': read['masked_jpeg_b64'],
+                }
+                request.session[OCR_SESSION_KEY] = store
+                return redirect('allergy:result', public_id=public_id)
+            errors.append(read['msg'])
 
     context = {
         'errors': errors,
@@ -304,11 +330,16 @@ def check_result_items(post):
             if value == '' and class_ok:
                 row['klass'] = int(klass)            # 수치 없이 Class 만 있는 줄 (B04 직접 입력)
             else:
-                number = float(value)
+                # 결과지 표기 '<0.35' · '<0.10' (측정 하한 미만) · '>100' 도 받음 → '<X' 는 X 바로 아래로 계산 (Class 0)
+                mark = value[0] if value[:1] in ('<', '>') else ''
+                number = float(value[len(mark):].strip())
                 if number < 0 or not math.isfinite(number):
                     raise ValueError
+                if mark == '<':
+                    number = max(number - 1e-9, 0)
                 row['klass'] = int(klass) if class_ok else value_to_class(number)
         except ValueError:
+            row['klass'] = int(klass) if class_ok else ''     # 다시 보여 줄 때 고른 Class 그대로 (빈 값은 빈 칸)
             row['error'] = '숫자로 적어 주세요 (예: 0.41)'
             errors.append(f'{name or str(i + 1) + "번째 줄"}: 수치를 숫자로 적어 주세요')
         if not name:
@@ -322,9 +353,15 @@ def check_result_items(post):
 
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   1) test = get_object_or_404(AllergyTest, public_id=public_id, child=child, deleted_at=None) · 부모만
+#      if not is_parent(request.user, child): raise PermissionDenied
 #   2) 화면 줄 = test 의 AllergyResult 들 (item_name · value · klass · needs_check → 화면의 unsure)
+#      가린 사본 = test.masked_file.url (지금은 세션 base64 → data:image/jpeg)
 #   3) 저장 POST: check_result_items 그대로 검사 → 줄 다시 저장 (부모가 고친 줄은 edited=True)
+#        test.results.all().delete()
+#        AllergyResult.objects.bulk_create([AllergyResult(test=test, item_name=it['name'], value=it['value'] or None,
+#            klass=it['klass'], needs_check=it['unsure']) for it in items])
 #      → test.status='done' → 새 양성 재료는 세션 allergy_saved['ask'] 로 B01 에서 '추가할까요?'
+#      (세션 OCR_SESSION_KEY 지우는 부분은 없앰)
 #   4) 이미 쉬는 재료 = excluded_now(request) 그대로
 def result_check(request, public_id):
     result = find_result(request, public_id)
@@ -336,10 +373,11 @@ def result_check(request, public_id):
     if request.method == 'POST':
         items, errors = check_result_items(request.POST)
         if not errors:
-            # 예시 단계: 확인 · 저장했으니 B04 에서 세션에 담아 둔 직접 입력 줄은 지움
-            store = request.session.get(MANUAL_SESSION_KEY, {})
-            if store.pop(str(public_id), None) is not None:
-                request.session[MANUAL_SESSION_KEY] = store
+            # 예시 단계: 확인 · 저장했으니 B04 직접 입력 줄 · OCR 로 읽은 결과(가린 사본 포함)는 세션에서 지움
+            for key in (MANUAL_SESSION_KEY, OCR_SESSION_KEY):
+                store = request.session.get(key, {})
+                if store.pop(str(public_id), None) is not None:
+                    request.session[key] = store
             # (모델 연결 후) AllergyResult 저장 · 부모가 확인한 값 그대로 (edited=고친 줄) · AllergyTest.status='done'
             # 새 양성 재료 = Class 2 이상인데 아직 쉬는 재료에 없는 것 → B01 에서 추가할지 물어봄
             already = {f['name'] for f in excluded_now(request)}
@@ -374,6 +412,8 @@ def result_check(request, public_id):
         'class_ranges_js': [[c, low, high] for c, low, high, _ in CLASS_RANGES],   # JS 자동 계산용 (같은 기준)
         'class_numbers': CLASS_SCALE,
         'emergency_signs': EMERGENCY_SIGNS,
+        # OCR 이 설치 안 된 컴퓨터에서 올렸을 때 (예시 결과로 옴 · 한 번만)
+        'ocr_demo': public_id == EXAMPLE_RESULT_ID and request.session.pop(OCR_DEMO_FLAG, False),
     }
     return render_page(request, 'allergy/result_check.html', context)
 
@@ -457,13 +497,25 @@ def name_key(name):
     return re.sub(r'\s+', '', name).lower()
 
 
-# ✍ 모델 연결 후 이 함수는 get_object_or_404(AllergyTest, …) 한 줄로 바뀜 (세션 MANUAL_SESSION_KEY 도 지움)
+# ✍ 직접 쓸 부분 (모델 연결 후) — 이 함수는 get_object_or_404 한 줄로 바뀜
+#   test = get_object_or_404(AllergyTest, public_id=public_id, child=child, deleted_at=None)  # 부모만
+#   가린 사본은 test.masked_file.url (세션 OCR_SESSION_KEY · MANUAL_SESSION_KEY 는 지움)
 def find_result(request, public_id):
-    """결과 UUID → 화면에 쓸 결과 (예시 결과 + 세션의 직접 입력 줄 합침) · 없으면 None
+    """결과 UUID → 화면에 쓸 결과 (예시 결과 · OCR 로 읽은 결과(allergy_ocr) + 세션의 직접 입력 줄 합침) · 없으면 None
     (모델 연결 후: AllergyTest.objects.filter(public_id=..., child=child, deleted_at=None) · 부모만)"""
     manual = request.session.get(MANUAL_SESSION_KEY, {}).get(str(public_id))
+    ocr = request.session.get(OCR_SESSION_KEY, {}).get(str(public_id))
     if public_id == EXAMPLE_RESULT_ID:
         result = dict(EXAMPLE_RESULT, items=[dict(it) for it in EXAMPLE_RESULT['items']])
+    elif ocr:
+        result = {
+            'day': date.fromisoformat(ocr['day']),
+            'kind': ocr.get('kind', '혈액 검사'),
+            'pages': ocr.get('pages', 1),
+            'ocr': True,             # 이 서버에서 글자 읽기로 읽은 결과 (가린 사본 = 실제 그림)
+            'masked': ocr.get('masked', ''),
+            'items': [dict(it) for it in ocr.get('items', [])],
+        }
     elif manual and manual.get('new'):
         result = {
             'day': date.fromisoformat(manual['day']),

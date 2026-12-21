@@ -1,0 +1,14 @@
+# 알레르기 결과지 글자 읽기(OCR)용 추가 라이브러리 — 없어도 사이트는 돌아감 (B02 → 예시 결과로)
+# 설치: pip install -r requirements.txt -r requirements-ocr.txt
+# - 결과지는 우리 서버 안에서만 읽음 (외부 AI · 클라우드 OCR 사용 안 함)
+# - EasyOCR 은 torch 를 같이 받음 (CPU 판이면 충분 · 처음 실행 때 글자 모델을 내려받아 ~/.EasyOCR 에 둠, git 에 넣지 않음)
+#   CPU 판 torch 만 받으려면 먼저: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+#
+# ※ Tesseract 프로그램 + 한국어(kor) 언어팩은 pip 가 아니라 따로 설치
+#   - Windows: UB Mannheim 설치 파일(tesseract-ocr-w64-setup) → 설치 때 Korean 언어 체크 → 설치 폴더를 PATH 에 추가
+#   - Ubuntu/Debian: sudo apt install tesseract-ocr tesseract-ocr-kor
+#   - 확인: tesseract --list-langs  (eng · kor 가 보이면 됨)
+easyocr>=1.7
+pytesseract>=0.3.10
+opencv-python-headless>=4.8
+numpy>=1.24

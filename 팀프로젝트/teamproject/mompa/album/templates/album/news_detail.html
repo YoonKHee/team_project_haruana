@@ -34,11 +34,13 @@
 
   <!-- ⑧ 지난 신문 · 모아보기 (가족: 받은 신문 목록) -->
   <nav class="news-nav">
-    {% if prev %}
-      <a href="{% url 'album:news' prev.id %}{{ keep_q }}" class="news-nav-prev">‹ {{ prev.day|date:"m.d" }} {{ prev.headline|truncatechars:14 }}</a>
-    {% else %}
-      <span></span>
-    {% endif %}
+    <div class="news-nav-left">
+      <!-- 이전으로: 신문은 앨범 홈 · 첫 순간에서 들어옴 → 앨범 홈으로 -->
+      <a href="{% url 'album:home' %}" class="back-btn" aria-label="앨범 홈으로">‹</a>
+      {% if prev %}
+        <a href="{% url 'album:news' prev.id %}{{ keep_q }}" class="news-nav-prev">‹ {{ prev.day|date:"m.d" }} {{ prev.headline|truncatechars:14 }}</a>
+      {% endif %}
+    </div>
     {% if is_family %}
       <a href="#news-list" class="news-nav-month">{{ day|date:"n" }}월 받은 신문 {{ month_list|length }}부 ▾</a>
     {% else %}

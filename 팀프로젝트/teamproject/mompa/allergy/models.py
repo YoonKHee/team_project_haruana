@@ -78,7 +78,6 @@
 #     kind = models.CharField(max_length=20, default='혈액 검사')           # 검사 종류   예) 혈액 검사
 #     source = models.CharField(max_length=10, choices=Source.choices)     # 넣은 방법   예) photo
 #     masked_file = models.FileField(upload_to='allergy/test/', blank=True)  # 가린 사본 파일 (부모만 볼 수 있음)
-#     ocr_text = models.TextField(blank=True)                              # OCR이 읽은 글자 전체
 #     status = models.CharField(max_length=10, choices=Status.choices, default=Status.READING)
 #     created_at = models.DateTimeField(auto_now_add=True)                 # 올린 시각 (자동)
 #     deleted_at = models.DateTimeField(null=True, blank=True)             # 비어 있음 = 보임 / 값 있음 = 휴지통
@@ -107,12 +106,13 @@
 #         on_delete=models.SET_NULL, null=True, blank=True,   # 사전에 없는 이름이면 비워 둠
 #         related_name='+',
 #     )
+#     value_mark = models.CharField(max_length=1, blank=True)   # '<' 미만 · '>' 초과 · '' 보통
 #     item_name = models.CharField(max_length=30)              # 결과지에 적힌 이름   예) 달걀흰자
 #     value = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)  # 수치 kU/L  예) 5.12 (없으면 비움)
-#     klass = models.PositiveSmallIntegerField(validators=[MaxValueValidator(6)])         # Class 0~6  예) 3
-#     confidence = models.FloatField(null=True, blank=True)    # OCR 확신도 0~1      예) 0.93
+#     klass = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MaxValueValidator(6)]) (못 읽은 줄은 비움)
 #     needs_check = models.BooleanField(default=False)         # True = 흐릿하게 읽혀서 부모가 꼭 봐야 함
 #     edited = models.BooleanField(default=False)              # True = 부모가 고친 줄
+#     check_reason = models.CharField(max_length=100, blank=True)   # 다시 봐야 하는 이유
 
 #     class Meta:
 #         db_table = 'allergy_result'

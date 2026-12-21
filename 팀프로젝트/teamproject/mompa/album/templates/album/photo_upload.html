@@ -5,13 +5,13 @@
   A02 사진 담기
   - 지금은 views.py의 예시 데이터로 모양만 확인
   - 실제 업로드(파일 보내기 · 진행 표시)는 모델 연결 후 자바스크립트로 추가
-  - 사진 검사 동의 전에는 외부 AI로 보내지 않음 (ALB-04)
+  - 사진 검사 동의 전에는 외부 AI로 보내지 않음 (ALB-004)
 {% endcomment %}
 
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
+{% include 'album/_style.html' %}
 {% endblock %}
 
 {% block content %}

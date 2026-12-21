@@ -15,11 +15,38 @@
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
+{% include 'album/_style.html' %}
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'album/js/album_photo.js' %}" defer></script>
+<script>
+/* ─────────────────────────────────────────────
+   A04 사진 상세: 공개 범위 칩을 누르면 바로 저장
+   - 저장 버튼 없이, 누르는 순간 서버에 보내고 아래에 확인 문구를 띄움
+   - 지금은 서버 저장(POST 처리)이 없어서 문구만 바뀜
+     (모델 연결 후: fetch 로 같은 주소에 POST → 실패하면 원래 칩으로 되돌림)
+   ───────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', function () {
+  const form = document.getElementById('visibility-form');
+  const note = document.getElementById('visibility-note');
+  if (!form || !note) return;
+
+  form.addEventListener('change', function (e) {
+    if (e.target.name !== 'visibility') return;
+    const name = e.target.closest('label').textContent.trim();   // 고른 칩 이름 (예: 친가만)
+
+    // TODO 모델 연결 후 실제 저장
+    // fetch(location.href, { method: 'POST', body: new FormData(form) })
+
+    // 문구 만들기: 나만 보기 → '나만 보기로', 친가만 → '친가에게만 보이게', 가족 모두 → '가족 모두에게 보이게'
+    let text;
+    if (name === '나만 보기') text = '나만 보기로';
+    else if (name.endsWith('만')) text = name.slice(0, -1) + '에게만 보이게';
+    else text = name + '에게 보이게';
+    note.textContent = '✓ ' + text + ' 바꿨어요';
+  });
+});
+</script>
 {% endblock %}
 
 {% block content %}
@@ -93,12 +120,14 @@
 
       <!-- ⑥ 사진 도구 -->
       <div class="photo-tools">
-        {% if can_download %}<a href="#" class="tool-btn">{% include 'album/_icon.html' with name='download' %} 저장</a>{% endif %}
+        {% if can_download %}<a href="#" class="tool-btn" data-placeholder="사진 저장은 추후 연결돼요.">{% include 'album/_icon.html' with name='download' %} 저장</a>{% endif %}
         <a href="{% url 'album:day' day.isoformat %}?p={{ photo.no }}" class="tool-btn">태그 고치기</a>
         {% if can_trash %}<a href="#trash-confirm" class="tool-btn is-danger">휴지통으로</a>{% endif %}
       </div>
     </div>
   </div>
+
+  {% if message %}<p class="pd-msg" role="status">{{ message }}</p>{% endif %}   <!-- '이 사진을 대표로' 누른 뒤 한 번만 -->
 
   <!-- ⑤ 같이 묶인 사진 (제목 줄 오른쪽: 이 사진을 대표로 — 부모만, 지금 사진이 대표가 아닐 때) -->
   <div class="section-head group-head">
@@ -106,7 +135,7 @@
     {% if is_parent and photo.no != group_best.no %}
       <form method="post" class="make-best">
         {% csrf_token %}
-        <input type="hidden" name="make_best" value="{{ photo.public_id }}">
+        <input type="hidden" name="make_best" value="{{ photo.public_id }}">   {# 서버: 세션에 대표 번호 저장 → 앨범 홈 · 달력에도 반영 #}
         <small>앨범 홈 · 달력의 베스트 컷도 바뀌어요</small>
         <button type="submit" class="btn btn-primary btn-small">이 사진을 대표로</button>
       </form>

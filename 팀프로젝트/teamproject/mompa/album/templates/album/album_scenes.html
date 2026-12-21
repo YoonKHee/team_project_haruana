@@ -1,0 +1,118 @@
+{% extends "home/base.html" %}
+
+{% comment %}
+  A10 장면별 (A01 폴더 탭 '장면별'에서 옴 · 주소 /album/scenes/?place=out&act=meal)
+  ① 머리: ‹ 앨범 홈 · 제목 · 전체 장수 · 'AI가 나눴어요' 안내
+  ② 폴더 6개: 장소 2개 + 활동 4개 (장소 하나 + 활동 하나를 같이 고를 수 있음 · 다시 누르면 풀림)
+  ③ 고른 사진: 최근 날짜부터 날짜별 · 30장씩 (아래로 내리면 다음 30장 · _scene_items.html)
+  - 지금은 views.py 의 예시 데이터로 모양만 확인
+{% endcomment %}
+
+{% block title %}mompa(맘빠) | 장면별{% endblock %}
+
+{% block extra_css %}
+{% include 'album/_style.html' %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/* ─────────────────────────────────────────────
+   A10 아래로 내리면 다음 30장 이어 붙이기
+   - 맨 아래 '사진 더 보기'(.sc-more)가 화면에 보이면 다음 쪽 조각(part=1)을 받아 붙임
+   - 같은 날짜가 두 쪽에 걸치면(예: 30장째와 31장째가 같은 날) 날짜 제목 없이 그 날짜 칸에 이어 붙임
+   - JS 가 꺼져 있어도 '사진 더 보기' 링크를 누르면 다음 쪽 화면으로 감
+   ───────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', function () {
+  const list = document.getElementById('sc-items');
+  if (!list || !('IntersectionObserver' in window)) return;
+  let loading = false;
+
+  const watcher = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (entry.isIntersecting) loadMore(entry.target);
+    });
+  }, { rootMargin: '300px' });   // 바닥 300px 전에 미리 불러옴
+
+  function loadMore(more) {
+    if (loading) return;
+    loading = true;
+    more.textContent = '사진을 불러오는 중…';
+    fetch(more.dataset.next, { headers: { 'X-Requested-With': 'fetch' } })
+      .then(function (res) { if (!res.ok) throw new Error(res.status); return res.text(); })
+      .then(function (html) {
+        watcher.unobserve(more);
+        more.remove();
+        const box = document.createElement('div');
+        box.innerHTML = html;
+        // 첫 날짜가 지금 마지막 날짜와 같으면 사진만 그 칸에 이어 붙임
+        const first = box.querySelector('.sc-day');
+        const days = list.querySelectorAll('.sc-day');
+        const last = days[days.length - 1];
+        if (first && last && first.dataset.day === last.dataset.day) {
+          last.querySelector('.sc-grid').append(...first.querySelector('.sc-grid').children);
+          first.remove();
+        }
+        list.append(...box.children);
+        const next = list.querySelector('.sc-more');
+        if (next) watcher.observe(next);
+      })
+      .catch(function () {
+        more.textContent = '사진을 못 불러왔어요 · 눌러서 다시 보기';   // 링크라 눌러서 다음 쪽으로 갈 수 있음
+      })
+      .finally(function () { loading = false; });
+  }
+
+  const more = list.querySelector('.sc-more');
+  if (more) watcher.observe(more);
+});
+</script>
+{% endblock %}
+
+{% block content %}
+<section class="album-page album-scenes">
+
+  <!-- ① 머리 -->
+  <div class="sc-head">
+    <a href="{% url 'album:home' %}" class="back-btn" aria-label="앨범 홈으로">‹</a>
+    <div>
+      <h2>장면별</h2>
+      <p>장소 · 활동으로 모아 봐요 · 사진 {{ total }}장</p>
+    </div>
+    <span class="sc-ai">AI가 나눴어요 · 틀리면 사진에서 고칠 수 있어요</span>
+  </div>
+
+  <!-- ② 폴더 6개 (장소 하나 + 활동 하나를 같이 고름 · 고른 폴더를 다시 누르면 풀림) -->
+  <div class="sc-kinds" aria-hidden="true"><span>장소</span><span>활동 <small>장소와 같이 고를 수 있어요</small></span></div>
+  <nav class="sc-folders" aria-label="장면 폴더">
+    {% for f in folders %}
+      <a href="?{{ f.query }}" class="sc-folder{% if f.is_on %} is-on{% endif %}{% if not f.count %} is-empty{% endif %}"
+         style="--fc: {{ f.color }}"{% if f.is_on %} aria-current="true"{% endif %}>
+        <span class="sc-mini" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span class="sc-name">
+          <small class="sc-tag">{% if f.kind == 'place' %}장소{% else %}활동{% endif %} · </small>
+          <strong>{{ f.name }}</strong><small>{{ f.count }}장</small>
+          <em>{% if f.last %}최근 {{ f.last|date:"m.d" }}{% else %}사진 없음{% endif %}</em>
+        </span>
+        {% if f.is_on %}<span class="sc-check">✓ 고름</span>{% endif %}
+      </a>
+    {% endfor %}
+  </nav>
+
+  <!-- ③ 고른 사진 (날짜별 · 30장씩) -->
+  <div class="sc-list">
+    <div class="sc-list-head">
+      <h3>{{ title }}</h3>
+      <span>{{ count }}장 · 최근 날짜부터</span>
+      {% if place != 'all' or act != 'all' %}
+        <a href="?place=all&amp;act=all" class="link-underline">고른 것 모두 풀기</a>
+      {% endif %}
+    </div>
+    {% if count %}
+      <div id="sc-items">{% include 'album/_scene_items.html' %}</div>
+    {% else %}
+      <p class="sc-empty">이 장소 · 활동을 같이 고른 사진은 아직 없어요. 폴더를 하나 풀어 보세요.</p>
+    {% endif %}
+  </div>
+
+</section>
+{% endblock %}

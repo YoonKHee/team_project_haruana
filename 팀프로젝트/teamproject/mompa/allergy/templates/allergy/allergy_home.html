@@ -12,7 +12,7 @@
 {% block title %}mompa(맘빠) | 알레르기{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'allergy/css/allergy.css' %}">
+{% include 'allergy/_style.html' %}
 {% endblock %}
 
 {% block content %}
@@ -32,11 +32,15 @@
 
   <!-- B03 에서 저장하고 돌아왔을 때 (한 번만) -->
   {% if saved %}
-    <p class="saved-band" role="status">✓ {{ saved.day }} 검사 결과 {{ saved.count }}개를 저장했어요</p>
+    {% if saved.kind == 'reaction' %}
+      <p class="saved-band" role="status">✓ {{ saved.day }} 반응 기록을 저장했어요 · {{ saved.food }}</p>
+    {% else %}
+      <p class="saved-band" role="status">✓ {{ saved.day }} 검사 결과 {{ saved.count }}개를 저장했어요</p>
+    {% endif %}
   {% endif %}
 
   <!-- ② 반응 기록하기 (가장 크게) -->
-  <a href="#" class="reaction-cta">  <!-- B05 반응 기록 -->
+  <a href="{% url 'allergy:reaction' %}" class="reaction-cta">  <!-- B05 반응 기록 -->
     <span class="cta-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='pencil' %}</span>
     <span class="cta-text">
       <strong>먹고 나서 반응이 있었나요?</strong>
@@ -54,17 +58,18 @@
 
   {% include 'allergy/_emergency.html' %}
 
-  <!-- B03 저장 후: 새 양성 재료를 쉬는 재료에 추가할지 한 번 물어봄 (자동 추가 안 함) -->
+  <!-- B03 · B05 저장 후: 새 양성 재료 · 반응 있던 재료를 쉬는 재료에 추가할지 한 번 물어봄 (자동 추가 안 함) -->
   {% if saved.ask %}
     <div id="add-ask" class="modal" role="dialog" aria-labelledby="ask-title">
       <form method="post" action="{% url 'allergy:home' %}" class="modal-box">
         {% csrf_token %}
         <h3 id="ask-title">쉬는 재료에 추가할까요?</h3>
-        <p class="modal-hint ask-lead">이번 검사에서 Class 2 이상으로 나온 재료예요.</p>
+        <p class="modal-hint ask-lead">{% if saved.kind == 'reaction' %}방금 반응을 기록한 음식이에요.{% else %}이번 검사에서 Class 2 이상으로 나온 재료예요.{% endif %}</p>
+        <input type="hidden" name="ask_reason" value="{% if saved.kind == 'reaction' %}reaction{% else %}test{% endif %}">
         <ul class="ask-list">
           {% for name in saved.ask %}<li>{{ name }}<input type="hidden" name="ask_name" value="{{ name }}"></li>{% endfor %}
         </ul>
-        <p class="modal-hint">추가하면 이유는 '검사 양성', 시작일은 검사일로 들어가요. 먹일지는 꼭 전문의와 상담해요.</p>
+        <p class="modal-hint">추가하면 이유는 {% if saved.kind == 'reaction' %}'반응 있음', 시작일은 반응한 날{% else %}'검사 양성', 시작일은 검사일{% endif %}로 들어가요. 먹일지는 꼭 전문의와 상담해요.</p>
         <div class="modal-actions">
           <a href="#" class="al-btn al-btn-outline">나중에</a>
           <button type="submit" class="al-btn al-btn-primary">추가할게요</button>
@@ -114,7 +119,7 @@
         </div>
         <small class="fp-lock">{% include 'allergy/_icon.html' with name='lock' %} 검사 결과 · 수치는 부모만 볼 수 있어요</small>
       </div>
-      <p class="modal-hint">'빼는 재료'를 끈 가족에게는 이 목록도 보이지 않아요 (앨범 › 가족 관리).</p>
+      <p class="modal-hint">'쉬는 재료' 보기를 끈 가족에게는 이 목록도 보이지 않아요 (앨범 › 가족 관리).</p>
       <div class="modal-actions">
         <a href="#" class="al-btn al-btn-outline">닫기</a>
       </div>

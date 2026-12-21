@@ -16,7 +16,7 @@
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
+{% include 'album/_style.html' %}
 {% endblock %}
 
 {% block content %}
@@ -42,7 +42,7 @@
     {% if is_family %}
       <a href="#news-list" class="news-nav-month">{{ day|date:"n" }}월 받은 신문 {{ month_list|length }}부 ▾</a>
     {% else %}
-      <a href="#" class="news-nav-month">{{ day|date:"n" }}월 신문 모아보기 · PDF</a>
+      <a href="#" class="news-nav-month" data-placeholder="신문 모아보기 · PDF는 추후 연결돼요.">{{ day|date:"n" }}월 신문 모아보기 · PDF</a>
     {% endif %}
     {% if next %}
       <a href="{% url 'album:news' next.id %}{{ keep_q }}" class="news-nav-next">{{ next.day|date:"m.d" }} ›</a>

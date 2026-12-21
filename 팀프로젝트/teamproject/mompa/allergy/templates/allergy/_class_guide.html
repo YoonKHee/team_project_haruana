@@ -1,0 +1,8 @@
+{# Class 보는 법 (조각) — B01 진료 요약 옆 · B04 직접 입력 오른쪽에서 같이 씀 · 필요한 값: class_scale #}
+<div class="class-guide">
+  <strong>Class 보는 법</strong>
+  <ol class="class-bar">
+    {% for c in class_scale %}<li class="c{{ c }}">{{ c }}</li>{% endfor %}
+  </ol>
+  <small>숫자가 클수록 반응 가능성이 높다는 뜻이에요 · 검사지 기준 2 이상은 양성 · 안내일 뿐 판단이 아니에요</small>
+</div>

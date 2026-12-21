@@ -1,0 +1,23 @@
+{% comment %}
+  A10 장면별 · 사진 목록 조각 (30장)
+  - 처음 화면: album_scenes.html 이 include
+  - 아래로 내렸을 때: views.album_scenes 가 ?part=1 이면 이 조각만 돌려줌 → JS 가 이어 붙임
+  - data-day: 날짜가 두 쪽에 걸칠 때 같은 칸에 이어 붙이려고 씀 (예) 2026-12-16)
+{% endcomment %}
+{% for g in groups %}
+  <div class="sc-day" data-day="{{ g.day.isoformat }}">
+    <h4>{{ g.label }}<small>생후 {{ g.age_days }}일</small></h4>
+    <div class="sc-grid">
+      {% for p in g.photos %}
+        <a href="{% url 'album:photo' p.public_id %}" class="sc-photo">
+          <span class="thumb-img">사진 자리{% if p.is_best %}<b class="sc-best">베스트</b>{% endif %}</span>
+          <span class="sc-time">{{ p.time }}{% if not p.is_mine %} · {{ p.uploader }}{% endif %}</span>
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+{% endfor %}
+{% if next_query %}
+  {# JS 가 있으면 화면에 보일 때 data-next(조각)를 불러옴 · 없으면 링크로 다음 쪽 화면 #}
+  <a href="{% url 'album:scenes' %}?{{ next_query }}" data-next="{% url 'album:scenes' %}?{{ next_query }}&amp;part=1" class="sc-more">사진 더 보기</a>
+{% endif %}

@@ -5,6 +5,7 @@
   B03 읽은 결과 확인
   ① 읽기 단계 ② 가린 사본(누르면 크게 #masked-view) ③ 읽은 결과 표(숫자 누르면 그 자리에서 고침 · Class 자동)
   ④ 다시 봐 주세요(흐릿하게 읽힌 줄) ⑤ 빠진 재료 추가(B04) ⑥ 확인했어요 · 저장 → B01
+  - B04 에서 직접 입력한 줄은 '직접 입력' 표시 · 결과지 없이 직접 입력한 검사(result.manual)는 읽기 단계 · 가린 사본 없음
   - 부모가 확인한 값만 저장 · 결과지 그림은 CSS 로 그린 예시 (실제 결과지 아님)
   - 지금은 views.py 의 예시 데이터
 {% endcomment %}
@@ -12,13 +13,86 @@
 {% block title %}mompa(맘빠) | 알레르기{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'allergy/css/allergy.css' %}">
+{% include 'allergy/_style.html' %}
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'allergy/js/allergy_result.js' %}" defer></script>
 {{ class_ranges_js|json_script:"class-ranges" }}
 {{ glance.excluded|json_script:"excluded-names" }}
+<script>
+// B03 읽은 결과 확인
+// - 수치를 고치면 Class 를 기준표대로 자동으로 바꿈 (서버 views.value_to_class 와 같은 규칙)
+// - Class 를 직접 바꾸면 그 줄은 자동 계산을 멈추고 "직접 바꿈" 표시
+// - '다시 봐 주세요' 줄을 고치면 표시를 지움
+document.addEventListener('DOMContentLoaded', () => {
+  const ranges = JSON.parse(document.getElementById('class-ranges').textContent);
+  const countEl = document.getElementById('unsure-count');
+  const note = document.getElementById('unsure-note');
+  const excluded = JSON.parse(document.getElementById('excluded-names').textContent);
+  const POSITIVE_FROM = 2;
+
+  // 이번 결과 한눈에: 표의 지금 값으로 다시 계산
+  function updateGlance() {
+    const pos = [];
+    document.querySelectorAll('.rs-row').forEach((row) => {
+      const name = row.querySelector('.rs-name').value.trim();
+      const klass = parseInt(row.querySelector('.rs-class').value, 10);
+      if (name && klass >= POSITIVE_FROM) pos.push(name);
+    });
+    const already = pos.filter((n) => excluded.includes(n));
+    const fresh = pos.filter((n) => !excluded.includes(n));
+    document.getElementById('g-pos-count').textContent = pos.length;
+    document.getElementById('g-pos').textContent = pos.join(' · ');
+    document.getElementById('g-already').textContent = already.join(' · ') || '없어요';
+    document.getElementById('g-new').textContent = fresh.join(' · ') || '없어요';
+  }
+
+  function toClass(v) {
+    for (const [c, low, high] of ranges) {
+      if ((low === null || v >= low) && (high === null || v < high)) return c;
+    }
+    return 0;
+  }
+  function paint(select) {
+    select.className = select.className.replace(/\bc\d\b/, 'c' + select.value);
+  }
+  function clearUnsure(row) {
+    if (!row.classList.contains('is-unsure')) return;
+    row.classList.remove('is-unsure');
+    row.querySelector('.rs-flag')?.remove();
+    row.querySelector('.rs-unsure')?.remove();
+    const left = document.querySelectorAll('.rs-row.is-unsure').length;
+    if (countEl) countEl.textContent = left;
+    if (note && left === 0) note.hidden = true;
+  }
+
+  document.querySelectorAll('.rs-row').forEach((row) => {
+    const value = row.querySelector('.rs-value');
+    const select = row.querySelector('.rs-class');
+    const manual = row.querySelector('.rs-manual');
+
+    value.addEventListener('input', () => {
+      clearUnsure(row);
+      row.classList.remove('is-error');
+      row.querySelector('.rs-err')?.remove();
+      const v = parseFloat(value.value);
+      if (!Number.isNaN(v) && v >= 0 && !select.dataset.manual) {
+        select.value = toClass(v);
+        paint(select);
+      }
+      updateGlance();
+    });
+    row.querySelector('.rs-name').addEventListener('input', () => { clearUnsure(row); updateGlance(); });
+    select.addEventListener('change', () => {
+      clearUnsure(row);
+      select.dataset.manual = '1';
+      manual.hidden = false;
+      paint(select);
+      updateGlance();
+    });
+  });
+});
+</script>
 {% endblock %}
 
 {% block content %}
@@ -26,15 +100,20 @@
 
   <div class="al-head">
     <div class="al-title">
-      <a href="#retake" class="back-btn" aria-label="결과지 올리기로 돌아가기">‹</a>
+      {% if result.manual %}
+        <a href="{% url 'allergy:home' %}" class="back-btn" aria-label="알레르기 홈으로">‹</a>
+      {% else %}
+        <a href="#retake" class="back-btn" aria-label="결과지 올리기로 돌아가기">‹</a>
+      {% endif %}
       <div>
-        <h2>읽은 결과 확인</h2>
-        <p>{{ result.day|date:"Y.m.d" }} {{ result.kind }} · 결과지 {{ result.pages }}장</p>
+        <h2>{% if result.manual %}입력한 결과 확인{% else %}읽은 결과 확인{% endif %}</h2>
+        <p>{{ result.day|date:"Y.m.d" }} {{ result.kind }} · {% if result.manual %}결과지 없이 직접 입력{% else %}결과지 {{ result.pages }}장{% endif %}</p>
       </div>
     </div>
   </div>
 
-  <!-- ① 읽기 단계 -->
+  <!-- ① 읽기 단계 (직접 입력한 검사는 없음) -->
+  {% if not result.manual %}
   <ol class="rs-steps" aria-label="읽기 단계">
     {% for s in steps %}
       <li class="{% if forloop.last %}is-now{% else %}is-done{% endif %}">
@@ -42,6 +121,7 @@
       </li>
     {% endfor %}
   </ol>
+  {% endif %}
 
   {% if errors %}
     <div class="up-errors" role="alert">
@@ -54,7 +134,8 @@
 
     <div class="rs-body">
       <div class="rs-left">
-      <!-- ② 가린 사본 (누르면 크게) -->
+      <!-- ② 가린 사본 (누르면 크게 · 직접 입력한 검사는 없음) -->
+      {% if not result.manual %}
       <a href="#masked-view" class="rs-masked" aria-label="가린 사본 크게 보기">
         <span class="masked-sample" aria-hidden="true">
           <em>예시</em>
@@ -66,6 +147,7 @@
         </span>
         <small>가린 사본만 저장해요 · 누르면 크게 보고 결과지와 비교할 수 있어요</small>
       </a>
+      {% endif %}
 
       <!-- 이번 결과 한눈에 (표를 고치면 바로 바뀜 · allergy_result.js) -->
       <div class="rs-glance" aria-live="polite">
@@ -92,7 +174,7 @@
       <!-- ③ 읽은 결과 -->
       <div class="rs-table-card">
         <div class="rs-table-head">
-          <h3>읽은 결과 <b>{{ items|length }}</b></h3>
+          <h3>{% if result.manual %}입력한 결과{% else %}읽은 결과{% endif %} <b>{{ items|length }}</b></h3>
           <small>숫자를 누르면 고칠 수 있어요 · 수치를 고치면 Class도 바뀌어요</small>
         </div>
         <table class="rs-table">
@@ -107,6 +189,10 @@
                   {% if it.unsure %}
                     <span class="rs-flag">다시 봐 주세요</span>
                     <input type="hidden" name="unsure" value="{{ forloop.counter0 }}" class="rs-unsure">
+                  {% endif %}
+                  {% if it.manual %}
+                    <span class="rs-src">직접 입력</span>
+                    <input type="hidden" name="manual" value="{{ forloop.counter0 }}">
                   {% endif %}
                 </td>
                 <td>
@@ -125,7 +211,7 @@
         </table>
 
         <!-- ⑤ 빠진 재료 추가 (B04 직접 입력에서 추가하고 돌아옴) -->
-        <a href="#" class="rs-add">+ 빠진 재료 추가 ›</a>
+        <a href="{% url 'allergy:manual' %}?to={{ public_id }}" class="rs-add">+ 빠진 재료 추가 ›</a>
 
         <!-- Class 기준 (접는 상자) -->
         <details class="rs-scale">
@@ -148,10 +234,10 @@
         </p>
       {% endif %}
       <div class="rs-submit">
-        <a href="#retake" class="al-btn al-btn-outline">다시 찍기</a>
+        {% if not result.manual %}<a href="#retake" class="al-btn al-btn-outline">다시 찍기</a>{% endif %}
         <button type="submit" class="al-btn al-btn-primary">확인했어요 · 저장</button>
       </div>
-      <p class="rs-foot-note">{% include 'allergy/_icon.html' with name='info' %} 검사 결과는 참고용이에요 · 진단이 아니에요 · 꼭 전문의와 상담해요 · 결과지 그림은 예시예요</p>
+      <p class="rs-foot-note">{% include 'allergy/_icon.html' with name='info' %} 검사 결과는 참고용이에요 · 진단이 아니에요 · 꼭 전문의와 상담해요{% if not result.manual %} · 결과지 그림은 예시예요{% endif %}</p>
     </div>
       </div>
     </div>

@@ -1,0 +1,132 @@
+{% extends "home/base.html" %}
+{% comment %}
+  쉬는 재료 고치기  (주소: /allergy/excluded/ · B01 '쉬는 재료 · 고치기 ›' 에서 옴)
+  ① 지금 쉬는 재료: 카드를 누르면 펼쳐서 이유 · 시작한 날 · 메모 고치기 (<details>, JS 없음)
+     버튼: 저장 · 다시 먹기 시작(지난 쉬는 재료로) · 잘못 넣었어요 · 지우기(JS 있으면 한 번 더 물음)
+  ② 지난 쉬는 재료: 쉰 기간 · '다시 쉬기'(오늘부터 새 기간)
+  ③ 오른쪽 위 '+ 재료 추가'(B01 추가 창) · 진료 갈 때 보여주기(B06) · 참고용 문구 · 119 띠
+  - 다시 먹일 시기는 판단하지 않음 ('전문의와 상담' 안내만)
+{% endcomment %}
+{% block title %}mompa(맘빠) | 쉬는 재료 고치기{% endblock %}
+
+{% block extra_css %}
+{% include 'allergy/_style.html' %}
+{% endblock %}
+
+{% block content %}
+<section class="allergy-page al-list al-excluded">
+
+  <div class="al-head">
+    <div class="al-title">
+      <a href="{% url 'allergy:home' %}" class="back-btn" aria-label="알레르기 홈으로 돌아가기">‹</a>
+      <div>
+        <h2>쉬는 재료</h2>
+        <p>쉬는 이유를 고치거나, 다시 먹기 시작한 날을 남겨요</p>
+      </div>
+    </div>
+    <a href="{% url 'allergy:home' %}#add-food" class="upload-btn">  {# B01 '쉬는 재료 추가' 창 #}
+      <span class="upload-icon" aria-hidden="true">＋</span>
+      <span><strong>재료 추가</strong><small>직접 넣기</small></span>
+    </a>
+  </div>
+
+  {% if message %}<p class="ex-msg" role="status">{{ message }}</p>{% endif %}
+
+  {# ① 지금 쉬는 재료 #}
+  <div class="ls-card">
+    <h3>지금 쉬는 재료 {{ now|length }}</h3>
+    <p class="ls-sub">누르면 고칠 수 있어요 · 가족에게는 이름만 보여요</p>
+    {% if now %}
+      <div class="ls-items">
+        {% for f in now %}
+          <details class="ls-item"{% if f.open %} open{% endif %}>
+            <summary class="ex-row">
+              <span>
+                <b class="ex-name">{{ f.name }}</b><span class="ex-tag is-{{ f.reason }}">{{ f.reason_name }}</span>
+                {% if f.detail %}<small>{{ f.detail }}</small>{% endif %}
+              </span>
+              <span class="ex-days">{{ f.start|date:"m.d" }}부터 · {% if f.days %}{{ f.days }}일째{% else %}오늘부터{% endif %}</span>
+              <span class="ls-go" aria-hidden="true"></span>
+            </summary>
+            <form method="post" action="{% url 'allergy:excluded' %}" class="ls-body ex-form">
+              {% csrf_token %}
+              <input type="hidden" name="id" value="{{ f.id }}">
+              {% if f.errors %}
+                <div class="up-errors ex-errors" role="alert">{% for e in f.errors %}<p>{{ e }}</p>{% endfor %}</div>
+              {% endif %}
+              {% if f.source %}<p class="ex-src">처음 넣은 곳: {{ f.source }}{% if f.detail %} ({{ f.detail }}){% endif %}</p>{% endif %}
+              <div class="ex-field">
+                <span class="ex-lbl" id="r-{{ f.id }}">이유</span>
+                <div class="ls-chips" role="radiogroup" aria-labelledby="r-{{ f.id }}">
+                  {% for code, name in reasons %}
+                    <label class="al-chip"><input type="radio" name="reason" value="{{ code }}"{% if f.form %}{% if f.form.reason == code %} checked{% endif %}{% elif f.reason == code %} checked{% endif %}>{{ name }}</label>
+                  {% endfor %}
+                </div>
+              </div>
+              <label class="ex-field">
+                <span class="ex-lbl">시작한 날</span>
+                <input type="date" name="start" class="ex-in ex-date" max="{{ today|date:'Y-m-d' }}"
+                       value="{% if f.form.start %}{{ f.form.start|date:'Y-m-d' }}{% else %}{{ f.start|date:'Y-m-d' }}{% endif %}" required>
+              </label>
+              <label class="ex-field">
+                <span class="ex-lbl">메모</span>
+                <input type="text" name="memo" class="ex-in" maxlength="{{ memo_max }}" placeholder="예) 다음 검사 때 다시 보기"
+                       value="{% if f.form %}{{ f.form.memo }}{% else %}{{ f.memo }}{% endif %}">
+              </label>
+              <div class="ex-acts">
+                <button type="submit" name="action" value="save" class="ex-save">저장</button>
+                <button type="submit" name="action" value="end" class="ex-eat" formnovalidate>다시 먹기 시작</button>
+                <button type="submit" name="action" value="delete" class="ex-del" formnovalidate
+                        data-confirm="{{ f.name }}을(를) 지울까요? 기록이 남지 않아요.">잘못 넣었어요 · 지우기</button>
+              </div>
+              <p class="ex-ask">언제 다시 먹일지는 꼭 전문의와 상담해요. 여기선 날짜만 기록해요.</p>
+            </form>
+          </details>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="ls-empty">지금 쉬는 재료가 없어요. 오른쪽 위 '재료 추가'로 넣을 수 있어요.</p>
+    {% endif %}
+  </div>
+
+  {# ② 지난 쉬는 재료 (다시 먹기 시작한 것) #}
+  {% if past %}
+    <details class="ls-card ex-past" open>
+      <summary class="ex-past-sum">지난 쉬는 재료 {{ past|length }}<span class="ls-go" aria-hidden="true"></span></summary>
+      <p class="ls-sub">다시 먹기 시작한 재료 · 쉬었던 기간이 남아요</p>
+      <div class="ls-items">
+        {% for f in past %}
+          <form method="post" action="{% url 'allergy:excluded' %}" class="ex-past-row">
+            {% csrf_token %}
+            <input type="hidden" name="id" value="{{ f.id }}">
+            <span>
+              <b class="ex-name">{{ f.name }}</b><span class="ex-tag is-{{ f.reason }}">{{ f.reason_name }}</span>
+              <small>{{ f.start|date:"Y.m.d" }} ~ {{ f.end|date:"m.d" }} · {{ f.days }}일 쉬었어요</small>
+            </span>
+            {% if f.resting %}<span class="ex-days">지금 다시 쉬는 중</span>
+            {% else %}<button type="submit" name="action" value="again" class="ex-again">다시 쉬기</button>{% endif %}
+          </form>
+        {% endfor %}
+      </div>
+    </details>
+  {% endif %}
+
+  <a href="{% url 'allergy:clinic' %}" class="ls-clinic">진료 갈 때 보여주기 ›</a>   {# B06 #}
+  <p class="al-note ls-foot">기록은 참고용이에요 · 진단이 아니에요 · 꼭 전문의와 상담해요</p>
+
+  {% include 'allergy/_emergency.html' %}
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 쉬는 재료 고치기 — '지우기'는 한 번 더 물어보기 (JS 없으면 바로 지움)
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.ex-del[data-confirm]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      if (!window.confirm(btn.dataset.confirm)) e.preventDefault();
+    });
+  });
+});
+</script>
+{% endblock %}

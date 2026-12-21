@@ -1,0 +1,8 @@
+# 프로젝트 실행에 필요한 Python 라이브러리 및 버전 관리
+# 전체 라이브러리 설치 명령어: pip install -r requirements.txt
+
+# Django 웹 프레임워크
+Django==6.1.2
+
+# Windows 환경의 시간대(Asia/Seoul) 설정 지원
+tzdata>=2025.2

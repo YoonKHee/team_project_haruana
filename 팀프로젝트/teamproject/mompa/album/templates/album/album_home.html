@@ -12,7 +12,7 @@
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
+{% include 'album/_style.html' %}
 {% endblock %}
 
 {% block content %}
@@ -22,7 +22,7 @@
   <nav class="ah-tabs" aria-label="앨범 메뉴">
     {% for tab in tabs %}
       <!-- tab.url 이 있으면 그 화면으로, 아직 없는 화면은 # -->
-      <a href="{% if tab.url %}{% url tab.url %}{% else %}#{% endif %}" class="ah-tab tab-{{ tab.color }}">
+      <a href="{% if tab.url %}{% url tab.url %}{% else %}#{% endif %}"{% if not tab.url %} data-placeholder="{{ tab.name }} 화면은 추후 연결돼요."{% endif %} class="ah-tab tab-{{ tab.color }}">
         {% include 'album/_icon.html' with name=tab.icon %}
         <span><strong>{{ tab.name }}</strong><small>{{ tab.desc }}</small></span>
       </a>
@@ -43,7 +43,7 @@
         {% else %}
           <div class="ah-empty">{% include 'album/_icon.html' with name='album' %}<small>예시</small></div>
         {% endif %}
-        <figcaption>{{ best.date }} · {{ best.place }}</figcaption>
+        <figcaption>{{ best.date }} {{ best.time }} · {{ best.place }}</figcaption>
         <!-- ③ 첫 순간 도장: 오늘 첫 순간 사진이 있을 때만 -->
         {% if first_moment %}
           <span class="ah-stamp"><strong>{{ first_moment.name }}</strong>{{ first_moment.date }}</span>
@@ -51,11 +51,17 @@
       </figure>
 
       <div class="ah-best-text">
-        <span class="ah-chip">오늘 고른 한 장</span>
+        <span class="ah-chip">{% if best.is_user_pick %}내가 고른 한 장{% else %}오늘 고른 한 장{% endif %}</span>
         <h2>오늘의 베스트 컷</h2>
-        <p>비슷한 사진 {{ best.group_size }}장 중에서<br>가장 잘 나온 한 장을 골랐어요.</p>
-        <!-- ② 이 묶음에서 다른 컷 고르기 (주소는 나중에 연결) -->
-        <a href="#" class="ah-outline">{% include 'album/_icon.html' with name='swap' %} 다른 컷으로 바꾸기</a>
+        {% if best.is_user_pick %}
+          <p>비슷한 사진 {{ best.group_size }}장 중에서<br>직접 고른 한 장이에요.</p>
+        {% else %}
+          <p>비슷한 사진 {{ best.group_size }}장 중에서<br>가장 잘 나온 한 장을 골랐어요.</p>
+        {% endif %}
+        <!-- ② 이 묶음에서 다른 컷 고르기 → 작은 창 #swap-best (묶음이 2장 이상일 때만) -->
+        {% if best.group_size > 1 %}
+          <a href="#swap-best" class="ah-outline">{% include 'album/_icon.html' with name='swap' %} 다른 컷으로 바꾸기</a>
+        {% endif %}
 
         <!-- ④ 오늘 숫자 -->
         <dl class="ah-stats">
@@ -126,6 +132,34 @@
   </article>
 
   <p class="ah-foot">사진은 AI로 만든 예시 이미지예요 · 이름 · 숫자도 예시</p>
+
+  <!-- ② 다른 컷으로 바꾸기 창 (주소가 #swap-best 일 때만 보임 · 사진은 숨긴 radio 칩) -->
+  <div id="swap-best" class="modal" role="dialog" aria-labelledby="swap-title">
+    <form method="post" action="{% url 'album:home' %}" class="modal-box sw-box">
+      {% csrf_token %}
+      <h3 id="swap-title">다른 컷으로 바꾸기</h3>
+      <p class="sw-sub">{{ best.date }} {{ best.place }} · {{ best.activity_name }} · 비슷한 사진 {{ best.group_size }}장 중에서 골라요</p>
+      <div class="sw-grid" role="radiogroup" aria-labelledby="swap-title">
+        {% for p in best_group %}
+          <label class="sw-pick">
+            <input type="radio" name="photo" value="{{ p.public_id }}"{% if p.is_best %} checked{% endif %}>
+            {% if p.is_best %}<span class="sw-badge">★ 지금 대표</span>{% endif %}
+            {% if p.is_ai_best %}<span class="sw-badge sw-ai">AI 추천</span>{% endif %}
+            <span class="sw-img">예시</span>
+            <span class="sw-meta">{{ p.time }}<small>{{ p.uploader }}</small></span>
+          </label>
+        {% endfor %}
+      </div>
+      <p class="sw-note">바꾸면 앨범 홈 · 달력 · 신문의 베스트 컷도 같이 바뀌어요. 다음에 AI가 다시 골라도 내가 고른 사진이 그대로 남아요.</p>
+      <div class="sw-acts">
+        {% if best.is_user_pick %}
+          <button type="submit" name="action" value="reset" class="sw-reset">AI가 고른 사진으로 되돌리기</button>
+        {% endif %}
+        <a href="#" class="btn btn-outline btn-small sw-cancel">그만두기</a>
+        <button type="submit" name="action" value="pick" class="btn btn-primary btn-small">이 사진으로 바꾸기</button>
+      </div>
+    </form>
+  </div>
 
 </section>
 {% endblock content %}

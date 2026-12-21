@@ -7,7 +7,7 @@
   ② 추천 코드: 링크(?code=)로 오면 자동으로 채우고 칸은 접어 둠 (다른 코드 직접 입력은 남김) · 5번 틀리면 10분 막음
   ③ 관계 고르기: 자주 쓰는 8개 + 직접 입력 → 친가 · 외가는 자동 (album_join.js)
   ④ 회원가입 · 로그인: 팀 공통 화면으로 보냄 (코드 · 관계는 세션에 맡겨 두고, 끝나면 이 화면으로 돌아옴)
-     이미 회원이면 로그인만 하고 연결 (FAM-02)
+     이미 회원이면 로그인만 하고 연결 (FAM-002)
   ⑤ 승인 요청: 부모에게 알림 → A09 승인 대기
   - 어르신이 쓰기 쉽게 글씨 · 입력칸을 크게
   - 지금은 views.py 의 예시 데이터로 모양만 확인
@@ -16,11 +16,48 @@
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'album/css/album.css' %}">
+{% include 'album/_style.html' %}
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'album/js/album_join.js' %}" defer></script>
+<script>
+/* ─────────────────────────────────────────────
+   A07 가족 참여: 관계 고르기
+   - 관계를 고르면 친가 · 외가 · 그 외를 바로 안내 (RELATION_SIDE 표 기준)
+   - '직접 입력'을 고르면 입력칸을 보여줌 (직접 입력은 '그 외', 부모가 A05 에서 고칠 수 있음)
+   - 가입 · 로그인하고 돌아오면 맡겨 둔 관계를 다시 보여줌
+   ───────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', function () {
+  const dataTag = document.getElementById('relation-side');
+  const msg = document.getElementById('side-msg');
+  const textBox = document.getElementById('relation-text');
+  if (!dataTag || !msg) return;
+
+  const sides = JSON.parse(dataTag.textContent);   // { '외할머니': 'maternal', ... }
+  const names = { paternal: '친가', maternal: '외가' };
+
+  // 고른 관계에 맞게 안내 문구 · 입력칸 바꾸기
+  function show(radio, focus) {
+    const direct = radio.value === 'direct';
+    textBox.hidden = !direct;
+    if (direct) {
+      if (focus) textBox.focus();
+      msg.textContent = '직접 입력한 관계는 "그 외"로 들어가요. 부모가 나중에 바꿀 수 있어요.';
+      return;
+    }
+    const side = names[sides[radio.value]];
+    msg.textContent = side ? '✓ ' + side + ' 가족으로 함께해요' : '✓ "그 외" 가족으로 함께해요';
+  }
+
+  document.querySelectorAll('input[name="relation"]').forEach(function (radio) {
+    radio.addEventListener('change', function () { show(radio, true); });
+  });
+
+  // 가입 · 로그인하고 돌아왔을 때: 맡겨 둔 관계가 이미 골라져 있으면 안내도 바로 보여줌
+  const picked = document.querySelector('input[name="relation"]:checked');
+  if (picked) show(picked, false);
+});
+</script>
 {% endblock %}
 
 {% block content %}

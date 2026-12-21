@@ -72,6 +72,10 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
 
     # ①② 오늘의 베스트 컷 묶음 (다른 컷으로 바꾸기 창 #swap-best 에서 씀)
     photos = day_photos(request, today, EXAMPLE_PHOTOS.get((today.year, today.month), {}).get(today.day, 0))
+    if not photos:
+        # 예시 화면이 깨지지 않게: 그날 사진을 모두 휴지통에 보냈으면 휴지통 전 사진으로 보여 줌
+        # (실제는 오늘 사진이 없으면 best=None → 카드 대신 '오늘 사진을 올려 보세요' 안내)
+        photos = example_day_photos(today, EXAMPLE_PHOTOS.get((today.year, today.month), {}).get(today.day, 1), best_pick(request, today))
     best_photo, group = best_group(photos)
     if request.method == 'POST':
         # 'pick' = 고른 사진으로 바꾸기 · 'reset' = AI 가 고른 사진으로 되돌리기 (부모만 · 모델 연결 후 권한 확인)
@@ -131,9 +135,9 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
         'tabs': [
             {'name': '달력', 'desc': '개월별로 보기', 'icon': 'calendar', 'color': 'blue', 'url': 'album:calendar'},
             {'name': '장면별', 'desc': '장소 · 활동', 'icon': 'scene', 'color': 'green', 'url': 'album:scenes'},
-            {'name': '첫 순간', 'desc': '모아 보기', 'icon': 'first', 'color': 'pink'},
+            {'name': '첫 순간', 'desc': '모아 보기', 'icon': 'first', 'color': 'pink', 'url': 'album:firsts'},
             {'name': '가족 공유', 'desc': '초대 · 권한', 'icon': 'family', 'color': 'purple', 'url': 'album:family'},
-            {'name': '휴지통', 'desc': '7일 보관', 'icon': 'trash', 'color': 'peach'},
+            {'name': '휴지통', 'desc': '7일 보관', 'icon': 'trash', 'color': 'peach', 'url': 'album:trash'},
         ],
     }
     # 템플릿 파일 위치: album/templates/ 아래의 album/album_home.html
@@ -464,8 +468,83 @@ def set_best_pick(request, day, no):
 
 
 def day_photos(request, day, count):
-    """그날 사진 + 부모가 고른 대표 반영 (A01 · A03-1 · A04 · A06 이 같이 씀)"""
-    return example_day_photos(day, count, best_pick(request, day))
+    """그날 사진 + 부모가 고른 대표 반영 (A01 · A03-1 · A04 · A06 · A10 · A11 이 같이 씀)
+    휴지통에 있거나 완전히 지운 사진은 빼고 돌려줌 (예) 12장 중 2장 휴지통 → 10장)"""
+    photos = example_day_photos(day, count, best_pick(request, day))
+    hidden = hidden_ids(request)
+    if hidden:
+        photos = [p for p in photos if str(p['public_id']) not in hidden]
+        # 대표 사진이 휴지통에 가면 → AI 가 고른 사진 → 그것도 없으면 첫 사진이 대표
+        if photos and not any(p['is_best'] for p in photos):
+            (next((p for p in photos if p['is_ai_best']), photos[0]))['is_best'] = True
+    return photos
+
+
+# ─────────────────────────────────────────────
+# A12 휴지통 (세션 임시 저장)
+# - 휴지통에 간 사진은 7일 보관 → 그동안 다른 화면(홈 · 날짜별 · 장면별 · 상세 · 신문)에서 안 보임
+# - 7일이 지나거나 '바로 지우기' → 완전히 지움 (되살릴 수 없음)
+# - 세션 모양
+#   album_trash: [{'id': 사진 public_id, 'day': '2026-12-05', 'no': 그날 몇 번째, 'deleted': '2026-12-15', 'by': '엄마'}]
+#   album_gone : ['사진 public_id', ...]   ← 완전히 지운 사진 (예시 데이터라 실제 파일은 없음)
+# ─────────────────────────────────────────────
+TRASH_SESSION_KEY = 'album_trash'
+GONE_SESSION_KEY = 'album_gone'
+TRASH_MSG_KEY = 'album_trash_msg'    # 알림 한 줄 (예) '3장 되살렸어요' · 한 번 보여 주고 지움
+TRASH_KEEP_DAYS = 7                  # 보관 일수 (예) 12/15 에 지우면 12/22 에 완전히 지워짐
+
+# 예시 휴지통: (사진 날짜, 그날 몇 번째, 며칠 전에 지웠나, 지운 사람)
+#   대표 사진(5번째) · 첫 순간 사진은 일부러 넣지 않음
+EXAMPLE_TRASH = [
+    (date(2026, 12, 5), 2, 6, '엄마'), (date(2026, 12, 5), 3, 6, '엄마'), (date(2026, 12, 5), 4, 6, '엄마'),
+    (date(2026, 12, 7), 8, 2, '엄마'), (date(2026, 12, 7), 9, 2, '엄마'),
+    (date(2026, 12, 2), 1, 1, '아빠'),
+    (date(2026, 12, 10), 6, 0, '엄마'),
+]
+
+
+# ✍ 모델 연결 후 trash_rows · trash_save · hidden_ids · trash_add 는 지움
+#   → Photo 의 deleted_at(휴지통에 넣은 때) · deleted_by 칸으로
+#     휴지통 목록 = Photo.objects.filter(child=child, deleted_at__isnull=False)
+#     다른 화면   = visible_photos(...) 안에서 .filter(deleted_at=None) 로 한 번에 빼기
+def trash_rows(request):
+    """휴지통 목록 (처음이면 예시로 채움) — 날짜는 'YYYY-MM-DD' 글자"""
+    rows = request.session.get(TRASH_SESSION_KEY)
+    if rows is None:
+        today = date.today()
+        rows = []
+        for day, no, ago, who in EXAMPLE_TRASH:
+            if day > today:
+                continue
+            count = EXAMPLE_PHOTOS[(day.year, day.month)][day.day]
+            photo = example_day_photos(day, count)[no - 1]
+            rows.append({'id': str(photo['public_id']), 'day': day.isoformat(), 'no': no,
+                         'deleted': (today - timedelta(days=ago)).isoformat(), 'by': who})
+    return rows
+
+
+def trash_save(request, rows):
+    request.session[TRASH_SESSION_KEY] = rows
+
+
+def hidden_ids(request):
+    """다른 화면에서 뺄 사진 id (휴지통 + 완전히 지운 사진)"""
+    return {r['id'] for r in trash_rows(request)} | set(request.session.get(GONE_SESSION_KEY, []))
+
+
+def trash_add(request, day, photos, by='엄마'):
+    """사진을 휴지통으로 (by: 지운 사람 이름 자리 · 실제는 request.user) → 넣은 장수"""
+    rows = trash_rows(request)
+    have = {r['id'] for r in rows}
+    today = date.today().isoformat()
+    added = 0
+    for p in photos:
+        if str(p['public_id']) not in have:
+            rows.append({'id': str(p['public_id']), 'day': day.isoformat(), 'no': p['no'],
+                         'deleted': today, 'by': by})
+            added += 1
+    trash_save(request, rows)
+    return added
 
 
 def best_group(photos):
@@ -481,6 +560,9 @@ def best_group(photos):
 #   4) 하루 메모 (ALB-008): DayMemo(child, day, text) 표 (설계 미정) · 부모만 저장 (can_edit_memo = is_parent)
 #   5) 확인 필요 수: Photo.objects.filter(child=child, review_status='flagged', taken_at__date=day).count() (부모만)
 #   6) 여러 장 고르기 POST (공개 범위 · 휴지통): 부모만 · 고른 public_id 목록으로 update()
+#      휴지통: Photo.objects.filter(child=child, taken_at__date=day, public_id__in=request.POST.getlist('photos'),
+#                                   deleted_at=None).update(deleted_at=timezone.now(), deleted_by=request.user)
+#      (가족이 고르면 자기가 올린 사진만: .filter(uploader=request.user) 더 붙이기)
 def album_day(request, day):
     # 주소의 날짜 읽기 (잘못된 날짜면 404)
     try:
@@ -495,12 +577,27 @@ def album_day(request, day):
     birth = EXAMPLE_BIRTH
     photos = day_photos(request, day, count)
 
-    # ① 사진 있는 이전 · 다음 날 (빈 날은 건너뜀)
+    # ⑥ 여러 장 고르기 → '휴지통으로' (부모만 · 그날 사진만 받음 · 틀린 값은 무시)
+    if request.method == 'POST' and request.POST.get('trash') == '1':
+        picked = set(request.POST.getlist('photos'))
+        chosen = [p for p in photos if str(p['public_id']) in picked]
+        if chosen:
+            n = trash_add(request, day, chosen)
+            request.session[TRASH_MSG_KEY] = f'{n}장을 휴지통으로 보냈어요. 7일 안에는 되살릴 수 있어요.'
+            return redirect('album:trash')
+        return redirect(reverse('album:day', args=[day.isoformat()]) + '?select=1')
+
+    # 그날 사진을 모두 휴지통에 보냈으면 → 달력으로
+    if not photos:
+        return redirect('album:calendar')
+
+    # ① 사진 있는 이전 · 다음 날 (빈 날 · 사진을 모두 휴지통에 보낸 날은 건너뜀)
     photo_days = sorted(
         date(y, m, d)
         for (y, m), days in EXAMPLE_PHOTOS.items()
-        for d in days
+        for d, n in days.items()
         if date(y, m, d) <= date.today()
+        and (date(y, m, d) == day or day_photos(request, date(y, m, d), n))
     )
     idx = photo_days.index(day)
     prev_day = photo_days[idx - 1] if idx > 0 else None
@@ -689,6 +786,261 @@ def album_scenes(request):
     return render_page(request, 'album/album_scenes.html', context)
 
 
+# ─────────────────────────────────────────────
+# A11 첫 순간  (주소: /album/firsts/)
+# ① 머리: ‹ 앨범 홈 · 개수 · [+ 첫 순간 남기기] (창 #add-first)
+# ② 성장 자: 태어난 날 ~ 오늘 막대 · 개월 눈금 · 첫 순간 번호(오래된 것 = 1)
+# ③ 폴라로이드 벽: 최근 것부터 · 생후 일수 도장 · 사진 없는 첫 순간도 남길 수 있음
+#    카드마다 [고치기] (창 #edit-<id>: 이름 · 날짜 · 메모 고치기, 지우기)
+# 지금은 세션에 임시 저장 (브라우저 쿠키 · 모델 연결 후 DB 로)
+# ─────────────────────────────────────────────
+FIRSTS_SESSION_KEY = 'album_firsts'     # 세션에 저장하는 첫 순간 목록
+FIRSTS_MSG_KEY = 'album_firsts_msg'     # 저장 · 오류 알림 한 줄 (한 번 보여 주고 지움)
+FIRST_NAME_MAX = 20                     # 이름 글자 수 (예) '첫 소리 내 웃기' 8자
+FIRST_MEMO_MAX = 100                    # 메모 글자 수 (하루 메모와 같게)
+# 이름 칩: 누르면 이름 칸에 들어감 (기록용 이름일 뿐 · '몇 개월엔 해야 한다' 같은 기준은 넣지 않음)
+FIRST_NAME_CHIPS = ['첫 옹알이', '첫 뒤집기', '첫 소리 내 웃기', '첫 이유식', '첫 외출', '첫 이', '첫 걸음', '첫 말']
+# 폴라로이드 기울기 (도) — 카드 순서대로 돌려 씀
+FIRST_TILTS = [-1.5, 1.2, -0.8, 1.0, -1.2, 0.8]
+
+# 예시 첫 순간 (photo: 그날 몇 번째 사진인지 · None = 사진 없이 남김)
+EXAMPLE_FIRST_MOMENTS = [
+    {'day': date(2026, 11, 18), 'name': '첫 옹알이', 'memo': '', 'by': '엄마', 'photo': 5},
+    {'day': date(2026, 11, 29), 'name': '첫 외출 산책', 'memo': '동네 공원 한 바퀴', 'by': '외할머니', 'photo': None},
+    {'day': date(2026, 12, 7), 'name': '첫 뒤집기',
+     'memo': '처음으로 혼자 뒤집었어요! 외할머니도 영상 통화로 같이 봤어요.', 'by': '엄마', 'photo': 5},
+    {'day': date(2026, 12, 15), 'name': '첫 소리 내 웃기', 'memo': '아빠가 까꿍 하니까 소리 내서 웃었어요.', 'by': '아빠', 'photo': 5},
+]
+
+
+# ✍ 모델 연결 후 이 함수 3개는 지움 → FirstMoment.objects.filter(child=child).order_by('day')
+def firsts_all(request):
+    """세션의 첫 순간 목록 (처음이면 예시로 채움) — 날짜는 'YYYY-MM-DD' 글자로 저장"""
+    rows = request.session.get(FIRSTS_SESSION_KEY)
+    if rows is None:
+        rows = []
+        for f in EXAMPLE_FIRST_MOMENTS:
+            photo = ''
+            if f['photo']:
+                count = EXAMPLE_PHOTOS[(f['day'].year, f['day'].month)][f['day'].day]
+                photo = str(example_day_photos(f['day'], count)[f['photo'] - 1]['public_id'])
+            rows.append({
+                'id': str(uuid.uuid5(uuid.NAMESPACE_URL, f"haruana-example-first/{f['day']}")),
+                'day': f['day'].isoformat(), 'name': f['name'], 'memo': f['memo'],
+                'by': f['by'], 'photo': photo,
+            })
+    return rows
+
+
+def firsts_save(request, rows):
+    request.session[FIRSTS_SESSION_KEY] = sorted(rows, key=lambda r: r['day'])
+
+
+def recent_photos(request, limit=12):
+    """창에서 고를 최근 사진 (예) 12장 · 최근 날짜부터"""
+    return example_all_photos(request)[:limit]
+
+
+def check_first(post, birth, today):
+    """첫 순간 입력 확인 → (값, 오류) · 오류가 있으면 값은 None
+    예) 이름 '' → '이름을 써 주세요' · 날짜 '2027-01-01' → '오늘 이후 날짜는 고를 수 없어요'"""
+    name = post.get('name', '').strip()
+    memo = post.get('memo', '').strip()
+    try:
+        day = date.fromisoformat(post.get('day', ''))
+    except ValueError:
+        return None, '날짜를 골라 주세요.'
+    if not name:
+        return None, '이름을 써 주세요. (예) 첫 뒤집기'
+    if len(name) > FIRST_NAME_MAX:
+        return None, f'이름은 {FIRST_NAME_MAX}자까지 쓸 수 있어요.'
+    if len(memo) > FIRST_MEMO_MAX:
+        return None, f'메모는 {FIRST_MEMO_MAX}자까지 쓸 수 있어요.'
+    if day > today:
+        return None, '오늘 이후 날짜는 고를 수 없어요.'
+    if day < birth:
+        return None, '태어난 날보다 앞 날짜는 고를 수 없어요.'
+    return {'name': name, 'memo': memo, 'day': day.isoformat()}, ''
+
+
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   0) models.py: 사진 없는 첫 순간도 남기려면 PhotoTag(사진에 붙는 태그) 로는 안 됨 → FirstMoment 표 따로
+#        public_id(UUID) · child(FK) · photo(FK, null=True, on_delete=SET_NULL) · name(20) · day(DateField)
+#        · memo(100, blank) · created_by(FK accounts.Member) · created_at
+#      (PhotoTag 의 kind 'first' 는 빼거나, 장면 태그만 쓰기)
+#   1) child = get_child(request) · birth = child.birth_date · today = timezone.localdate()
+#   2) 목록: firsts = FirstMoment.objects.filter(child=child).select_related('photo', 'created_by').order_by('day')
+#      사진이 휴지통에 가면 카드엔 사진 없이 보이게: photo.deleted_at 이 있으면 photo 없음으로
+#   3) 남기기 · 고치기 · 지우기 POST: 부모만 (가족은 보기만 · is_parent 아니면 403)
+#      남기기: photo = visible_photos(...).filter(public_id=request.POST.get('photo')).first()  ← 없으면 None
+#              FirstMoment.objects.create(child=child, photo=photo, created_by=request.user, **값)
+#      고치기: fm = get_object_or_404(FirstMoment, public_id=..., child=child) → 값 넣고 save()
+#      지우기: fm.delete()  (사진은 그대로 · 첫 순간 표시만 없어짐)
+#   4) 신문 호외: 첫 순간이 있는 날의 신문(Newspaper.day == fm.day) 이 있으면 링크
+#   5) A03 달력 도장 · A06 호외도 EXAMPLE_FIRSTS 대신 FirstMoment 를 읽게 바꾸기
+def album_firsts(request):
+    birth = EXAMPLE_BIRTH
+    today = date.today()
+    rows = firsts_all(request)
+
+    # 남기기 · 고치기 · 지우기 (POST → 저장 → 같은 화면으로 다시 GET)
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        target = request.POST.get('id', '')
+        msg = ''
+        if action == 'delete':
+            before = len(rows)
+            rows = [r for r in rows if r['id'] != target]
+            msg = '첫 순간을 지웠어요. 사진은 앨범에 그대로 있어요.' if len(rows) < before else ''
+        elif action in ('add', 'edit'):
+            values, error = check_first(request.POST, birth, today)
+            if error:
+                request.session[FIRSTS_MSG_KEY] = {'text': error, 'is_error': True}
+                # 오류면 그 창을 다시 열어 둠 (예) #add-first · #edit-<id>)
+                anchor = '#add-first' if action == 'add' else f'#edit-{target}'
+                return redirect(reverse('album:firsts') + anchor)
+            if action == 'add':
+                photo = request.POST.get('photo', '')
+                ok_ids = {str(p['public_id']) for p in recent_photos(request)}
+                rows.append({
+                    'id': str(uuid.uuid4()), **values, 'by': '엄마',   # 예시: 로그인한 사람 이름 자리
+                    'photo': photo if photo in ok_ids else '',       # 목록에 없는 값이면 사진 없이
+                })
+                msg = f"첫 순간을 남겼어요: {values['name']}"
+            else:
+                for r in rows:
+                    if r['id'] == target:
+                        r.update(values)
+                        msg = '고쳤어요.'
+                if not msg:   # 없는 id (이미 지운 첫 순간 등) → 알림만
+                    request.session[FIRSTS_MSG_KEY] = {'text': '찾을 수 없는 첫 순간이에요.', 'is_error': False}
+        if msg:
+            firsts_save(request, rows)
+            request.session[FIRSTS_MSG_KEY] = {'text': msg, 'is_error': False}
+        return redirect('album:firsts')
+
+    # ② 성장 자: 0일 ~ 오늘 생후 일수를 0 ~ 100% 로
+    total = max((today - birth).days + 1, 1)                      # 오늘 생후 일수 (예) 119
+    months = int((total - 1) // 30.4)                              # 지난 개월 수 (예) 3
+    ticks = [{'label': f'{m}개월', 'x': round(m * 30.4 / total * 100, 1)} for m in range(months + 1)]
+
+    firsts = []
+    hidden = hidden_ids(request)
+    last_x, lift = None, False
+    for no, r in enumerate(sorted(rows, key=lambda r: r['day']), start=1):
+        day = date.fromisoformat(r['day'])
+        age = (day - birth).days + 1
+        x = round(age / total * 100, 1)
+        # 가까운 번호끼리 겹치지 않게 위 · 아래로 엇갈림 (예) 12% 안에 붙어 있으면 번갈아 올림 · 390 화면 기준)
+        lift = (not lift) if last_x is not None and x - last_x < 12 else False
+        last_x = x
+        firsts.append({
+            **r, 'no': no, 'date': day, 'age_days': age, 'x': x, 'lift': lift,
+            'photo': '' if r['photo'] in hidden else r['photo'],   # 사진이 휴지통에 가면 사진 없이 보임
+            'news_id': news_id(day) if day in EXAMPLE_NEWS else None,
+        })
+    for i, f in enumerate(reversed(firsts)):   # 벽은 최근 것부터
+        f['tilt'] = FIRST_TILTS[i % len(FIRST_TILTS)]
+    if firsts:
+        firsts[-1]['is_new'] = True
+
+    context = {
+        'child_name': EXAMPLE_CHILD_NAME,
+        'today_age': total,
+        'ticks': ticks,
+        'pins': firsts,                        # 자: 오래된 것부터
+        'wall': list(reversed(firsts)),        # 벽: 최근 것부터
+        'recent': recent_photos(request),
+        'chips': FIRST_NAME_CHIPS,
+        'birth': birth,
+        'today': today,
+        'name_max': FIRST_NAME_MAX,
+        'memo_max': FIRST_MEMO_MAX,
+        'message': request.session.pop(FIRSTS_MSG_KEY, None),
+        'can_edit': True,                      # 부모만 True (가족은 보기만)
+    }
+    return render_page(request, 'album/album_firsts.html', context)
+
+
+# ─────────────────────────────────────────────
+# A12 휴지통  (주소: /album/trash/ · A01 폴더 탭 '휴지통'에서 옴)
+# ① 머리: ‹ 앨범 홈 · 몇 장 · 7일 보관 안내
+# ② 남은 날짜별 묶음: '내일 지워져요'(빨강) → '5일 남음' … · 묶음마다 [모두 고르기]
+#    사진 칸은 누르면 고르기만 (상세로 안 감 · 휴지통 사진은 다른 화면에서 안 보이니까)
+# ③ 아래 막대 (1장 이상 고르면 나타나서 화면 아래에 붙어 따라옴)
+#    [되살리기] 바로 되살림 · [바로 지우기] 한 번 더 묻고 완전히 지움
+# - 들어오는 길: A04 '휴지통으로' · A03-1 여러 장 고르기 '휴지통으로'
+# 지금은 세션 임시 저장으로 동작 (위 A12 휴지통 함수들)
+# ─────────────────────────────────────────────
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   0) models.py Photo 의 deleted_at · deleted_by 칸 그대로 씀 (이미 있음 · 주석 풀 때 같이)
+#   1) 권한: 부모는 휴지통 전체 · 가족은 자기가 지운 사진만 (deleted_by=request.user) · 아니면 403
+#   2) 목록: Photo.objects.filter(child=child, deleted_at__isnull=False).order_by('deleted_at', 'taken_at')
+#      남은 날 = TRASH_KEEP_DAYS - (timezone.localdate() - photo.deleted_at.date()).days
+#   3) 되살리기: qs.filter(public_id__in=ids).update(deleted_at=None, deleted_by=None)
+#   4) 바로 지우기: 파일까지 지움 → for p in qs.filter(public_id__in=ids): p.image.delete(); p.thumbnail.delete(); p.delete()
+#      (첫 순간이 이 사진을 쓰면 FirstMoment.photo 는 on_delete=SET_NULL 로 '사진 없이' 남음)
+#   5) 7일 지난 사진 자동 삭제: 하루 한 번 도는 관리 명령 (album/management/commands/purge_trash.py)
+#      limit = timezone.now() - timedelta(days=TRASH_KEEP_DAYS)
+#      Photo.objects.filter(deleted_at__lt=limit) → 위 4) 처럼 파일 · 행 지우기
+def album_trash(request):
+    today = date.today()
+    rows = trash_rows(request)
+
+    # 7일이 지난 사진 → 완전히 지움으로 옮김 (실제는 관리 명령이 매일 지움)
+    keep, gone = [], request.session.get(GONE_SESSION_KEY, [])
+    for r in rows:
+        if (date.fromisoformat(r['deleted']) + timedelta(days=TRASH_KEEP_DAYS) - today).days <= 0:
+            gone.append(r['id'])
+        else:
+            keep.append(r)
+    if len(keep) != len(rows):
+        rows = keep
+        trash_save(request, rows)
+        request.session[GONE_SESSION_KEY] = gone
+
+    # 되살리기 · 바로 지우기 (POST → 저장 → 같은 화면으로 다시 GET)
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        picked = set(request.POST.getlist('photo')) & {r['id'] for r in rows}   # 휴지통에 있는 것만 받음
+        if picked and action in ('restore', 'delete'):
+            rows = [r for r in rows if r['id'] not in picked]
+            trash_save(request, rows)
+            if action == 'restore':
+                msg = f'{len(picked)}장 되살렸어요. 앨범에 다시 보여요.'
+            else:
+                request.session[GONE_SESSION_KEY] = gone + sorted(picked)
+                msg = f'{len(picked)}장을 완전히 지웠어요.'
+            request.session[TRASH_MSG_KEY] = msg
+        return redirect('album:trash')
+
+    # 남은 날짜별로 묶기 (적게 남은 것부터) · 묶음 안은 사진 날짜 → 시간순
+    groups = {}
+    for r in rows:
+        day = date.fromisoformat(r['day'])
+        count = EXAMPLE_PHOTOS[(day.year, day.month)][day.day]
+        photo = example_day_photos(day, count)[r['no'] - 1]
+        left = (date.fromisoformat(r['deleted']) + timedelta(days=TRASH_KEEP_DAYS) - today).days
+        groups.setdefault(left, []).append({
+            'id': r['id'], 'day': day, 'time': photo['time'],
+            'by': r['by'], 'is_mine': r['by'] == '엄마',   # 다른 가족이 지운 사진엔 이름 표시
+        })
+    trash = [{
+        'left': left,
+        'title': '내일 지워져요' if left == 1 else f'{left}일 남음',
+        'is_soon': left == 1,
+        'photos': sorted(items, key=lambda p: (p['day'], p['time'])),
+    } for left, items in sorted(groups.items())]
+
+    context = {
+        'groups': trash,
+        'total': len(rows),
+        'keep_days': TRASH_KEEP_DAYS,
+        'message': request.session.pop(TRASH_MSG_KEY, ''),
+    }
+    return render_page(request, 'album/album_trash.html', context)
+
+
 
 # ─────────────────────────────────────────────
 # A04 사진 상세  (주소: /album/photo/<public_id>/)
@@ -736,6 +1088,9 @@ def find_example_photo(request, public_id):
 #   6) 성장: 팀 공통 성장 기록 표 (나은철님) 에서 사진 날짜와 가까운 1개 (30일 넘으면 None)
 #   7) 공개 범위 POST (부모만): photo.visibility = 'family' | 'paternal' | 'maternal' | 'private'
 #      휴지통 POST (올린 본인 · 부모만): deleted_at=timezone.now(), deleted_by=request.user
+#        예) photo.deleted_at = timezone.now(); photo.deleted_by = request.user
+#            photo.save(update_fields=['deleted_at', 'deleted_by'])
+#        그 사진이 묶음 대표(best_photo)였으면 → 대표 다시 계산 (is_user_pick=False)
 #   8) can_download · can_trash = (photo.uploader == request.user) or is_parent
 def photo_detail(request, public_id):
     found = find_example_photo(request, public_id)
@@ -748,6 +1103,12 @@ def photo_detail(request, public_id):
         set_best_pick(request, day, photo['no'])
         request.session['album_msg'] = '이 사진을 대표로 바꿨어요. 앨범 홈 · 달력에도 보여요.'
         return redirect('album:photo', public_id=photo['public_id'])
+
+    # ⑥ 휴지통으로 (올린 본인 · 부모만) → 휴지통 화면으로 (7일 안에는 되살릴 수 있음)
+    if request.method == 'POST' and request.POST.get('trash') == str(photo['public_id']):
+        trash_add(request, day, [photo])
+        request.session[TRASH_MSG_KEY] = '사진 1장을 휴지통으로 보냈어요. 7일 안에는 되살릴 수 있어요.'
+        return redirect('album:trash')
 
     # ① 같은 날 이전 · 다음 사진 (촬영 시간순)
     i = photos.index(photo)

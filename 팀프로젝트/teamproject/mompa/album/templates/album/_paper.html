@@ -1,0 +1,120 @@
+{% comment %}
+  신문 종이 한 장 (A06 오늘의 신문 · A06 ⑧ 월별 모아보기가 같이 씀 → 디자인을 고치면 두 화면이 함께 바뀜)
+  받는 값: news · day · weekday · issue_no · paper_name · numbers · is_family · edit_mode · can_see_meals · meal_lock_text
+  월별 모아보기만: hide_meals=True (PDF 는 밖으로 옮겨질 수 있어 식단 · 반응 기록은 빼기) · page_no (바닥글에 'n면')
+{% endcomment %}
+<article class="paper">
+  <!-- ① 호외 띠 -->
+  {% if news.first %}
+    <div class="extra-band">
+      <span class="extra-mark">호외</span>
+      <strong>{{ news.first }} 특별판</strong>
+      <small>첫 순간이 생긴 날만 발행돼요</small>
+    </div>
+  {% endif %}
+
+  <!-- 신문 머리 -->
+  <span class="tape tape-left" aria-hidden="true"></span>
+  <span class="tape tape-right" aria-hidden="true"></span>
+  <div class="masthead">  {# 공통 base 의 header 태그 규칙과 겹치지 않게 div #}
+    <small>{{ day|date:"Y년 n월 j일" }} {{ weekday }}요일<br><b>제{{ issue_no }}호</b></small>
+    <h2><span class="mast-deco" aria-hidden="true">✿</span>{{ paper_name }}<span class="mast-deco" aria-hidden="true">✿</span></h2>
+    <small>
+      {% if is_family %}{% elif news.sent_at %}<span class="sent-tag">보냄 {{ news.sent_at }}</span>{% else %}<span class="draft-tag">초안 · 아직 안 보냄</span>{% endif %}
+    </small>
+  </div>
+
+  <!-- ② 헤드라인 · 본문 · 오늘의 사진 -->
+  <div class="lead">
+    <div class="lead-text">
+      {% if edit_mode %}
+        <label class="edit-label">헤드라인
+          <input type="text" name="headline" value="{{ news.headline }}" maxlength="40" class="edit-headline">
+        </label>
+        <label class="edit-label">본문
+          <textarea name="body" rows="9" class="edit-body">{% for para in news.body %}{{ para }}{% if not forloop.last %}
+
+{% endif %}{% endfor %}</textarea>
+        </label>
+      {% else %}
+        <h3 class="headline">{{ news.headline }}</h3>
+        {% for para in news.body %}
+          <p{% if forloop.first %} class="lead-first"{% endif %}>{{ para }}</p>
+        {% endfor %}
+      {% endif %}
+    </div>
+    <figure class="lead-photo">
+      <div class="photo-empty">오늘의 사진<br><small>예시</small></div>
+      <figcaption>{{ news.caption }}</figcaption>
+    </figure>
+  </div>
+
+  <!-- ③ 오늘의 숫자 -->
+  <section class="paper-sec">
+    <h4><span class="sec-pill"><i aria-hidden="true">☀</i>오늘의 숫자</span> <small>생활기록 · 앨범 기준</small></h4>
+    <div class="num-grid">
+      {% for n in numbers %}
+        <div class="num-cell">
+          <span class="num-label">{{ n.label }}{% if n.ai %} <em class="ai-tag">AI 예측</em>{% endif %}</span>
+          <strong>{{ n.value }}</strong>{% if n.unit %}<small>{{ n.unit }}</small>{% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- ④ 오늘의 식단 · ⑤ 그때 오늘 (없으면 숨김) -->
+  {% if news.meals and not hide_meals or news.then %}
+    <div class="paper-two{% if not news.meals or hide_meals or not news.then %} is-single{% endif %}">
+      {% if news.meals and not hide_meals %}
+        <section class="paper-sec">
+          <h4><span class="sec-pill"><i aria-hidden="true">♡</i>오늘의 식단</span> <small>반응 기록 기준</small></h4>
+          {% if not can_see_meals %}
+            <!-- A06-1 ③ 부모가 '쉬는 재료' 권한을 끈 가족: 내용 대신 안내 (의료 정보는 드러내지 않음) -->
+            <p class="meal-lock">{% include 'album/_icon.html' with name='lock' %}{{ meal_lock_text }}</p>
+          {% else %}
+          <ul class="meal-list">
+            {% for m in news.meals %}
+              <li{% if m.new %} class="is-new"{% endif %}>
+                <span>{% if m.new %}★ 새 재료 · {% endif %}{{ m.name }}</span>
+                <span>{% if m.reaction %}{{ m.reaction }}{% else %}{{ m.amount }}{% endif %}</span>
+              </li>
+            {% endfor %}
+          </ul>
+          <p class="medical-note">참고용 · 진단 아님 · 평소와 다르면 전문의와 상담하세요.</p>
+          {% endif %}
+        </section>
+      {% endif %}
+      {% if news.then %}
+        <section class="paper-sec">
+          <h4><span class="sec-pill"><i aria-hidden="true">✦</i>그때 오늘</span> <small>{{ news.then.label }} · {{ news.then.day|date:"Y.m.d" }}</small></h4>
+          <div class="then-box">
+            <div class="photo-empty">{{ news.then.label }}<br><small>예시</small></div>
+            <p>{{ news.then.text }}<small>사진 · {{ news.then.by }}</small></p>
+          </div>
+        </section>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <!-- ⑥ 연재 (없으면 숨김) -->
+  {% if news.series %}
+    <section class="paper-sec">
+      <h4><span class="sec-pill"><i aria-hidden="true">★</i>연재 · {{ news.series.title }}</span> <small>{{ news.series.items|length }}화 · 같은 태그 사진을 날짜순으로</small></h4>
+      <ol class="series-row">
+        {% for s in news.series.items %}
+          <li{% if forloop.last %} class="is-today"{% endif %}>
+            <div class="photo-empty">{{ s.no }}화<br><small>예시</small></div>
+            <strong><b class="ep-no">{{ s.no }}</b>화 · {{ s.day }}</strong>
+            <span>{{ s.text }}</span>
+          </li>
+        {% endfor %}
+      </ol>
+    </section>
+  {% endif %}
+
+  <footer class="paper-foot">
+    <span class="family-stamp">가족 한정</span>
+    <span>{{ paper_name }} · 가족만 볼 수 있어요</span>
+    <span>{% if page_no %}{{ day|date:"Y.m.d" }} · {{ page_no }}면{% elif is_family %}받은 신문은 읽기만 할 수 있어요 · 외부 공유 없음{% else %}기사 문장은 AI 초안 · 부모가 고친 뒤 보내요{% endif %}</span>
+  </footer>
+</article>

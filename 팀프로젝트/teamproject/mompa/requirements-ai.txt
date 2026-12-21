@@ -1,0 +1,7 @@
+# 신문 AI 초안(A06 '초안 만들기')용 추가 라이브러리 — 없어도 사이트는 돌아감 (문장 틀로 초안)
+# 설치: pip install -r requirements.txt -r requirements-ai.txt
+# 로그인(둘 중 하나, 키는 채팅 · git 에 절대 넣지 않기):
+#   ant auth login                      ← 브라우저로 Claude Console 로그인 (키 만들 필요 없음)
+#   또는 PC 환경 변수 ANTHROPIC_API_KEY  ← .env 는 .gitignore 에 있음
+# 외부로 보내는 것: 그날 글자 기록만 (사진 · 알레르기 · 식단 · 아이 실제 이름은 안 보냄)
+anthropic>=2.23

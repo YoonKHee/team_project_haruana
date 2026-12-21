@@ -9,6 +9,8 @@ import uuid                 # 예시 사진 주소용 UUID (실제는 Photo.publ
 from datetime import date, timedelta   # 날짜 계산 · 하루씩 더하기
 from urllib.parse import urlencode     # 돌아올 주소(next) 만들기
 
+from .news_draft import make_draft    # A06 신문 AI 초안 (외부 AI → 실패하면 문장 틀)
+
 
 # ─────────────────────────────────────────────
 # 이 파일 읽는 법 (12/21 · 화면용 views → 모델 연결은 직접 씀)
@@ -1201,7 +1203,7 @@ PERMS = [
     ('perm_album_view', '앨범 보기'),
     ('perm_album_upload', '사진 올리기'),
     ('perm_record_view', '기록 보기'),
-    ('perm_allergy_view', '빼는 재료'),
+    ('perm_allergy_view', '쉬는 재료'),
 ]
 # 친가 · 외가 구분 (FamilyMember.side)
 SIDE_CHOICES = [('paternal', '친가'), ('maternal', '외가'), ('other', '그 외')]
@@ -1564,6 +1566,10 @@ def news_month(request, ym):
         'papers': papers,
         'sent_count': sum(1 for p in papers if p['news'].get('sent_at')),
         'draft_count': sum(1 for p in papers if not p['news'].get('sent_at')),
+        # 표지 '이달의 숫자' 사진 수 (휴지통 사진 뺌) → 모델 연결 후:
+        #   Photo.objects.filter(child=child, taken_at__year=y, taken_at__month=m, deleted_at=None).count()
+        'photo_count': sum(len(day_photos(request, date(y, m, dd), c))
+                           for dd, c in EXAMPLE_PHOTOS.get((y, m), {}).items()),
         'age_from': (days[0] - birth).days + 1,           # 생후 일수 (태어난 날 = 1일)
         'age_to': (days[-1] - birth).days + 1,
         'firsts': sorted(firsts, key=lambda f: f['day']),
@@ -1579,11 +1585,46 @@ EXAMPLE_PHOTO_SCOPE = {3: '나만 보기', 8: '나만 보기', 11: '친가만'}
 MEAL_LOCK_TEXT = '식단은 서아 엄마가 열어 주면 볼 수 있어요'
 
 
+# ─────────────────────────────────────────────
+# A06 AI 초안 ('초안 만들기' 버튼 · album/news_draft.py)
+# - 그날 글자 기록만 모아서 넘김 → 외부 AI 가 헤드라인 · 본문 · 사진 설명 초안 (실패하면 문장 틀)
+# - 모델 전까지 초안은 세션에: news_draft_<신문 public_id> = {headline, body, caption, source}
+# ─────────────────────────────────────────────
+DRAFT_SESSION_KEY = 'news_draft'
+
+
+# ✍ 직접 쓸 부분: EXAMPLE_… 대신 DB 조회
+#   first      = FirstMoment.objects.filter(child=child, day=day).first()  → name · memo
+#   memo       = DayMemo.objects.filter(child=child, day=day).values_list('text', flat=True).first()
+#   photo_count = visible_photos(user, child).filter(taken_at__date=day).count()
+#   sleep · feed = 나은철님 생활기록 앱에서 그날 합계 (함수 이름은 나은철님께 확인)
+#   ※ 식단 · 알레르기는 넣지 않기 (외부로 안 보냄)
+def news_records(request, day, news):
+    """그날 기록(글자만) → AI 초안 재료"""
+    first = next((f for f in EXAMPLE_FIRST_MOMENTS if f['day'] == day), None)
+    count = EXAMPLE_PHOTOS.get((day.year, day.month), {}).get(day.day, 0)
+    photos = day_photos(request, day, count)
+    return {
+        'first': first['name'] if first else news.get('first', ''),
+        'first_memo': first['memo'] if first else '',
+        'memo': EXAMPLE_MEMOS.get(day, ''),
+        'scenes': sorted({p['place_name'] for p in photos} | {p['activity_name'] for p in photos}),
+        'sleep': news['numbers']['sleep'],
+        'feed': news['numbers']['feed'],
+        'photo_count': len(photos),
+    }
+
+
 # ✍ 직접 쓸 부분 (다음 버전 · 선택 기능이라 마지막에)
 #   1) Newspaper 모델 설계부터 (public_id, child, day, headline, body, best_photo, sent_at …)
 #   2) 부모 · 가족 구분: is_family = not is_parent(request.user, child) (지금 ?as=family 예시)
 #      가족은 sent_at 있는 신문만 · 식단은 perm_allergy_view=True 일 때만
 #   3) 사진 바꾸기: visibility='family' 인 사진만 받기 · 보내기: perm_album_view=True 가족에게 알림
+#   4) AI 초안(go=draft): news_records 를 DB 조회로 바꾸고, 세션 대신 Newspaper 에 저장
+#        news = Newspaper.objects.get(public_id=public_id, child=child)
+#        news.headline, news.body, news.caption = d['headline'], '\n'.join(d['body']), d['caption']
+#        news.status = 'draft'; news.draft_source = source; news.save()   # draft_source: 'ai' / 'template'
+#      ※ 외부 AI 에는 글자 기록만 (사진 · 알레르기 · 식단 · 가족 이름 안 보냄) → album/news_draft.py
 def news_detail(request, public_id):
     day = find_example_news(public_id)
     if day is None:
@@ -1595,7 +1636,7 @@ def news_detail(request, public_id):
     is_family = request.GET.get('as') == 'family'
     if is_family and not news.get('sent_at'):
         raise Http404('아직 보내지 않은 신문이에요')   # 가족은 보낸 신문만
-    # A06-1 ③ 식단: '빼는 재료' 권한(perm_allergy_view, 기본 켜짐)이 있는 가족만
+    # A06-1 ③ 식단: '쉬는 재료' 권한(perm_allergy_view, 기본 켜짐)이 있는 가족만
     # 예시: ?perm=0 이면 부모가 끈 가족
     can_see_meals = not is_family or request.GET.get('perm') != '0'
     keep_q = '?' + urlencode({k: v for k, v in (('as', 'family'), ('perm', request.GET.get('perm')))
@@ -1618,13 +1659,30 @@ def news_detail(request, public_id):
         p['scope'] = EXAMPLE_PHOTO_SCOPE.get(p['no'], '')
 
     edit_mode = request.GET.get('edit') == '1' and not is_family
+    draft_key = f'{DRAFT_SESSION_KEY}_{public_id}'   # 모델 전 임시: 신문별 AI 초안
     if request.method == 'POST':
         if is_family:
             raise Http404   # 가족은 고치기 · 보내기 불가 (실제는 403)
+        go = request.POST.get('go')
+        if go == 'draft':
+            # AI 초안 만들기 → 글 고치기 화면에 채워서 보여 줌 (부모가 고친 뒤 '글 저장')
+            draft, source = make_draft(news_records(request, day, news), EXAMPLE_CHILD_NAME)
+            request.session[draft_key] = {**draft, 'source': source}
+            return redirect(reverse('album:news', args=[public_id]) + '?edit=1')
+        request.session.pop(draft_key, None)   # 저장 · 보내기 하면 초안은 끝
         # 글 저장 · 사진 바꾸기 · 가족에게 보내기 (모델 연결 후 저장)
         # 사진 바꾸기: visibility='family' 사진만 받음
         # 보내기: 승인된 가족 중 '앨범 보기' 권한이 있는 사람에게만 → 알림
         return redirect('album:news', public_id=public_id)
+
+    # AI 초안: 글 고치기 화면에서만 채움 · 그만두면(edit 없이 열면) 버림
+    draft = None
+    if edit_mode:
+        draft = request.session.get(draft_key)
+    else:
+        request.session.pop(draft_key, None)
+    if draft:
+        news = {**news, 'headline': draft['headline'], 'body': draft['body'], 'caption': draft['caption']}
 
     numbers = news['numbers']
     context = {
@@ -1636,7 +1694,7 @@ def news_detail(request, public_id):
         'numbers': [
             {'label': '수면', 'value': numbers['sleep'], 'unit': ''},
             {'label': '수유', 'value': numbers['feed'], 'unit': '회'},
-            {'label': '오늘 사진', 'value': count, 'unit': '장'},
+            {'label': '오늘 사진', 'value': len(photos), 'unit': '장'},   # 휴지통 사진은 빼고 셈
             {'label': '내일 예보', 'value': numbers['tomorrow'], 'unit': '쯤 졸림', 'ai': True},
         ],
         'photos': photos,
@@ -1652,5 +1710,7 @@ def news_detail(request, public_id):
         'sender': '서아 엄마',
         'can_see_meals': can_see_meals,
         'meal_lock_text': MEAL_LOCK_TEXT,
+        # AI 초안 (글 고치기 화면 위 안내 띠: 'ai' = AI 가 씀 · 'template' = 문장 틀로 씀)
+        'draft_source': draft['source'] if draft else '',
     }
     return render_page(request, 'album/news_detail.html', context)

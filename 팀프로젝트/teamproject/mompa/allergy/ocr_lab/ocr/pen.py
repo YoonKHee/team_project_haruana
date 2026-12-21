@@ -1,11 +1,18 @@
+"""⑤ 펜 자국 변형 만들기 — 부모가 결과지에 볼펜으로 표시한 사진처럼
+양성 줄: Class 칸 옆 체크 · 수치에 동그라미 / 음성 줄 몇 개: X 표시 / 양성 줄들 왼쪽: 큰 괄호
+rects: 가짜 결과지를 만들 때 저장한 칸 위치 (samples/*_rects.json) — 줄마다 {'c': Class 칸, 'num': 수치 칸, 'en': 영문 이름 칸, 'cls': 정답 Class}
+실행: python pen.py ../samples/mast_003_p3   → mast_003_p3_⑤.jpg 저장
+"""
 import cv2, numpy as np, json, sys
-rng=np.random.default_rng(3)
+rng=np.random.default_rng(3)   # 난수 고정
 def wob(pts,n=30):
+    """손으로 그린 듯 떨리는 선: 점 사이를 n 개로 나누고 조금씩 흔듦"""
     pts=np.array(pts,float); out=[]
     for a,b in zip(pts[:-1],pts[1:]):
         for t in np.linspace(0,1,n): out.append(a+(b-a)*t+rng.normal(0,0.8,2))
     return np.array(out,np.int32)
 def pen(img,rects,S=2):
+    """img 위에 파란 볼펜 자국을 그린 사본 · S: rects 좌표 → 이미지 좌표 배율(2배로 그린 결과지)"""
     o=img.copy(); col=(150,60,20)  # 파란 볼펜 (BGR)
     th=3
     for r in rects:

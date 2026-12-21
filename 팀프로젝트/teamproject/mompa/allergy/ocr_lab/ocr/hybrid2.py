@@ -27,6 +27,7 @@
 import re, cv2, difflib, numpy as np, pytesseract, csv, json, time, sys
 import ocr2, prep2
 from ocr2 import norm_code, NAMES, cls_of, split_cols, rows_of
+from collections import Counter
 # ocr_easy 를 import 하면 ocr2.read_cls 가 EasyOCR 버전으로 바뀜
 # → 그 전에 Tesseract 버전 Class 읽기 함수를 따로 보관 (Class 칸은 Tesseract 가 더 잘 읽음)
 TESS_CLS0=ocr2.read_cls
@@ -110,6 +111,22 @@ def easy_inpaint(img,g):
 EASY_INPUT=easy_raw   # 바꿔 보려면 easy_flat · easy_inpaint 로
 
 
+
+
+def fix_limit(out):
+    """'<' 값(측정 한계)은 한 결과지 안에서 거의 같음 → 혼자 다른 값을 많이 나온 값으로 맞춤"""
+    lims = [o['val'] for o in out.values() if (o.get('val') or '').startswith('<')]
+    if len(lims) < 3: return
+    top, n = Counter(lims).most_common(1)[0]
+    if n < len(lims) * 0.6: return                      # 다수가 분명할 때만
+    for o in out.values():
+        v = o.get('val') or ''
+        # Tesseract 도 다수 값으로 읽었을 때만 바꿈 (두 증거가 같을 때만)
+        if v.startswith('<') and v != top and o.get('tv') in (top, top.lstrip('<')):
+            o['val'] = top    
+
+
+
 def parse(img):
     """결과지 사진(BGR 이미지) → {코드: {val, cls, check, why, num, read}}"""
     img=prep2.flatten_doc(img)   # 비스듬히 찍은 사진 펴기
@@ -174,8 +191,9 @@ def parse(img):
             elif cls_of(num)!=cl: why.append('수치와 Class 안 맞음')
             # y · tv: 원인 찾기용 (노트북 11번) — y = 펴진 사진에서 이 줄 높이 · tv = Tesseract 가 읽은 수치 글자
             out[code]=dict(val=val,cls=cl,check=bool(why),why=';'.join(why),num=num,read=read,num_ok=num_ok,
-                           y=round(r['y']),tv=tv)
+                        y=round(r['y']),tv=tv)
     # 다 읽은 뒤 한 번 더: 막대 그래프 양식이면 Class 를 수치로 다시 채움
+    fix_limit(out)
     bar_form(out)
     return out
 

@@ -223,6 +223,7 @@ def parse(img):
             # 1) 수치 재확인 (Tesseract)
             tv=tess_val(P,r['y'],v['x'],v['w'])
             num_ok=False   # Tesseract 도 같은 Class 의 수치로 읽었나 (= 수치 재확인 통과 · bar_form 이 씀)
+            n_why=len(why)  # 아래 1) 에서 붙는 Tesseract 이유의 자리 (F 에서 뺄 수 있게 · 12/22)
             # Tesseract 의 흔한 잘못 읽기를 먼저 되돌림 (fix_tv 설명 참고 · 12/22 E2 · E3)
             tv=fix_tv(val,tv)
             # '<' 값이면 숫자는 Tesseract 를 믿음 (limit_val 설명 참고 · 12/22) → 고쳐지면 아래 비교도 통과
@@ -247,6 +248,13 @@ def parse(img):
             #   True = 같은 줄 글자나 Tesseract Class 칸에서 숫자를 읽음 · False = 못 읽어 아래에서 계산
             #   → bar_form 이 이 값을 세서 막대 그래프 양식인지 알아봄
             read=cl is not None
+            # 12/22 F: '<' 값은 2대 1 로 따름 — EasyOCR 이 '<0.35' 처럼 '<' 로 읽었고 결과지 Class 칸도 실제로 0 으로 읽었으면
+            #   Tesseract 혼자 다른 건(흔히 '<' 를 4 · 7 · 9 로 읽음) 확인 필요로 안 봄
+            #   (r105: 확인 필요 8줄 중 6줄이 이 경우 · 모두 맞게 읽은 줄이었음)
+            #   음성(Class 0)일 때만 · Class 를 실제로 읽었을 때만 → 양성을 놓칠 위험은 EasyOCR 과 Class 칸이 둘 다 틀려야 생김
+            # 단, Class 를 같은 줄 EasyOCR 글자(nxt)에서 읽었으면 EasyOCR 혼자 두 표라 안 씀 → Tesseract Class 칸에서 읽었을 때만 (reviewer 12/22)
+            if not nxt and lt_vote(val,cl) and len(why)>n_why:
+                del why[n_why:]
             # Class를 못 읽었으면 수치 구간으로 계산하고 '확인 필요' 이유를 남김
             #   12/22 E1: 두 엔진이 수치를 똑같이 읽었으면(num_ok) 계산한 Class 도 믿을 만함 → 이유를 남기지 않음
             #   (r106 처럼 Class 칸이 흐린 결과지: 이 이유 40줄 중 38줄이 이미 맞았음 · 부모가 절반 넘는 줄을 다시 보던 것)
@@ -294,6 +302,12 @@ def fix_tv(val,tv):
     if re.fullmatch(r'<?\d+\.\d{2}',val) and re.fullmatch(r'<?\d+\.\d{3}',tv) and tv.lstrip('<')[:-1]==val.lstrip('<'):
         return val
     return tv
+
+
+def lt_vote(val,cl):
+    """12/22 F: '<' 값 + 결과지 Class 칸을 실제로 0 으로 읽음 → Tesseract 혼자 달라도 확인 필요 아님 (2대 1)
+    cl 은 결과지에서 읽은 Class (못 읽었으면 None → 이 규칙 안 씀)"""
+    return val.startswith('<') and cl==0
 
 
 def same_text(a,b):

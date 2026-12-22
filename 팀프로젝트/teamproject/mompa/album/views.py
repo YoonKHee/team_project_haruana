@@ -141,7 +141,7 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
             {'name': '장면별', 'desc': '장소 · 활동', 'icon': 'scene', 'color': 'green', 'url': 'album:scenes'},
             {'name': '첫 순간', 'desc': '모아 보기', 'icon': 'first', 'color': 'pink', 'url': 'album:firsts'},
             {'name': '가족 공유', 'desc': '초대 · 권한', 'icon': 'family', 'color': 'purple', 'url': 'album:family'},
-            {'name': '휴지통', 'desc': '7일 보관', 'icon': 'trash', 'color': 'peach', 'url': 'album:trash'},
+            {'name': '휴지통', 'desc': '30일 보관', 'icon': 'trash', 'color': 'peach', 'url': 'album:trash'},
         ],
     }
     # 템플릿 파일 위치: album/templates/ 아래의 album/album_home.html
@@ -217,7 +217,7 @@ REVIEW_REASONS = {
 #   3) 버튼 POST (사진 public_id 로 찾기)
 #      공유하기  → review_status='pass'
 #      나만 보기 → visibility='private', review_status='pass'
-#      지우기    → deleted_at=timezone.now(), deleted_by=request.user  (휴지통 7일)
+#      지우기    → deleted_at=timezone.now(), deleted_by=request.user  (휴지통 30일)
 #   4) '나중에'(later) 칸은 지금 모델에 없음 → 필요하면 Photo 에 칸 추가 (설계 미정)
 def photo_review(request):
     # 걸린 사진 예시 3장 (later=True: 전에 '나중에'를 누른 사진)
@@ -486,8 +486,8 @@ def day_photos(request, day, count):
 
 # ─────────────────────────────────────────────
 # A12 휴지통 (세션 임시 저장)
-# - 휴지통에 간 사진은 7일 보관 → 그동안 다른 화면(홈 · 날짜별 · 장면별 · 상세 · 신문)에서 안 보임
-# - 7일이 지나거나 '바로 지우기' → 완전히 지움 (되살릴 수 없음)
+# - 휴지통에 간 사진은 30일 보관 (12/22 결정 · 전에는 7일) → 그동안 다른 화면(홈 · 날짜별 · 장면별 · 상세 · 신문)에서 안 보임
+# - 30일이 지나거나 '바로 지우기' → 완전히 지움 (되살릴 수 없음)
 # - 세션 모양
 #   album_trash: [{'id': 사진 public_id, 'day': '2026-12-05', 'no': 그날 몇 번째, 'deleted': '2026-12-15', 'by': '엄마'}]
 #   album_gone : ['사진 public_id', ...]   ← 완전히 지운 사진 (예시 데이터라 실제 파일은 없음)
@@ -495,11 +495,12 @@ def day_photos(request, day, count):
 TRASH_SESSION_KEY = 'album_trash'
 GONE_SESSION_KEY = 'album_gone'
 TRASH_MSG_KEY = 'album_trash_msg'    # 알림 한 줄 (예) '3장 되살렸어요' · 한 번 보여 주고 지움
-TRASH_KEEP_DAYS = 7                  # 보관 일수 (예) 12/15 에 지우면 12/22 에 완전히 지워짐
+TRASH_KEEP_DAYS = 30                 # 보관 일수 (12/22 한 달로 · 예: 12/1 에 지우면 12/31 에 완전히 지워짐) · purge_trash 명령도 이 값을 씀
 
 # 예시 휴지통: (사진 날짜, 그날 몇 번째, 며칠 전에 지웠나, 지운 사람)
 #   대표 사진(5번째) · 첫 순간 사진은 일부러 넣지 않음
 EXAMPLE_TRASH = [
+    (date(2026, 11, 8), 2, 29, '아빠'), (date(2026, 11, 8), 3, 29, '아빠'),   # 12/22 보관 30일 → '내일 지워져요' 예시
     (date(2026, 12, 5), 2, 6, '엄마'), (date(2026, 12, 5), 3, 6, '엄마'), (date(2026, 12, 5), 4, 6, '엄마'),
     (date(2026, 12, 7), 8, 2, '엄마'), (date(2026, 12, 7), 9, 2, '엄마'),
     (date(2026, 12, 2), 1, 1, '아빠'),
@@ -589,7 +590,7 @@ def album_day(request, day):
         chosen = [p for p in photos if str(p['public_id']) in picked]
         if chosen:
             n = trash_add(request, day, chosen)
-            request.session[TRASH_MSG_KEY] = f'{n}장을 휴지통으로 보냈어요. 7일 안에는 되살릴 수 있어요.'
+            request.session[TRASH_MSG_KEY] = f'{n}장을 휴지통으로 보냈어요. {TRASH_KEEP_DAYS}일 안에는 되살릴 수 있어요.'
             return redirect('album:trash')
         return redirect(reverse('album:day', args=[day.isoformat()]) + '?select=1')
 
@@ -970,7 +971,7 @@ def album_firsts(request):
 
 # ─────────────────────────────────────────────
 # A12 휴지통  (주소: /album/trash/ · A01 폴더 탭 '휴지통'에서 옴)
-# ① 머리: ‹ 앨범 홈 · 몇 장 · 7일 보관 안내
+# ① 머리: ‹ 앨범 홈 · 몇 장 · 30일 보관 안내
 # ② 남은 날짜별 묶음: '내일 지워져요'(빨강) → '5일 남음' … · 묶음마다 [모두 고르기]
 #    사진 칸은 누르면 고르기만 (상세로 안 감 · 휴지통 사진은 다른 화면에서 안 보이니까)
 # ③ 아래 막대 (1장 이상 고르면 나타나서 화면 아래에 붙어 따라옴)
@@ -986,14 +987,14 @@ def album_firsts(request):
 #   3) 되살리기: qs.filter(public_id__in=ids).update(deleted_at=None, deleted_by=None)
 #   4) 바로 지우기: 파일까지 지움 → for p in qs.filter(public_id__in=ids): p.image.delete(); p.thumbnail.delete(); p.delete()
 #      (첫 순간이 이 사진을 쓰면 FirstMoment.photo 는 on_delete=SET_NULL 로 '사진 없이' 남음)
-#   5) 7일 지난 사진 자동 삭제: 하루 한 번 도는 관리 명령 (album/management/commands/purge_trash.py)
+#   5) 30일 지난 사진 자동 삭제: 하루 한 번 도는 관리 명령 (album/management/commands/purge_trash.py)
 #      limit = timezone.now() - timedelta(days=TRASH_KEEP_DAYS)
 #      Photo.objects.filter(deleted_at__lt=limit) → 위 4) 처럼 파일 · 행 지우기
 def album_trash(request):
     today = date.today()
     rows = trash_rows(request)
 
-    # 7일이 지난 사진 → 완전히 지움으로 옮김 (실제는 관리 명령이 매일 지움)
+    # 보관 일수가 지난 사진 → 완전히 지움으로 옮김 (실제는 관리 명령이 매일 지움)
     keep, gone = [], request.session.get(GONE_SESSION_KEY, [])
     for r in rows:
         if (date.fromisoformat(r['deleted']) + timedelta(days=TRASH_KEEP_DAYS) - today).days <= 0:
@@ -1110,10 +1111,10 @@ def photo_detail(request, public_id):
         request.session['album_msg'] = '이 사진을 대표로 바꿨어요. 앨범 홈 · 달력에도 보여요.'
         return redirect('album:photo', public_id=photo['public_id'])
 
-    # ⑥ 휴지통으로 (올린 본인 · 부모만) → 휴지통 화면으로 (7일 안에는 되살릴 수 있음)
+    # ⑥ 휴지통으로 (올린 본인 · 부모만) → 휴지통 화면으로 (30일 안에는 되살릴 수 있음)
     if request.method == 'POST' and request.POST.get('trash') == str(photo['public_id']):
         trash_add(request, day, [photo])
-        request.session[TRASH_MSG_KEY] = '사진 1장을 휴지통으로 보냈어요. 7일 안에는 되살릴 수 있어요.'
+        request.session[TRASH_MSG_KEY] = f'사진 1장을 휴지통으로 보냈어요. {TRASH_KEEP_DAYS}일 안에는 되살릴 수 있어요.'
         return redirect('album:trash')
 
     # ① 같은 날 이전 · 다음 사진 (촬영 시간순)

@@ -1258,7 +1258,7 @@ def compare_table(cards):
 
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   1) 부모만
-#   2) 지우기 POST (지금 '추후 연결'): test.deleted_at = timezone.now() → 휴지통 7일 뒤 완전 삭제 (관리 명령)
+#   2) 지우기 POST (지금 '추후 연결'): test.deleted_at = timezone.now() → 휴지통 30일 뒤 완전 삭제 (관리 명령 · album purge_trash 처럼 · 12/22 앨범과 같게 30일)
 #      쉬는 재료는 지우지 않음 (source_test 만 SET_NULL 로 비고 이름 · 이유는 남음)
 def test_list(request):
     cards = test_cards()
@@ -1278,7 +1278,7 @@ def test_list(request):
 # ① 재료 칩 (전체 · 재료마다 횟수, 2번 이상은 빨간 숫자) → ?food=땅콩 으로 서버에서 거름
 # ② 반응 카드 (최근 순): 날짜 · 음식 · 증상 · 먹고 나서 · 사진 → 누르면 그 자리에서 메모 · 큰 사진 · 지우기
 # ③ 오른쪽 위 '+ 반응 기록하기'(B05) · 아래 '진료 갈 때 보여주기'(B06) 링크 · 참고용 문구 · 119 띠
-# - 응급 표시는 B05 와 같은 규칙 (AI 판단 아님) · 지우기는 모델 연결 후 휴지통(7일)
+# - 응급 표시는 B05 와 같은 규칙 (AI 판단 아님) · 지우기는 모델 연결 후 휴지통(30일)
 # (모델 연결 후: Reaction(child, deleted_at=None) 최근 순 + symptoms, 권한은 부모만)
 # ─────────────────────────────────────────────
 REPEAT_FROM = 2          # 같은 재료 반응이 2번 이상이면 칩 숫자를 빨갛게 (표시만)
@@ -1287,7 +1287,7 @@ REPEAT_FROM = 2          # 같은 재료 반응이 2번 이상이면 칩 숫자�
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   1) 부모만 · rows = reaction_rows(child)
 #   2) 재료 칩 · ?food= 거르기는 그대로 (rows 의 allergen 이름으로 셈)
-#   3) 지우기 POST (지금 '추후 연결'): reaction.deleted_at = timezone.now() (휴지통 7일) · 쉬는 재료는 남음
+#   3) 지우기 POST (지금 '추후 연결'): reaction.deleted_at = timezone.now() (휴지통 30일) · 쉬는 재료는 남음
 def reaction_list(request):
     rows = reaction_rows()
     counts = Counter(r['allergen'] for r in rows)              # 예) {'땅콩': 2, '밀': 1, '달걀': 1}

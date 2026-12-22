@@ -11,7 +11,7 @@
     check '확인 필요' 줄 (부모가 B03 에서 봄 · 적을수록 편함)
     silent 틀렸는데 '확인 필요'가 없는 줄 (가장 위험 · 꼭 0 이어야 함)
 
-기록: ocr_lab/README.md '명령어로 채점' 표 (12/22 확인 필요 줄이기 후 · silent 0 · 못 찾은 줄 3 · 확인 필요 39)
+기록: ocr_lab/README.md '명령어로 채점' 표 (12/22 확인 필요 줄이기 후 · silent 0 · 못 찾은 줄 3 · 확인 필요 39 → F 후 32)
 """
 import sys, csv, cv2
 from pathlib import Path

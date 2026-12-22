@@ -248,3 +248,10 @@ class OcrRuleTests(TestCase):
         self.assertFalse(self.h.same_text('<0.15', '<0.75'))
         self.assertEqual(self.h.limit_val('<0.75', '<0.15'), '<0.15')   # '<' 값 숫자는 Tesseract
         self.assertEqual(self.h.limit_val('<0.15', '<5'), '<0.15')
+
+    def test_lt_vote(self):
+        # 12/22 F: '<' 값 + 결과지 Class 칸 0 → Tesseract 혼자 달라도 확인 필요 아님 (2대 1)
+        self.assertTrue(self.h.lt_vote('<0.35', 0))
+        self.assertFalse(self.h.lt_vote('<0.35', None))    # Class 칸을 못 읽었으면 안 씀
+        self.assertFalse(self.h.lt_vote('<0.35', 2))       # Class 칸이 양성이면 안 씀 (부모가 확인)
+        self.assertFalse(self.h.lt_vote('0.35', 0))        # '<' 가 아닌 수치는 안 씀

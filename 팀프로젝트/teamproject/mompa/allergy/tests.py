@@ -1,3 +1,250 @@
-from django.test import TestCase
+"""allergy 자동 테스트 (12/22)
 
-# Create your tests here.
+돌리기 (mompa 폴더):
+    python manage.py test allergy            ← 전부 (OCR 패키지가 없으면 OCR 규칙 테스트만 건너뜀)
+    python manage.py test allergy.tests.UploadFlowTests   ← 한 묶음만
+
+묶음
+  1) SmallRuleTests      작은 규칙: Class 경계값 · 숨은 칸 이유 문구 거르기 · 올린 파일 검사
+  2) UploadFlowTests     뒤에서 읽기: 올리기 → '읽는 중' → 상태 JSON → 표 / 실패 → '읽기 실패' · PDF 바로 안내 · 멈춘 작업
+  3) OwnerTests          주인 확인: 다른 브라우저(세션)는 결과 · 상태 모두 404
+  4) OcrRuleTests        OCR 규칙(hybrid2): 코드 고쳐 읽기 · Tesseract 수치 되돌리기 — 12/22 에 확인한 예시 그대로
+
+- 진짜 OCR 은 돌리지 않음 (가짜 read_sheet) → 몇 초면 끝남 · 읽는 정확도는 ocr_lab/tools/eval_all.py 로 봄
+- 스레드는 바로 실행하지 않고 붙잡아 두었다가(FakeThread) 테스트가 원할 때 실행 → '읽는 중' 화면도 확인 가능
+- ✍ 모델 연결 후: 캐시(job_key · cache) 대신 AllergyTest 를 보도록 UploadFlowTests 의 확인 부분을 바꿈
+    예) self.assertEqual(AllergyTest.objects.get(public_id=pid).status, 'reading')
+    로그인 · 아이가 붙으면 setUp 에서 회원 · 아이를 만들고 self.client.force_login(member)
+"""
+import importlib.util
+import time
+import uuid
+from unittest import mock, skipUnless
+
+from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase
+from django.urls import reverse
+
+from . import ocr_reader, views
+
+
+# ── 가짜 OCR · 가짜 스레드 ───────────────────────────
+FAKE_ITEMS = [
+    {'name': '달걀흰자', 'value': '5.12', 'klass': 3, 'unsure': False, 'reason': ''},
+    {'name': '밀', 'value': '0.32', 'klass': 0, 'unsure': True, 'reason': '수치가 흐릿해요'},
+]
+
+
+def fake_read_ok(files, on_step=None):
+    """진짜 read_sheet 대신: 단계 1~3 을 알리고 2줄을 읽은 것처럼 돌려줌"""
+    for n in (1, 2, 3):
+        on_step and on_step(n)
+    return {'ok': True, 'msg': '', 'items': [dict(it) for it in FAKE_ITEMS],
+            'masked_jpeg_b64': '', 'pages': len(files)}
+
+
+def fake_read_fail(files, on_step=None):
+    on_step and on_step(1)
+    return {'ok': False, 'msg': '사진이 흐려요. 다시 찍어 주세요.', 'items': [],
+            'masked_jpeg_b64': '', 'pages': len(files)}
+
+
+class FakeThread:
+    """threading.Thread 대신: start() 해도 바로 안 돌고, 테스트가 run_all() 할 때 돎"""
+    made = []
+
+    def __init__(self, target, args=(), daemon=None):
+        self.target, self.args = target, args
+        FakeThread.made.append(self)
+
+    def start(self):
+        pass
+
+    @classmethod
+    def run_all(cls):
+        while cls.made:
+            t = cls.made.pop(0)
+            t.target(*t.args)
+
+
+def png(name='sheet.png'):
+    return SimpleUploadedFile(name, b'fake-png-bytes', content_type='image/png')
+
+
+# ── 1) 작은 규칙 ───────────────────────────────────
+class SmallRuleTests(TestCase):
+    def test_class_boundaries(self):
+        # 경계값은 위 Class 로 (0.35 이상이면 1 · 0.7 이상이면 2 …)
+        cases = [(0, 0), (0.34, 0), (0.35, 1), (0.69, 1), (0.7, 2), (3.49, 2), (3.5, 3),
+                 (17.5, 4), (50, 5), (99.9, 5), (100, 6), (500, 6)]
+        for value, klass in cases:
+            with self.subTest(value=value):
+                self.assertEqual(views.value_to_class(value), klass)
+
+    def test_positive_from_class_2(self):
+        self.assertEqual(views.POSITIVE_FROM, 2)          # Class 2 이상 = 양성 (CLAUDE.md 용어)
+
+    def test_clean_reason_keeps_known_only(self):
+        known = ocr_reader.REASON_TEXT['두 엔진 수치 다름']
+        self.assertEqual(views.clean_reason(f'{known} · <script>alert(1)</script>'), known)
+        self.assertEqual(views.clean_reason('아무 말'), '')
+
+    def test_upload_check(self):
+        self.assertTrue(views.check_upload_files([]))                       # 파일 없음
+        self.assertEqual(views.check_upload_files([png()]), [])             # 정상
+        self.assertTrue(views.check_upload_files([png() for _ in range(views.UPLOAD_MAX_FILES + 1)]))
+        gif = SimpleUploadedFile('a.gif', b'x', content_type='image/gif')
+        self.assertTrue(views.check_upload_files([gif]))                    # 형식
+
+
+# ── 2) 뒤에서 읽기 ─────────────────────────────────
+@mock.patch.object(views.threading, 'Thread', FakeThread)
+@mock.patch.object(views.ocr_reader, 'available', lambda: True)
+class UploadFlowTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        FakeThread.made.clear()
+
+    def upload(self, *files):
+        res = self.client.post(reverse('allergy:upload'), {'files': list(files) or [png()]})
+        self.assertEqual(res.status_code, 302)
+        return uuid.UUID(res['Location'].rstrip('/').split('/')[-1])
+
+    def status(self, pid):
+        return self.client.get(reverse('allergy:result_status', args=[pid])).json()
+
+    @mock.patch.object(views.ocr_reader, 'read_sheet', fake_read_ok)
+    def test_reading_then_table(self):
+        pid = self.upload()
+        # 아직 스레드가 안 돎 → '읽는 중'
+        self.assertEqual(self.status(pid), {'status': 'reading', 'step': 1})
+        page = self.client.get(reverse('allergy:result', args=[pid]))
+        self.assertContains(page, '결과지를 읽고 있어요')
+        self.assertNotContains(page, 'id="rs-form"')
+        # 스레드 실행 → 다 읽음 → 표
+        FakeThread.run_all()
+        self.assertEqual(self.status(pid)['status'], 'check')
+        page = self.client.get(reverse('allergy:result', args=[pid]))
+        self.assertContains(page, 'id="rs-form"')
+        self.assertContains(page, '달걀흰자')
+        self.assertContains(page, 'rs-warn-btn')                 # 흐릿한 줄(밀) = 동그라미 !
+        self.assertContains(page, '수치가 흐릿해요')              # 말풍선 이유
+        self.assertContains(page, '진단이 아니에요')              # 의료 화면 필수 문구
+
+    @mock.patch.object(views.ocr_reader, 'read_sheet', fake_read_fail)
+    def test_failed_screen(self):
+        pid = self.upload()
+        FakeThread.run_all()
+        self.assertEqual(self.status(pid)['status'], 'failed')
+        page = self.client.get(reverse('allergy:result', args=[pid]))
+        self.assertContains(page, '결과지를 읽지 못했어요')
+        self.assertContains(page, '사진이 흐려요')
+        self.assertContains(page, reverse('allergy:manual'))     # 직접 입력 버튼
+        self.assertContains(page, reverse('allergy:upload'))     # 다시 올리기 버튼
+
+    def test_pdf_told_right_away(self):
+        pdf = SimpleUploadedFile('a.pdf', b'%PDF-1.4', content_type='application/pdf')
+        res = self.client.post(reverse('allergy:upload'), {'files': [pdf]})
+        self.assertEqual(res.status_code, 200)                   # 기다리게 하지 않고 올리기 화면에서 안내
+        self.assertContains(res, 'PDF')
+        self.assertEqual(FakeThread.made, [])
+
+    @mock.patch.object(views.ocr_reader, 'read_sheet', fake_read_ok)
+    def test_stuck_job_becomes_failed(self):
+        pid = self.upload()
+        job = cache.get(views.job_key(pid))
+        job['started'] = time.time() - views.OCR_STUCK_SECONDS - 1   # 5분 넘게 '읽는 중'
+        cache.set(views.job_key(pid), job)
+        self.assertEqual(self.status(pid)['status'], 'failed')
+
+    @mock.patch.object(views.ocr_reader, 'read_sheet', fake_read_ok)
+    def test_original_file_dropped(self):
+        pid = self.upload()
+        files = FakeThread.made[0].args[1]
+        FakeThread.run_all()
+        self.assertTrue(all(f.closed for f in files))           # 원본(메모리 복사본)은 읽은 뒤 버림
+        self.assertNotIn('files', cache.get(views.job_key(pid)))
+
+    def test_example_result_still_opens(self):
+        res = self.client.get(reverse('allergy:result', args=[views.EXAMPLE_RESULT_ID]))
+        self.assertContains(res, 'id="rs-form"')
+
+
+# ── 3) 주인 확인 ───────────────────────────────────
+@mock.patch.object(views.threading, 'Thread', FakeThread)
+@mock.patch.object(views.ocr_reader, 'available', lambda: True)
+@mock.patch.object(views.ocr_reader, 'read_sheet', fake_read_ok)
+class OwnerTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        FakeThread.made.clear()
+
+    def test_other_browser_gets_404(self):
+        res = self.client.post(reverse('allergy:upload'), {'files': [png()]})
+        pid = uuid.UUID(res['Location'].rstrip('/').split('/')[-1])
+        FakeThread.run_all()
+        other = Client()                                          # 번호만 아는 다른 브라우저
+        self.assertEqual(other.get(reverse('allergy:result', args=[pid])).status_code, 404)
+        self.assertEqual(other.get(reverse('allergy:result_status', args=[pid])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('allergy:result', args=[pid])).status_code, 200)
+
+    def test_unknown_id_404(self):
+        self.assertEqual(self.client.get(reverse('allergy:result', args=[uuid.uuid4()])).status_code, 404)
+
+
+# ── 4) OCR 규칙 (hybrid2) ──────────────────────────
+# hybrid2 를 불러오면 EasyOCR 모델을 올림 (수십 초) · 패키지가 없는 PC 에서는 이 묶음만 건너뜀
+HAS_OCR = all(importlib.util.find_spec(m) for m in ('easyocr', 'pytesseract', 'cv2'))
+
+
+@skipUnless(HAS_OCR, 'OCR 패키지(easyocr · pytesseract · opencv)가 없어 건너뜀')
+class OcrRuleTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.h = ocr_reader._load()
+        if cls.h is None:
+            raise cls.skipTest(cls, 'hybrid2 를 불러오지 못함')
+
+    def test_code_fix(self):
+        # (읽은 글자, 같은 줄 영문 이름) → 코드   · 12/22 가짜 결과지에서 실제로 나온 경우
+        cases = [
+            ('(t77)', 'sycamorepollen', 't11'),     # 1→7 · 이름으로 플라타너스
+            ('(t77)', 'japanesecedar', 't17'),      # 같은 글자라도 이름이 삼나무면 t17
+            ('(d707)', 'rderf2df', 'd101'),
+            ('(0214)', 'ccd', 'o214'),              # 0 → o
+            ('{582', 'rfage2', 'f582'),             # { → f
+            ('(95)', 'ryegrass', 'g5'),             # 이름이 딱 맞는 다른 코드
+            ('(f77)', 'nbosd5milk', 'f77'),         # 원래 맞는 코드는 그대로
+            ('(f1)', '', 'f1'),
+        ]
+        for text, name, code in cases:
+            with self.subTest(text=text, name=name):
+                got, _ = self.h.pick_code(self.h.code_opts(text), name)
+                self.assertEqual(got, code)
+
+    def test_code_fix_loose_only_with_value(self):
+        self.assertEqual(self.h.code_opts('8212', True), ['g212'])      # 수치 있는 줄: 8 → g
+        self.assertEqual(self.h.code_opts('(+441)', True), ['f441'])
+        self.assertEqual(self.h.code_opts('8212'), [])                  # 수치 없는 줄은 안 바꿈
+        self.assertEqual(self.h.code_opts('2026', True), [])            # 연도는 코드가 아님
+
+    def test_fix_tv(self):
+        cases = [
+            ('<0.10', '40.10', '<0.10'),   # Tesseract 가 '<' 를 4 로
+            ('0.39', '0.391', '0.39'),     # 끝에 숫자 하나 더
+            ('17.45', '17.455', '17.45'),
+            ('0.3', '0.31', '0.31'),       # 소수 한 자리 값은 안 바꿈
+            ('0.19', '0.79', '0.79'),      # 진짜 다른 값은 그대로 → '확인 필요'
+            ('0.40', '40.10', '40.10'),    # EasyOCR 이 '<' 가 아니면 안 바꿈
+        ]
+        for val, tv, want in cases:
+            with self.subTest(val=val, tv=tv):
+                self.assertEqual(self.h.fix_tv(val, tv), want)
+
+    def test_same_text_and_limit(self):
+        self.assertTrue(self.h.same_text('<0.10', '0.10'))          # Tesseract 가 '<' 를 빼먹어도 같음
+        self.assertFalse(self.h.same_text('<0.15', '<0.75'))
+        self.assertEqual(self.h.limit_val('<0.75', '<0.15'), '<0.15')   # '<' 값 숫자는 Tesseract
+        self.assertEqual(self.h.limit_val('<0.15', '<5'), '<0.15')

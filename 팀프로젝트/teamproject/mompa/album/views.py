@@ -67,7 +67,8 @@ def render_page(request, template, context, **base):
 #           보는 가족 = FamilyMember.objects.filter(group__child=child, status='ok').count()
 #   5) 정리할 사진 = Photo.objects.filter(child=child, review_status='flagged', deleted_at=None).count() (부모만)
 #   6) 필름: 이번 달 PhotoGroup 의 best_photo 를 날짜별 1장씩 (6칸 + 나머지 '+N')
-#   7) 첫 순간 도장 · 신문 카드: 첫 순간 표 · Newspaper 표 (설계 미정) → 없으면 None
+#   7) 첫 순간 도장 · 신문 카드: FirstMoment · Newspaper.objects.filter(child=child, day=today).first() → 없으면 None
+#      (가족이면 sent_at 있는 신문만 · Newspaper 칸은 docs/claude/DB_관계도_1221.md)
 def album_home(request):     # request: 브라우저가 보낸 요청 정보 (로그인한 사람 등)
 
     # 오늘의 신문 미리보기 (예시: 12/7 신문 → 실제는 Newspaper 모델에서 오늘 것)
@@ -560,7 +561,9 @@ def best_group(photos):
 #   1) 사진 없는 날 404: visible_photos(...).filter(taken_at__date=day).exists() 가 False 면
 #   2) photos = 그날 사진 시간순 (example_day_photos 자리 · 위 키 모양 그대로 dict 로 만들거나 템플릿을 모델 칸에 맞춤)
 #   3) 이전 · 다음 날: 사진 있는 날만 → .dates('taken_at', 'day') 로 날짜 목록
-#   4) 하루 메모 (ALB-008): DayMemo(child, day, text) 표 (설계 미정) · 부모만 저장 (can_edit_memo = is_parent)
+#   4) 하루 메모 (ALB-008): DayMemo(child, day, text) 표 (12/22 확정) · 부모만 저장 (can_edit_memo = is_parent)
+#      DayMemo.objects.update_or_create(child=child, day=day, defaults={'text': text, 'written_by': request.user})
+#      빈 글자로 저장하면 지우기: DayMemo.objects.filter(child=child, day=day).delete()
 #   5) 확인 필요 수: Photo.objects.filter(child=child, review_status='flagged', taken_at__date=day).count() (부모만)
 #   6) 여러 장 고르기 POST (공개 범위 · 휴지통): 부모만 · 고른 public_id 목록으로 update()
 #      휴지통: Photo.objects.filter(child=child, taken_at__date=day, public_id__in=request.POST.getlist('photos'),
@@ -1437,7 +1440,7 @@ def family_wait(request):
 # - 데이터가 없는 칸은 숨김
 # - AI 초안을 만들 때 외부 AI 에는 글로 된 기록만 보냄 (사진은 보내지 않음)
 # - 신문마다 UUID: 여러 가족에 속한 할머니 · 아이가 둘인 부모도 헷갈리지 않고, 알림 링크가 정확히 그 한 부로 감
-# (모델 연결 후: Newspaper(public_id, child, day, headline, body, best_photo, sent_at …) — 설계 미정)
+# (모델 연결 후: Newspaper(public_id, child, day, headline, body, photo, caption, draft_source, sent_at …) — 12/22 확정 · 아이 + 날짜당 1부)
 # ─────────────────────────────────────────────
 def news_id(day):
     """예시 신문 UUID (같은 날이면 항상 같은 값) → 실제는 Newspaper.public_id"""
@@ -1523,8 +1526,8 @@ def news_latest(request):
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   1) 권한: 부모만 (is_parent(request.user, child) 아니면 403) · 가족은 A06-1 받은 신문 목록만
 #   2) 신문: Newspaper.objects.filter(child=child, day__year=y, day__month=m).order_by('day')
-#      (Newspaper 모델은 설계 미정 · public_id, child, day, headline, body, caption, best_photo, sent_at …)
-#   3) 사진: paper.best_photo 가 휴지통(deleted_at 있음)이면 사진 없이 (photo-empty 칸)
+#      (Newspaper 칸: public_id, child, day, headline, body(문단은 \n), photo, caption, draft_source, sent_at · 12/22 확정)
+#   3) 사진: paper.photo 가 비었거나 휴지통(deleted_at 있음)이면 사진 없이 (photo-empty 칸)
 #   4) 오늘 사진 수: Photo.objects.filter(child=child, taken_at__date=day, deleted_at=None).count()
 #   5) 첫 순간: FirstMoment.objects.filter(child=child, day__year=y, day__month=m).order_by('day')
 def news_month(request, ym):
@@ -1616,14 +1619,17 @@ def news_records(request, day, news):
 
 
 # ✍ 직접 쓸 부분 (다음 버전 · 선택 기능이라 마지막에)
-#   1) Newspaper 모델 설계부터 (public_id, child, day, headline, body, best_photo, sent_at …)
+#   1) 신문 찾기: news = get_object_or_404(Newspaper, public_id=public_id, child=child)   (12/22 칸 확정)
+#      만들기('신문 만들기'): Newspaper.objects.get_or_create(child=child, day=day, defaults={'created_by': request.user})
+#      잠 · 수유 · 식단은 저장 안 함 → 볼 때마다 생활기록에서 계산 (news_records 와 같은 자리)
 #   2) 부모 · 가족 구분: is_family = not is_parent(request.user, child) (지금 ?as=family 예시)
 #      가족은 sent_at 있는 신문만 · 식단은 perm_allergy_view=True 일 때만
 #   3) 사진 바꾸기: visibility='family' 인 사진만 받기 · 보내기: perm_album_view=True 가족에게 알림
 #   4) AI 초안(go=draft): news_records 를 DB 조회로 바꾸고, 세션 대신 Newspaper 에 저장
 #        news = Newspaper.objects.get(public_id=public_id, child=child)
 #        news.headline, news.body, news.caption = d['headline'], '\n'.join(d['body']), d['caption']
-#        news.status = 'draft'; news.draft_source = source; news.save()   # draft_source: 'ai' / 'template'
+#        news.draft_source = source; news.save()   # draft_source: 'ai' / 'template' · 초안 = sent_at 비어 있음
+#      보내기: news.sent_at = timezone.now(); news.save() → 알림은 이소윤님 알림 앱 함수로
 #      ※ 외부 AI 에는 글자 기록만 (사진 · 알레르기 · 식단 · 가족 이름 안 보냄) → album/news_draft.py
 def news_detail(request, public_id):
     day = find_example_news(public_id)

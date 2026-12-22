@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.shortcuts import render, redirect
-from django.http import Http404
+from django.core.cache import cache
+from django.http import Http404, JsonResponse
 from collections import Counter
 from datetime import date
 from decimal import Decimal, InvalidOperation   # DB 수치 칸(DecimalField) 모양으로 바꾸기
@@ -8,9 +9,12 @@ from functools import lru_cache
 from itertools import zip_longest
 from pathlib import Path
 import csv
+import io
 import logging
 import math
 import re
+import threading
+import time
 import uuid
 
 from . import ocr_reader     # 결과지 글자 읽기 (패키지가 없으면 available()=False · 늦게 불러옴)
@@ -213,47 +217,122 @@ def check_upload_files(files):
     return errors
 
 
-OCR_SESSION_KEY = 'allergy_ocr'           # {결과 UUID: {'day', 'kind', 'pages', 'items', 'masked'(가린 사본 base64)}}
 OCR_DEMO_FLAG = 'allergy_ocr_demo'         # OCR 이 설치 안 된 컴퓨터 → B03 에 '예시 결과예요' 안내 (한 번만)
+
+# ─────────────────────────────────────────────
+# 뒤에서 읽기 (12/22 · 임시 구조)
+# - 왜: 결과지 한 장 읽는 데 20~30초 → 올리기 화면이 멈추지 않게, 바로 B03 으로 보내고 '읽는 중' 화면을 보여 줌
+# - 어떻게: 올리면 번호(UUID)를 만들고 → 파이썬 스레드가 OCR → Django 캐시에 상태 · 결과를 적음
+#           B03 은 2초마다 result_status(JSON)로 물어보고 다 읽히면 새로고침
+# - 캐시 한 칸 = AllergyTest 한 줄을 흉내 냄 (status 이름도 같음: reading · check · failed)
+#     {'owner': 세션 키, 'status', 'step'(1~3 읽는 단계), 'started'(시각), 'day', 'kind', 'pages',
+#      'items'(다 읽으면), 'masked'(가린 사본 base64), 'msg'(실패 이유)}
+# - 한계: 캐시는 서버 메모리 → 서버를 껐다 켜면 사라짐 · 서버 프로세스 하나일 때만 (발표 · 개발용으로 충분)
+# - 원본 결과지는 저장하지 않음 (_MemFile 메모리 복사 · 다 읽으면 바로 버림 · 가린 사본만 남김)
+#   ※ 2.5MB 넘는 파일은 Django 가 요청 동안 임시 파일로 잠깐 씀(요청 끝나면 지움) · Tesseract 도 조각을 임시 파일로 썼다 지움
+#     완전히 메모리에서만 하려면 settings.py 에 FILE_UPLOAD_MAX_MEMORY_SIZE 를 올림 (앨범 업로드에도 적용 · 팀과 정하기)
+# ─────────────────────────────────────────────
+OCR_JOB_PREFIX = 'allergy_ocr_job:'
+OCR_JOB_SECONDS = 60 * 60          # 캐시에 두는 시간 (1시간 안에 확인 · 저장)
+OCR_STUCK_SECONDS = 5 * 60         # 5분이 지나도 '읽는 중'이면 실패로 봄 (스레드가 멈췄을 때)
+READ_SECONDS_PER_PAGE = 30         # '읽는 중' 화면의 걸리는 시간 안내 (한 장 20~30초)
+
+
+def job_key(public_id):
+    return OCR_JOB_PREFIX + str(public_id)
+
+
+class _MemFile(io.BytesIO):
+    """올린 파일을 메모리로 복사 (요청이 끝나면 원래 파일은 닫혀서 뒤쪽 스레드가 못 읽음) · 이 복사본은 디스크에 안 씀"""
+    def __init__(self, f):
+        super().__init__(f.read())
+        self.name, self.content_type, self.size = f.name, f.content_type, f.size
+
+
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   1) 캐시 대신 DB: 시작할 때 views 에서 AllergyTest 를 status='reading' 으로 먼저 만들고 test.pk 를 넘김
+#   2) step(n) 은 저장하지 않아도 됨 (단계 막대는 '글자 읽기' 에 고정) · 꼭 보이려면 캐시에 step 만 따로 둬도 됨
+#   3) 다 읽으면:
+#        test = AllergyTest.objects.get(pk=test_pk)
+#        test.masked_file.save(f'{test.public_id}.jpg', ContentFile(base64.b64decode(read['masked_jpeg_b64'])))
+#        AllergyResult.objects.bulk_create([AllergyResult(test=test, **result_fields(it)) for it in read['items']])
+#        test.status = 'check'; test.save(update_fields=['status'])
+#      실패면 test.status = 'failed' (실패 이유 칸이 없으니 화면은 FAIL_MSG 고정 · 이유를 보이려면 모델에 칸 추가)
+#   4) 스레드 끝에서 꼭 from django.db import connection; connection.close()  (스레드마다 DB 연결이 따로 열림)
+#   5) 나중에 서버가 여러 대면 Celery 같은 작업 큐로 바꿈 (이 함수 몸통은 그대로 작업 함수가 됨)
+def run_ocr_job(public_id, files):
+    """뒤쪽 스레드: 결과지 읽기 → 캐시에 결과 · 상태 적기 (화면과 따로 돎)"""
+    key = job_key(public_id)
+
+    def step(n):                       # 지금 단계 적기 (B03 단계 막대가 따라 움직임)
+        job = cache.get(key)
+        if job:
+            job['step'] = n
+            cache.set(key, job, OCR_JOB_SECONDS)
+
+    try:
+        read = ocr_reader.read_sheet(files, on_step=step)
+    except Exception:
+        logger.exception('알레르기 OCR 뒤에서 읽기 실패')   # 결과지 내용은 로그에 남기지 않음
+        read = {'ok': False, 'msg': ocr_reader.FAIL_MSG}
+    finally:
+        for f in files:
+            f.close()                  # 원본 결과지(메모리) 버리기
+    job = cache.get(key)
+    if job is None:                    # 그사이 캐시에서 사라짐 (오래됨 · 서버 재시작)
+        return
+    if read['ok']:
+        job.update(status='check', step=len(READ_STEPS), items=read['items'], masked=read['masked_jpeg_b64'])
+    else:
+        job.update(status='failed', msg=read['msg'])
+    cache.set(key, job, OCR_JOB_SECONDS)
+
+
+def find_job(request, public_id):
+    """캐시의 읽기 작업 → 없거나 내 것이 아니면 None (다른 브라우저에서 번호만 알아도 못 봄)"""
+    job = cache.get(job_key(public_id))
+    if not job or job.get('owner') != request.session.session_key:
+        return None
+    if job['status'] == 'reading' and time.time() - job.get('started', 0) > OCR_STUCK_SECONDS:
+        job.update(status='failed', msg=ocr_reader.FAIL_MSG)     # 멈춘 작업 → 실패로
+        cache.set(job_key(public_id), job, OCR_JOB_SECONDS)
+    return job
 
 
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   1) 부모만: child = get_child(request) · if not is_parent(request.user, child): raise PermissionDenied
-#   2) POST 검사는 check_upload_files 그대로 · 글자 읽기는 ocr_reader.read_sheet 그대로 (원본은 메모리에서만)
-#   3) 세션 OCR_SESSION_KEY 대신 DB 에 저장:
+#   2) POST 검사는 check_upload_files 그대로 · PDF 안내도 그대로
+#   3) 캐시 대신 DB 에 '읽는 중' 검사를 먼저 만들고 스레드에 번호를 넘김:
 #        test = AllergyTest.objects.create(child=child, created_by=request.user, test_date=date.today(),
-#                                          kind='blood', source='photo', status='check')
-#        test.masked_file.save(f'{test.public_id}.jpg', ContentFile(base64.b64decode(read['masked_jpeg_b64'])))  # 가린 사본만
-#        AllergyResult.objects.bulk_create([AllergyResult(test=test, **result_fields(it)) for it in read['items']])
+#                                          kind='blood', source='photo', status='reading')
+#        threading.Thread(target=run_ocr_job, args=(test.pk, mem), daemon=True).start()
 #        return redirect('allergy:result', public_id=test.public_id)
 #      ※ OCR 이 읽은 글자 전체(ocr_text)는 저장하지 않음 (이름 · 등록번호가 섞여 있음 · 가린 사본 이미지만 보관)
-#   4) 나중에: 읽기를 뒤에서(백그라운드 · Celery 등) → 처음엔 status='reading' 으로 만들고 B03 이 다 읽을 때까지 기다림 화면
-#   5) OCR 미설치(ocr_reader.available() False) 예시 결과 분기 · OCR_DEMO_FLAG 는 지움
+#   4) OCR 미설치(ocr_reader.available() False) 예시 결과 분기 · OCR_DEMO_FLAG 는 지움
 def result_upload(request):
     errors = []
     if request.method == 'POST':
         files = request.FILES.getlist('files')
         errors = check_upload_files(files)
+        if not errors and any(f.content_type == 'application/pdf' for f in files):
+            errors.append(ocr_reader.PDF_MSG)          # PDF 는 아직 못 읽음 → 기다리게 하지 않고 바로 안내
         if not errors:
             if not ocr_reader.available():
                 # 이 컴퓨터엔 OCR 패키지 · Tesseract 가 없음 → 지금처럼 예시 결과로 (B03 에 안내 한 줄)
                 request.session[OCR_DEMO_FLAG] = True
                 return redirect('allergy:result', public_id=EXAMPLE_RESULT_ID)
-            # 우리 서버 안에서 읽기 (동기 · 한 장 20~30초) · 원본은 메모리에서만, 가린 사본만 받음
-            read = ocr_reader.read_sheet(files)
-            if read['ok']:
-                public_id = uuid.uuid4()
-                store = request.session.get(OCR_SESSION_KEY, {})
-                store[str(public_id)] = {
-                    'day': date.today().isoformat(),
-                    'kind': '혈액 검사',
-                    'pages': read['pages'],
-                    'items': read['items'],
-                    'masked': read['masked_jpeg_b64'],
-                }
-                request.session[OCR_SESSION_KEY] = store
-                return redirect('allergy:result', public_id=public_id)
-            errors.append(read['msg'])
+            # 뒤에서 읽기: 캐시에 '읽는 중'을 적고 스레드 시작 → 바로 B03 (읽는 중 화면)
+            if not request.session.session_key:
+                request.session.save()                  # 주인 확인용 세션 키 만들기
+            public_id = uuid.uuid4()
+            mem = [_MemFile(f) for f in files]
+            cache.set(job_key(public_id), {
+                'owner': request.session.session_key,
+                'status': 'reading', 'step': 1, 'started': time.time(),
+                'day': date.today().isoformat(), 'kind': '혈액 검사', 'pages': len(mem),
+            }, OCR_JOB_SECONDS)
+            threading.Thread(target=run_ocr_job, args=(public_id, mem), daemon=True).start()
+            return redirect('allergy:result', public_id=public_id)
 
     context = {
         'errors': errors,
@@ -262,6 +341,17 @@ def result_upload(request):
         'emergency_signs': EMERGENCY_SIGNS,
     }
     return render_page(request, 'allergy/result_upload.html', context)
+
+
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   test = get_object_or_404(AllergyTest, public_id=public_id, child=child, deleted_at=None)  # 부모만
+#   return JsonResponse({'status': test.status})   (step 은 캐시에 따로 둘 때만)
+def result_status(request, public_id):
+    """B03 '읽는 중' 화면이 2초마다 물어봄 → {'status': reading · check · failed, 'step': 1~4}"""
+    job = find_job(request, public_id)
+    if job is None:
+        raise Http404('결과를 찾을 수 없어요')
+    return JsonResponse({'status': job['status'], 'step': job.get('step', 1)})
 
 
 # ─────────────────────────────────────────────
@@ -308,7 +398,7 @@ EXAMPLE_RESULT = {
         {'name': '달걀흰자', 'value': '5.12', 'klass': 3, 'unsure': False, 'reason': ''},
         {'name': '우유', 'value': '1.88', 'klass': 2, 'unsure': False, 'reason': ''},
         {'name': '대두', 'value': '0.41', 'klass': 1, 'unsure': False, 'reason': ''},
-        {'name': '밀', 'value': '0.32', 'klass': 0, 'unsure': True, 'reason': '글자가 흐려서 수치를 두 번 다르게 읽었어요'},
+        {'name': '밀', 'value': '0.32', 'klass': 0, 'unsure': True, 'reason': '수치가 흐릿해요'},
         {'name': '땅콩', 'value': '0.20', 'klass': 0, 'unsure': False, 'reason': ''},
     ],
 }
@@ -424,12 +514,26 @@ def check_result_items(post):
 #        test.results.all().delete()
 #        AllergyResult.objects.bulk_create([AllergyResult(test=test, **result_fields(it)) for it in items])
 #      → test.status='done' → 새 양성 재료는 세션 allergy_saved['ask'] 로 B01 에서 '추가할까요?'
-#      (세션 OCR_SESSION_KEY 지우는 부분은 없앰)
+#      (캐시 · 세션 지우는 부분은 없앰)
 #   4) 이미 쉬는 재료 = excluded_now(request) 그대로
 def result_check(request, public_id):
     result = find_result(request, public_id)
     if result is None:
         raise Http404('결과를 찾을 수 없어요')     # 없는 결과 · 내 아이 것이 아닌 결과 (모델 연결 후 child__member=request.user 로 거름)
+    # 아직 읽는 중 · 읽기 실패 (12/22) → 표 대신 안내 카드만 (같은 주소 · JS 가 2초마다 상태 확인)
+    state = result.get('state', '')
+    if state in ('reading', 'failed'):
+        pages = result['pages']
+        return render_page(request, 'allergy/result_check.html', {
+            'result': result,
+            'public_id': public_id,
+            'state': state,
+            'steps': READ_STEPS,
+            'step_now': result.get('step', 1),
+            'wait_text': f'{READ_SECONDS_PER_PAGE}초' if pages <= 1 else f'{math.ceil(pages * READ_SECONDS_PER_PAGE / 60)}분',
+            'fail_msg': result.get('msg') or ocr_reader.FAIL_MSG,
+            'emergency_signs': EMERGENCY_SIGNS,
+        })
     items = result['items']
     errors = []
 
@@ -437,10 +541,10 @@ def result_check(request, public_id):
         items, errors = check_result_items(request.POST)
         if not errors:
             # 예시 단계: 확인 · 저장했으니 B04 직접 입력 줄 · OCR 로 읽은 결과(가린 사본 포함)는 세션에서 지움
-            for key in (MANUAL_SESSION_KEY, OCR_SESSION_KEY):
-                store = request.session.get(key, {})
-                if store.pop(str(public_id), None) is not None:
-                    request.session[key] = store
+            store = request.session.get(MANUAL_SESSION_KEY, {})
+            if store.pop(str(public_id), None) is not None:
+                request.session[MANUAL_SESSION_KEY] = store
+            cache.delete(job_key(public_id))       # 뒤에서 읽은 결과(가린 사본 포함)도 지움
             # (모델 연결 후) AllergyResult 저장 · 부모가 확인한 값 그대로 (edited=고친 줄) · AllergyTest.status='done'
             # 새 양성 재료 = Class 2 이상인데 아직 쉬는 재료에 없는 것 → B01 에서 추가할지 물어봄
             already = {f['name'] for f in excluded_now(request)}
@@ -457,6 +561,7 @@ def result_check(request, public_id):
     for it in items:
         it.setdefault('orig', row_orig(it))
         it.setdefault('reason', '')
+        it['reasons'] = [r for r in it['reason'].split(' · ') if r]   # 말풍선에 이유 하나씩 한 줄로 (12/22)
 
     # 이번 결과 한눈에 (Class 2 이상 · 이미 쉬는 재료 · 새 후보) — JS 도 같은 규칙으로 바로 다시 계산
     excluded_names = [f['name'] for f in excluded_now(request)]
@@ -476,6 +581,7 @@ def result_check(request, public_id):
         'errors': errors,
         'unsure_count': sum(1 for it in items if it['unsure']),
         'steps': READ_STEPS,
+        'step_now': len(READ_STEPS),        # 다 읽음 → 마지막 '확인하기' 단계
         'class_ranges': CLASS_RANGES,
         'class_ranges_js': [[c, low, high] for c, low, high, _ in CLASS_RANGES],   # JS 자동 계산용 (같은 기준)
         'class_numbers': CLASS_SCALE,
@@ -567,12 +673,12 @@ def name_key(name):
 
 # ✍ 직접 쓸 부분 (모델 연결 후) — 이 함수는 get_object_or_404 한 줄로 바뀜
 #   test = get_object_or_404(AllergyTest, public_id=public_id, child=child, deleted_at=None)  # 부모만
-#   가린 사본은 test.masked_file.url (세션 OCR_SESSION_KEY · MANUAL_SESSION_KEY 는 지움)
+#   가린 사본은 test.masked_file.url (캐시 find_job · 세션 MANUAL_SESSION_KEY 는 지움)
 def find_result(request, public_id):
-    """결과 UUID → 화면에 쓸 결과 (예시 결과 · OCR 로 읽은 결과(allergy_ocr) + 세션의 직접 입력 줄 합침) · 없으면 None
+    """결과 UUID → 화면에 쓸 결과 (예시 결과 · 뒤에서 읽은 결과(캐시 find_job) + 세션의 직접 입력 줄 합침) · 없으면 None
     (모델 연결 후: AllergyTest.objects.filter(public_id=..., child=child, deleted_at=None) · 부모만)"""
     manual = request.session.get(MANUAL_SESSION_KEY, {}).get(str(public_id))
-    ocr = request.session.get(OCR_SESSION_KEY, {}).get(str(public_id))
+    ocr = None if public_id == EXAMPLE_RESULT_ID else find_job(request, public_id)   # 뒤에서 읽은 결과 (캐시)
     if public_id == EXAMPLE_RESULT_ID:
         result = dict(EXAMPLE_RESULT, items=[dict(it) for it in EXAMPLE_RESULT['items']])
     elif ocr:
@@ -583,7 +689,13 @@ def find_result(request, public_id):
             'ocr': True,             # 이 서버에서 글자 읽기로 읽은 결과 (가린 사본 = 실제 그림)
             'masked': ocr.get('masked', ''),
             'items': [dict(it) for it in ocr.get('items', [])],
+            # 'reading' 읽는 중 · 'failed' 읽기 실패 · '' 다 읽음 (12/22)
+            'state': '' if ocr['status'] == 'check' else ocr['status'],
+            'step': ocr.get('step', 1),
+            'msg': ocr.get('msg', ''),
         }
+        if result['state']:
+            return result            # 읽는 중 · 실패면 직접 입력 줄은 아직 합치지 않음
     elif manual and manual.get('new'):
         result = {
             'day': date.fromisoformat(manual['day']),

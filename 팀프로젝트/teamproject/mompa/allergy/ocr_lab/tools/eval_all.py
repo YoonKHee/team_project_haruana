@@ -4,13 +4,14 @@
     python allergy/ocr_lab/tools/eval_all.py
     python allergy/ocr_lab/tools/eval_all.py r106          ← 한 장만
     python allergy/ocr_lab/tools/eval_all.py r106 --silent ← silent 줄을 하나씩 보여 줌 (원인 찾기)
+    python allergy/ocr_lab/tools/eval_all.py --missing     ← 못 찾은 줄(정답엔 있는데 결과에 없음)을 보여 줌 (12/22)
 
 보는 숫자
     n 정답 줄 수 · found 찾은 줄 · val 수치 맞음 · cls Class 맞음
     check '확인 필요' 줄 (부모가 B03 에서 봄 · 적을수록 편함)
     silent 틀렸는데 '확인 필요'가 없는 줄 (가장 위험 · 꼭 0 이어야 함)
 
-기록: ocr_lab/README.md '명령어로 채점' 표 (12/22 · limit_val 넣은 뒤 silent 는 r106 1줄만)
+기록: ocr_lab/README.md '명령어로 채점' 표 (12/22 확인 필요 줄이기 후 · silent 0 · 못 찾은 줄 3 · 확인 필요 39)
 """
 import sys, csv, cv2
 from pathlib import Path
@@ -43,6 +44,7 @@ hybrid2.parse = _keep
 if __name__ == '__main__':
     args = sys.argv[1:]
     show = '--silent' in args                         # silent 줄 자세히 보기
+    miss = '--missing' in args                        # 못 찾은 줄 보기
     only = [a for a in args if not a.startswith('--')]   # 이름을 주면 그 결과지만
     for img, gt, page in JOBS:
         if only and img not in only:
@@ -57,3 +59,9 @@ if __name__ == '__main__':
                         and (p['val'] != x['value'] or str(p['cls']) != str(x['cls'])):
                     print('   silent', x['code'], '정답', x['value'], x['cls'],
                           '| 읽음', p['val'], p['cls'], '| tv', p.get('tv'))
+        if miss:
+            for x in g:                               # 못 찾은 줄: 코드부터 못 찾음 / 코드는 찾았는데 수치 없음
+                p = LAST['out'].get(x['code'])
+                if not p or p['val'] is None:
+                    kind = '코드 못 찾음' if not p else '수치 없음'
+                    print('   missing', x['code'], x.get('name_ko', ''), '정답', x['value'], x['cls'], '|', kind)

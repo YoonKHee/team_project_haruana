@@ -349,6 +349,19 @@
 }
 .rs-steps .is-now { border-color: var(--deep-green); color: var(--deep-green); background: var(--soft-green); }
 .rs-steps .is-now .rs-dot { background: var(--deep-green); color: var(--white); }
+/* 읽는 중 · 읽기 실패 카드 (12/22) */
+.rd-card { margin-top: 18px; padding: 40px 32px; background: var(--white); border: 1px solid var(--line); border-radius: 13px; text-align: center; }
+.rd-card h3 { margin: 14px 0 6px; font-size: 19px; color: var(--text); }
+.rd-card > p { color: var(--gray-green); font-size: 15px; }
+.rd-spin { display: inline-block; width: 44px; height: 44px; border: 4px solid var(--al-soft); border-top-color: var(--al-blue); border-radius: 50%; animation: rd-turn 1s linear infinite; }
+@keyframes rd-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rd-spin { animation-duration: 3s; } }
+.rd-notes { display: inline-flex; flex-direction: column; gap: 6px; margin: 18px 0 0; padding: 14px 18px; list-style: none; background: var(--bg, #F7F7F1); border-radius: 8px; text-align: left; font-size: 14px; color: var(--gray-green); }
+.rd-notes li::before { content: "· "; }
+.rd-icon { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: var(--caution-bg); color: var(--caution); }
+.rs-steps.is-failed .is-now { border-color: var(--caution); color: var(--caution); background: var(--caution-bg); }
+.rs-steps.is-failed .is-now .rs-dot { background: var(--caution); }
+.rd-actions { display: flex; justify-content: center; gap: 8px; margin-top: 22px; }
 
 /* ② 가린 사본 + ③ 표 */
 .rs-form { display: flex; flex-direction: column; gap: 14px; }
@@ -435,6 +448,25 @@
 /* ④ 다시 봐 주세요 */
 .rs-row.is-unsure td { background: var(--caution-bg); }
 .rs-row.is-unsure .rs-value { border-bottom-color: #C9A24A; }
+/* 주의 표시 (12/22) — 동그라미 ! 를 누르거나 올리면 · 그 줄을 고칠 때 이유 말풍선 */
+.rs-flag.rs-warn { padding: 0; background: none; border-radius: 50%; z-index: 2; }
+.rs-warn-btn { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--caution); cursor: pointer; }   /* 동그라미 ! (선 아이콘) */
+.rs-warn-btn svg { width: 24px; height: 24px; }
+.rs-warn-btn:hover { background: #F3DFB0; }
+.rs-warn-btn:focus-visible { outline: 2px solid var(--caution); outline-offset: 2px; }
+.rs-warn:hover, .rs-warn.is-open, .rs-row:focus-within .rs-flag.rs-warn { z-index: 5; }   /* 열린 말풍선이 아래 줄보다 위에 */
+.rs-tip {
+  display: none; position: absolute; left: -4px; top: calc(100% + 8px);
+  width: max-content; padding: 8px 12px; border-radius: 8px; background: var(--charcoal); color: var(--white);
+  font-size: 14px; font-weight: 500; line-height: 1.5; text-align: left; white-space: nowrap;   /* 이유는 한 줄로 */ box-shadow: 0 4px 12px rgba(0,0,0,.15);
+}
+.rs-tip-line { display: block; }   /* 이유 하나 = 한 줄 */
+.rs-tip::before {   /* 말풍선 꼬리 (아이콘 쪽 위) */
+  content: ''; position: absolute; left: 14px; top: -6px;   /* 아이콘 가운데 아래 */
+  border: 6px solid transparent; border-top: 0; border-bottom-color: var(--charcoal);
+}
+/* 열리는 때: 눌렀을 때(폰) · 마우스를 올렸을 때(PC) · 그 줄 수치를 고치려고 눌렀을 때 (Caps Lock 안내처럼) */
+.rs-warn.is-open .rs-tip, .rs-warn:hover .rs-tip, .rs-row:focus-within .rs-tip { display: block; }
 .rs-flag { position: absolute; left: calc(50% + 62px); top: 50%; transform: translateY(-50%); padding: 2px 7px; border-radius: 5px; background: #F3DFB0; color: var(--caution); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .rs-src { position: absolute; left: calc(50% + 62px); top: 50%; transform: translateY(-50%); padding: 2px 7px; border-radius: 5px; background: var(--al-soft); color: var(--al-blue); font-size: 13px; font-weight: 700; white-space: nowrap; }   /* B04 에서 직접 입력한 줄 */
 .rs-row.is-error .rs-value { border: 1px solid #A33C32; }

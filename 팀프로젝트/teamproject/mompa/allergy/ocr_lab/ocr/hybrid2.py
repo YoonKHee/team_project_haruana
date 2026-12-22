@@ -87,6 +87,64 @@ def code_of(t):
     return None
 
 
+# ─────────────────────────────────────────────
+# 코드 고쳐 읽기 · 이름으로 확인 (12/22)
+# - 왜: 가짜 결과지 7장에서 '못 찾은 줄' 대부분이 코드 글자를 잘못 읽은 것 (tools/eval_all.py --missing)
+#       ① 1 을 7 로: d101 → d707 · t100 → t700 · ex102 → ex702 (없는 코드라 줄을 버림)
+#       ② ①이 다른 재료로 붙음: t11 → t77 → (t 를 f 로 고치는 규칙 때문에) f77 우유 성분 → 진짜 우유 줄을 덮어씀
+#       ③ o 를 0 으로: o214 → 0214 · ④ f 를 { 로: f582 → {582 · g 를 9 로: g5 → (95) → f95 복숭아
+# - 어떻게
+#   A. code_opts: 글자 하나에서 '있을 수 있는 코드' 후보를 모두 만듦 (7→1 · 0→o · {→f · t→f) · 사전에 있는 것만
+#   B. pick_code: 같은 줄 영문 이름(예: Sycamore)과 후보 코드의 재료 이름을 비교해서 가장 잘 맞는 코드
+#      후보가 다 안 맞고 이름이 다른 코드와 딱 맞으면 (82% 이상) 그 코드로 바꿈
+# - 한계: 같은 줄에 영문 이름이 없으면 B 는 못 함 → 후보 중 첫 번째(읽은 글자 그대로에 가까운 것)
+# ─────────────────────────────────────────────
+def code_opts(t,loose=False):
+    """글자 → 있을 수 있는 코드 후보 목록 (앞일수록 읽은 글자 그대로에 가까움) · 없으면 []
+    예) '(t77)' → ['t11', 't17', 'f77', ...] · '0214' → ['o214'] · '{582' → ['f582']
+    loose=True (같은 줄에 수치가 있을 때만): 숫자 4자리 맨 앞을 글자로 봄
+        8 · 9 → g ('8212' → g212 · '(9275)' → g215) · 7 · + → f ('(7582)' → f582 · '(+441)' → f441)"""
+    s=t.strip('()[].,;:_').lower().replace(' ','')
+    if s.startswith('{'): s='f'+s[1:]                     # { 는 f 를 잘못 읽은 것
+    s=s.strip('{}_')
+    if re.fullmatch(r'0\d{2,3}',s): s='o'+s[1:]          # 맨 앞 0 은 o (예: 0214 → o214)
+    if loose and re.fullmatch(r'[89]\d{3}',s): s='g'+s[1:]   # 8 · 9 는 g (12/22 · r102 · r104 · r106)
+    if loose and re.fullmatch(r'[7+]\d{3}',s): s='f'+s[1:]   # 7 · + 는 f (12/22 · r106)
+    opts=[]
+    m=re.fullmatch(r'([a-z]{1,2})([0-9olis]{1,3})',s)
+    if m:
+        head,tail=m.group(1),m.group(2).translate(str.maketrans('olis','0115'))
+        # 7 을 1 로 바꾼 모든 경우 (7 이 두 개면 4가지) · 바꾸지 않은 것이 맨 앞
+        tails=['']
+        for ch in tail: tails=[x+c for x in tails for c in ((ch,'1') if ch=='7' else (ch,))]
+        opts+=[head+x for x in tails]
+        if head in ('t','l','i'): opts+=['f'+x for x in tails]   # t · l · i 는 f 를 잘못 읽었을 수도
+    c=code_of(t)                                           # 원래 규칙 ((207) → f207 · 1422 → f422 등)
+    if c: opts.append(c)
+    seen=[]
+    for o in opts:
+        if o in ocr2.CODES and o not in seen: seen.append(o)
+    return seen
+
+
+def _name(c):
+    """코드 → 영문 이름 (소문자 · 영숫자만) 예) 't11' → 'sycamorepollen'"""
+    return re.sub(r'[^a-z0-9]','',ocr2.CODES[c]['name_en'].lower())
+
+
+def pick_code(opts,latin):
+    """후보 코드 중 같은 줄 영문 이름(latin)과 가장 잘 맞는 코드 → (코드, 이름으로 확인했나)
+    이름이 없거나 안 맞으면 (첫 후보, False)"""
+    if len(latin)<3: return (opts[0] if opts else None), False
+    sim=lambda c: difflib.SequenceMatcher(None,latin,_name(c)).ratio()
+    best=max(opts,key=sim) if opts else None
+    if best and sim(best)>=0.6 and (best==opts[0] or sim(best)>=sim(opts[0])+0.2): return best, True
+    # 후보가 이름과 안 맞음 → 이름만으로 82% 이상 맞는 코드가 있으면 그것 (예: '(95)' + Ryegrass → g5)
+    m=difflib.get_close_matches(latin,NAMES.keys(),1,0.82)
+    if m and (not opts or sim(opts[0])<0.5): return NAMES[m[0]], True
+    return (opts[0] if opts else None), False
+
+
 def pen_mask(img):
     """파란 볼펜 자국 위치 (흰색 255 = 펜) — easy_inpaint 에서 씀"""
     hsv=cv2.cvtColor(img,cv2.COLOR_BGR2HSV); H,S,V=hsv[...,0],hsv[...,1],hsv[...,2]
@@ -127,14 +185,25 @@ def parse(img):
     for gw in groups:
         # 높이가 비슷한 글자끼리 한 줄로 묶음 (줄 안은 왼쪽 → 오른쪽 순서)
         for r in rows_of(gw):
-            toks=r['w']; code=None; cx=None   # cx: 코드 글자의 오른쪽 끝 x
+            toks=r['w']; code=None; cx=None; code_unsure=False   # cx: 코드 글자의 오른쪽 끝 x
             # 이 줄에서 처음 나오는 수치의 x (코드는 이 수치보다 왼쪽에 있어야 함)
             v_first=next((t['x'] for t in toks if VAL.match(t['t'])),None)
-            # 코드 후보: (오른쪽 끝 x, 코드)
-            cands=[(t['x']+t['w'],code_of(t['t'])) for t in toks if code_of(t['t'])]
+            # 코드 후보: (오른쪽 끝 x, 후보 코드 목록, 글자) · 12/22: code_opts 로 잘못 읽은 코드도 후보로
+            loose=v_first is not None   # 수치가 있는 줄에서만 숫자 4자리를 코드로 봄 (제목 줄 숫자를 코드로 착각하지 않게)
+            cands=[(t['x']+t['w'],code_opts(t['t'],loose),t) for t in toks]
+            cands=[c for c in cands if c[1]]
             # 수치보다 왼쪽에 있는 후보만 (없으면 전체 후보 그대로)
             if v_first is not None: cands=[c for c in cands if c[0]<=v_first+2] or cands
-            if cands: cx,code=max(cands)     # 수치 바로 왼쪽에 가장 가까운 코드 (m6 · 10 같은 이름 조각 무시)
+            if cands:
+                cx,opts,ct=max(cands,key=lambda c:c[0])   # 수치 바로 왼쪽에 가장 가까운 코드 (m6 · 10 같은 이름 조각 무시)
+                # 같은 줄 영문 이름 (코드 글자 · 수치 · 수치 오른쪽은 뺌) → 후보 중 이름이 맞는 코드 (B)
+                nt=[t for t in toks if t is not ct and re.search('[A-Za-z]',t['t']) and not code_opts(t['t'])
+                    and (v_first is None or t['x']<v_first) and not VAL.match(t['t'])]
+                code,by_name=pick_code(opts,re.sub(r'[^a-z0-9]','',''.join(t['t'] for t in nt).lower()))
+                # 읽은 글자가 사전에 없어서 고쳐 읽었는데 이름으로 확인 못 함 → 확인 필요 (아래 why)
+                #   (원래 규칙 (207) → f207 처럼 code_of 가 바로 찾는 것은 고쳐 읽은 것으로 안 봄)
+                exact=ct['t'].strip('()[].,;:').lower() in ocr2.CODES or code_of(ct['t'])==code
+                code_unsure=not exact and not by_name
             if not code:  # 영문 이름으로 찾기: 수치 왼쪽 글자만 사용 (H · 단위 제외)
                 lt=[t for t in toks if re.search('[A-Za-z]',t['t']) and (v_first is None or t['x']<v_first) and not VAL.match(t['t'])]
                 # 영문 이름을 붙여 소문자 · 영숫자만 남김 (예: 'Egg white' → 'eggwhite')
@@ -150,9 +219,12 @@ def parse(img):
             v=vals[0]; val=re.sub(r'^[\(〈《]','<',v['t'].replace(',','.'))
             vx=v['x']+v['w']   # 수치의 오른쪽 끝 x (Class 칸은 이 오른쪽)
             why=[]   # 확인 필요 이유 모으기
+            if code_unsure: why.append('코드 확실하지 않음')   # 12/22 · 고쳐 읽은 코드 후보가 여럿
             # 1) 수치 재확인 (Tesseract)
             tv=tess_val(P,r['y'],v['x'],v['w'])
             num_ok=False   # Tesseract 도 같은 Class 의 수치로 읽었나 (= 수치 재확인 통과 · bar_form 이 씀)
+            # Tesseract 의 흔한 잘못 읽기를 먼저 되돌림 (fix_tv 설명 참고 · 12/22 E2 · E3)
+            tv=fix_tv(val,tv)
             # '<' 값이면 숫자는 Tesseract 를 믿음 (limit_val 설명 참고 · 12/22) → 고쳐지면 아래 비교도 통과
             val=limit_val(val,tv)
             try:
@@ -176,15 +248,52 @@ def parse(img):
             #   → bar_form 이 이 값을 세서 막대 그래프 양식인지 알아봄
             read=cl is not None
             # Class를 못 읽었으면 수치 구간으로 계산하고 '확인 필요' 이유를 남김
-            if cl is None: cl=cls_of(num); why.append('Class 못 읽어 수치로 계산')
+            #   12/22 E1: 두 엔진이 수치를 똑같이 읽었으면(num_ok) 계산한 Class 도 믿을 만함 → 이유를 남기지 않음
+            #   (r106 처럼 Class 칸이 흐린 결과지: 이 이유 40줄 중 38줄이 이미 맞았음 · 부모가 절반 넘는 줄을 다시 보던 것)
+            if cl is None:
+                cl=cls_of(num)
+                if not num_ok: why.append('Class 못 읽어 수치로 계산')
             # 읽은 Class 와 수치로 계산한 Class 가 다르면 확인 필요 (둘 중 하나를 잘못 읽었을 수 있음)
             elif cls_of(num)!=cl: why.append('수치와 Class 안 맞음')
+            # C. 같은 코드가 이미 다른 줄에서 나왔으면 덮어쓰지 않음 (12/22)
+            #    → 먼저 나온 줄을 남기고 '확인 필요' (어느 줄이 맞는지 모르니 부모가 결과지와 비교)
+            #    단, 먼저 나온 줄이 고쳐 읽은 코드(코드 확실하지 않음)이고 이 줄은 확실하면 이 줄로 바꿈 (reviewer 12/22)
+            if code in out and out[code].get('val') is not None:
+                o=out[code]
+                if '코드 확실하지 않음' in o['why'] and not code_unsure:
+                    why.append('같은 코드 두 줄')      # 이 줄을 쓰되 확인 필요는 남김 (아래에서 out[code] 를 새로 씀)
+                else:
+                    o['check']=True
+                    if '같은 코드 두 줄' not in o['why']: o['why']=';'.join(w for w in (o['why'],'같은 코드 두 줄') if w)
+                    continue
             # y · tv: 원인 찾기용 (노트북 11번) — y = 펴진 사진에서 이 줄 높이 · tv = Tesseract 가 읽은 수치 글자
             out[code]=dict(val=val,cls=cl,check=bool(why),why=';'.join(why),num=num,read=read,num_ok=num_ok,
                            y=round(r['y']),tv=tv)
     # 다 읽은 뒤 한 번 더: 막대 그래프 양식이면 Class 를 수치로 다시 채움
     bar_form(out)
     return out
+
+
+# ─────────────────────────────────────────────
+# Tesseract 수치 되돌리기 (12/22 · fix_tv)
+# - 왜: '확인 필요' 이유를 세어 보니 (why_count) 엔진이 틀린 게 아니라 비교가 너무 깐깐한 줄이 많았음
+#       E2. Tesseract 가 '<' 를 4 · ( 로 읽음: '<0.10' → '40.10' (r101 15줄 · 모두 EasyOCR 값이 맞음)
+#       E3. Tesseract 가 끝에 숫자 하나를 더 붙임: '0.39' → '0.391' (r103 6줄 · 모두 EasyOCR 값이 맞음)
+# - 어떻게: EasyOCR 값을 기준으로, 위 두 모양일 때만 Tesseract 글자를 EasyOCR 모양으로 되돌린 뒤 비교
+# - 한계: 정말 40.10 인 수치는 EasyOCR 이 '<' 로 읽지 않으니 안 바뀜 (EasyOCR 이 '<' 일 때만)
+#         끝자리 하나만 다른 경우는 Class 가 거의 안 바뀜 (0.39 · 0.391 둘 다 Class 1)
+# ─────────────────────────────────────────────
+def fix_tv(val,tv):
+    """EasyOCR 값(val) 기준으로 Tesseract 글자(tv)의 흔한 잘못 읽기를 되돌림
+    예) ('<0.10', '40.10') → '<0.10' · ('0.39', '0.391') → '0.39' · ('0.3', '0.31') → '0.31' (그대로)"""
+    if not tv: return tv
+    # E2: EasyOCR 이 '<' 인데 Tesseract 가 4 · ( · [ 로 시작하는 '0.nn' → '<0.nn'
+    m=re.fullmatch(r'[4(\[{](0\.\d+)',tv)
+    if val.startswith('<') and m: return '<'+m.group(1)
+    # E3: Tesseract 가 EasyOCR 값 뒤에 숫자 하나만 더 붙임 (소수점 둘째 자리까지 읽은 값만)
+    if re.fullmatch(r'<?\d+\.\d{2}',val) and re.fullmatch(r'<?\d+\.\d{3}',tv) and tv.lstrip('<')[:-1]==val.lstrip('<'):
+        return val
+    return tv
 
 
 def same_text(a,b):

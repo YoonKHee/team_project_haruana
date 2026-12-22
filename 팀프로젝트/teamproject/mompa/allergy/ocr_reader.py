@@ -76,13 +76,15 @@ def _item_names():
     return names
 
 
-# 파서의 '확인 필요' 이유 → 부모가 읽는 말 (B03 '다시 봐 주세요' 설명 · AllergyResult.check_reason 에 저장)
+# 파서의 '확인 필요' 이유 → 부모가 읽는 말 (B03 동그라미 ! 말풍선 · 짧게 · 12/22 · AllergyResult.check_reason 에 저장)
 REASON_TEXT = {
-    '수치 없음': '수치를 읽지 못했어요',
-    '두 엔진 Class 다름': '글자가 흐려서 수치를 두 번 다르게 읽었어요',
-    '두 엔진 수치 다름': '글자가 흐려서 수치를 확실히 읽지 못했어요',
-    'Class 못 읽어 수치로 계산': 'Class 칸을 읽지 못해 수치로 계산했어요',
-    '수치와 Class 안 맞음': '읽은 수치와 Class가 서로 맞지 않아요',
+    '수치 없음': '수치를 못 읽었어요',
+    '두 엔진 Class 다름': '수치가 흐릿해요',
+    '두 엔진 수치 다름': '수치가 흐릿해요',
+    'Class 못 읽어 수치로 계산': 'Class를 수치로 계산했어요',
+    '수치와 Class 안 맞음': '수치와 Class가 안 맞아요',
+    '같은 코드 두 줄': '재료 이름을 확인해 주세요',
+    '코드 확실하지 않음': '재료 이름을 확인해 주세요',
 }
 
 
@@ -204,10 +206,13 @@ def _jpeg_b64(pages):
     return base64.b64encode(buf.tobytes()).decode('ascii') if ok else ''
 
 
-def read_sheet(uploaded_files):
+def read_sheet(uploaded_files, on_step=None):
     """올린 결과지(1~3장) 읽기 → dict(ok, msg, items, masked_jpeg_b64, pages)
     - ok=False 면 msg 를 화면에 안내 (흐림 · PDF · 못 읽음)
-    - items: B03 줄 형식 (확실하지 않은 줄은 unsure=True · 수치 못 읽으면 value '')"""
+    - items: B03 줄 형식 (확실하지 않은 줄은 unsure=True · 수치 못 읽으면 value '')
+    - on_step(n): 지금 단계 알려 주기 (12/22 · 뒤에서 읽을 때 B03 '읽는 중' 단계 막대용)
+        1 글자 읽기 · 2 개인정보 가리기 · 3 항목 찾기 (views.READ_STEPS 와 같은 순서)"""
+    step = on_step or (lambda n: None)
     res = {'ok': False, 'msg': '', 'items': [], 'masked_jpeg_b64': '', 'pages': len(uploaded_files)}
     if _load() is None:
         res['msg'] = '이 컴퓨터엔 글자 읽기가 설치되지 않았어요'
@@ -228,6 +233,7 @@ def read_sheet(uploaded_files):
         if not photo['ok']:
             res['msg'] = (photo['msg'] or '사진이 흐려요. 다시 찍어 주세요.') + page
             return res
+        step(1)
         try:
             out, base, words = _parse_with_words(img)
         except Exception:
@@ -238,11 +244,13 @@ def read_sheet(uploaded_files):
             old = parsed.get(code)                # 여러 장에 같은 코드: 확실한 쪽을 씀
             if old is None or (old.get('check') and not p.get('check')):
                 parsed[code] = p
+        step(2)
         masked.append(mask_personal(base, words))
         del img, base
     if not parsed:
         res['msg'] = FAIL_MSG
         return res
+    step(3)
     res['items'] = [_to_row(code, p, names, used) for code, p in parsed.items()]
     res['masked_jpeg_b64'] = _jpeg_b64(masked)
     res['ok'] = True

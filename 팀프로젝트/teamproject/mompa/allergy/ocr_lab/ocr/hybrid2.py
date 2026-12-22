@@ -4,7 +4,8 @@
   사진 → ① 펴기(prep2.flatten_doc) → ② EasyOCR로 글자 · 위치 읽기 → ③ 줄 만들기(ocr2.rows_of)
        → ④ 줄마다 '코드 → 그 오른쪽 첫 수치 → 그 오른쪽 Class' 순서로 찾기
        → ⑤ Tesseract로 수치 다시 읽어 비교 · Class 칸 읽기 → ⑥ 이상하면 '확인 필요'
-       → ⑦ '<' 값을 같은 결과지 다수 값으로 고치기(fix_limit) → ⑧ 막대 그래프 양식이면 Class를 수치로 다시 계산(bar_form)
+       → ⑦ 막대 그래프 양식이면 Class를 수치로 다시 계산(bar_form)
+  ('<' 값은 숫자를 Tesseract 쪽으로 정함 · limit_val · 12/22)
 
 엔진 나눠 쓰기
   - 글자 · 위치: EasyOCR (원본 이미지) — 한글 · 깨진 코드에 강함
@@ -152,12 +153,13 @@ def parse(img):
             # 1) 수치 재확인 (Tesseract)
             tv=tess_val(P,r['y'],v['x'],v['w'])
             num_ok=False   # Tesseract 도 같은 Class 의 수치로 읽었나 (= 수치 재확인 통과 · bar_form 이 씀)
+            # '<' 값이면 숫자는 Tesseract 를 믿음 (limit_val 설명 참고 · 12/22) → 고쳐지면 아래 비교도 통과
+            val=limit_val(val,tv)
             try:
                 tnum=0.0 if tv.startswith('<') else float(tv)
                 # Class 가 달라지면 확인 필요
                 if cls_of(tnum)!=cls_of(0.0 if val.startswith('<') else float(val)): why.append(f'두 엔진 Class 다름({tv})')
                 # Class 가 같아도 글자가 다르면 확인 필요 (12/21 · '<0.15' 를 '<0.75' 로 읽어도 둘 다 Class 0 이라 놓치던 것)
-                #   → 같은 결과지의 다수 값으로 고칠 수 있으면 fix_limit 가 고치고 이 이유를 지움
                 elif not same_text(val,tv): why.append(f'두 엔진 수치 다름({tv})')
                 else: num_ok=True
             except ValueError:
@@ -180,48 +182,40 @@ def parse(img):
             # y · tv: 원인 찾기용 (노트북 11번) — y = 펴진 사진에서 이 줄 높이 · tv = Tesseract 가 읽은 수치 글자
             out[code]=dict(val=val,cls=cl,check=bool(why),why=';'.join(why),num=num,read=read,num_ok=num_ok,
                            y=round(r['y']),tv=tv)
-    # 다 읽은 뒤 한 번 더: '<' 값(측정 한계)을 같은 결과지의 다수 값으로 맞춤 (12/21)
-    fix_limit(out)
-    # 막대 그래프 양식이면 Class 를 수치로 다시 채움
+    # 다 읽은 뒤 한 번 더: 막대 그래프 양식이면 Class 를 수치로 다시 채움
     bar_form(out)
     return out
 
 
 def same_text(a,b):
-    """두 엔진이 읽은 수치 글자가 같은 값인가 ('<' 까지 비교 · '0.10' = '0.1')"""
+    """두 엔진이 읽은 수치 글자가 같은 값인가 ('<' 까지 비교 · '0.10' = '0.1')
+    a = EasyOCR · b = Tesseract · Tesseract 는 '<' 를 자주 빼먹어서 a 가 '<' 면 b 의 '<' 는 없어도 같다고 봄 (12/22)"""
+    if a.startswith('<') and not b.startswith('<'): b='<'+b
     if a.startswith('<')!=b.startswith('<'): return False
     try: return float(a.lstrip('<'))==float(b.lstrip('<'))
     except ValueError: return False
 
 
 # ─────────────────────────────────────────────
-# '<' 값 고치기 (12/21 추가)
-# - 왜: EasyOCR 가 '<0.15' 의 1 을 7 로 읽음 ('<0.75') → 둘 다 Class 0 이라 확인 없이 틀림
+# '<' 값 고치기 (12/22 · limit_val)
+# - 왜: EasyOCR 가 '<0.15' 의 1 을 7 로 읽음 ('<0.75') → 둘 다 Class 0 이라 '확인 필요' 없이 틀림
 #       (노트북 11번: mast_003 · r106 의 silent 23줄이 모두 이 경우)
-# - 어떻게: '<' 뒤 숫자는 검사 기계의 측정 한계라서 한 결과지 안에서는 거의 같은 값
-#       → 많이 나온 값(60% 이상)과 다른 줄이 있고, Tesseract 도 그 다수 값으로 읽었으면 다수 값으로 고침
-#       (두 증거 = 결과지 다수 + Tesseract 가 같을 때만 · 하나만이면 '두 엔진 수치 다름' 그대로 → 부모 확인)
-# - 한계: '<' 값에만 효과 · 한 결과지에 측정 한계가 여러 가지(예: <0.10 · <0.35)면 다수가 없어 안 고침
+# - 시험해 본 결과 (가짜 결과지 7장 · ocr_lab/tools/diff_rows.py)
+#       EasyOCR: '<' 기호는 다 맞게 읽음 · 숫자는 자주 틀림 (r106: 틀린 <0.75 가 16줄로 맞은 <0.15 8줄보다 많음)
+#       Tesseract: 숫자는 다 맞게 읽음 · '<' 를 빼먹을 때가 있음 (r101: '<0.10' → '0.10')
+# - 어떻게: 둘의 잘하는 쪽을 합침 → '<' 는 EasyOCR · 숫자는 Tesseract
+#       조건: EasyOCR 이 '<' 로 읽었고 · Tesseract 숫자가 'n.nn' 모양이고 · 0.35 미만(Class 0 구간)일 때만
+# - 버린 방법: 같은 결과지 다수 값으로 고치기(12/21 fix_limit)
+#       → EasyOCR 이 너무 자주 틀려서 다수 값 자체가 틀림 · 한 줄도 못 고침
+# - 한계: Tesseract 가 '<' 값의 숫자를 틀리면 확인 없이 들어감 (그래도 Class 0 이라 양성/음성은 안 바뀜)
 # ─────────────────────────────────────────────
-from collections import Counter
-LIMIT_WHY='두 엔진 수치 다름'
-
-
-def fix_limit(out):
-    """'<' 값 중 혼자 다른 값을 같은 결과지의 다수 값으로 고침 → 고친 줄 수"""
-    lims=[o['val'] for o in out.values() if (o.get('val') or '').startswith('<')]
-    if len(lims)<3: return 0                    # '<' 줄이 너무 적으면 다수를 못 정함
-    top,n=Counter(lims).most_common(1)[0]
-    if n<len(lims)*0.6: return 0                # 다수가 분명하지 않으면 안 고침
-    fixed=0
-    for o in out.values():
-        v=o.get('val') or ''
-        if v.startswith('<') and v!=top and o.get('tv') in (top,top.lstrip('<')):
-            o['val']=top; o['num_ok']=True      # Tesseract 와 같아졌으니 재확인 통과
-            why=[w for w in o['why'].split(';') if w and not w.startswith(LIMIT_WHY)]
-            o['why']=';'.join(why); o['check']=bool(why)
-            fixed+=1
-    return fixed
+def limit_val(val,tv):
+    """'<' 값 → '<' + Tesseract 숫자 (조건이 안 맞으면 EasyOCR 값 그대로)
+    예) ('<0.75', '<0.15') → '<0.15' · ('<0.10', '0.10') → '<0.10' · ('<0.15', '<5') → '<0.15' (0.35 이상이라 안 바꿈)"""
+    if not val.startswith('<'): return val
+    m=re.fullmatch(r'<?(\d+\.\d+)',tv or '')
+    if not m or float(m.group(1))>=0.35: return val
+    return '<'+m.group(1)
 
 
 # ─────────────────────────────────────────────

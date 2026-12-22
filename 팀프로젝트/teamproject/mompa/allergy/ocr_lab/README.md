@@ -25,6 +25,35 @@ jupyter notebook 결과지_OCR_실습_1218.ipynb
 - 노트북은 `ocr/` 를 `sys.path` 에 넣고 `samples/` 를 읽음 → **ocr_lab 폴더에서 열기**
 - CPU 에서 한 장 20~30초
 
+## 명령어로 채점 · 원인 찾기 (`tools/` · 12/22)
+노트북 없이 명령 한 줄로 같은 숫자를 봅니다. **mompa 폴더에서** 실행 (모두 5~7분).
+```bash
+# 1) 가짜 결과지 7장 채점 (노트북 10번과 같은 숫자 · silent 는 꼭 0)
+python allergy/ocr_lab/tools/eval_all.py
+# 2) 한 장만
+python allergy/ocr_lab/tools/eval_all.py r106
+# 3) silent(확인 필요 없이 틀린 줄)를 하나씩 보기 → 정답 · 읽은 값 · Tesseract 값
+python allergy/ocr_lab/tools/eval_all.py r106 --silent
+# 4) '두 엔진 수치 다름' 줄이 어떤 값 쌍인지 세기 (원인 찾기)
+python allergy/ocr_lab/tools/diff_rows.py mast_003_p3 r106
+```
+| 파일 | 하는 일 |
+|---|---|
+| `tools/eval_all.py` | 7장 채점 · `--silent` 로 위험한 줄 보기 |
+| `tools/diff_rows.py` | 두 엔진이 다르게 읽은 값 쌍 세기 |
+
+결과 기록 (가짜 결과지 · found / val / check / silent)
+| 결과지 | 12/21 (A·B 전) | 12/22 (limit_val 후) |
+|---|---|---|
+| mast_003 3쪽 | 51 / 41 / – / **9** | 51 / **50** / 5 / 0 |
+| r101 | 74 / 74 / 15 / 0 | 74 / 74 / 17 / 0 |
+| r102 | 45 / 45 / 8 / 0 | 45 / 45 / 9 / 0 |
+| r103 | 82 / 82 / 3 / 0 | 82 / 82 / 9 / 0 |
+| r104 | 38 / 38 / 5 / 0 | 38 / 38 / 5 / 0 |
+| r105 | 66 / 66 / 3 / 0 | 66 / 66 / 5 / 0 |
+| r106 | 74 / 54 / 40 / **14** | 74 / **68** / 40 / 1 |
+- r106 남은 silent 1줄: g215 정답 0.18 → 두 엔진 모두 `<0.15` (Class 0 은 맞음 · 수치만 다름)
+
 ## Django 연결 (12/21 · 1차: 업로드할 때 바로 읽기)
 - 연결 모듈: `allergy/ocr_reader.py` → 이 폴더 `ocr/` 를 그대로 import (파서는 복사하지 않음 → **파서는 여기 `hybrid2.py` 만 고치면 화면에 바로 반영**, 서버 재시작 필요)
   - `available()`: easyocr · pytesseract · cv2 · Tesseract 프로그램이 있나 (없으면 B02 → 예시 결과 + "설치되지 않았어요" 안내)

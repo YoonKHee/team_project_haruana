@@ -155,6 +155,7 @@ REASON_TEXT = {
     '수치와 Class 안 맞음': '수치와 Class가 안 맞아요',
     '같은 코드 두 줄': '재료 이름을 확인해 주세요',
     '코드 확실하지 않음': '재료 이름을 확인해 주세요',
+    '소수점을 다시 읽어 채움': '소수점을 다시 읽어 채웠어요',   # 12/23 H2 · 결과지와 꼭 비교
 }
 
 
@@ -200,7 +201,7 @@ def _parse_with_words(img):
     h2 = _mod
     import ocr_easy, prep2
     seen = {}
-    orig_words, orig_flat = ocr_easy.easy_words, prep2.flatten_doc
+    orig_words, orig_flat, orig_up = ocr_easy.easy_words, prep2.flatten_doc, prep2.upright
 
     def words_hook(g, *a, **k):
         ws = orig_words(g, *a, **k)
@@ -212,12 +213,17 @@ def _parse_with_words(img):
         seen['flat'] = out
         return out
 
+    def up_hook(im, *a, **k):            # 똑바로 세운 그림이 낱말 좌표의 기준 (12/23 · 가리기가 같은 그림에 맞게)
+        out = orig_up(im, *a, **k)
+        seen['flat'] = out
+        return out
+
     with _lock:
-        ocr_easy.easy_words, prep2.flatten_doc = words_hook, flat_hook
+        ocr_easy.easy_words, prep2.flatten_doc, prep2.upright = words_hook, flat_hook, up_hook
         try:
             out = h2.parse(img)
         finally:
-            ocr_easy.easy_words, prep2.flatten_doc = orig_words, orig_flat
+            ocr_easy.easy_words, prep2.flatten_doc, prep2.upright = orig_words, orig_flat, orig_up
     base = seen.get('flat')
     if base is None or 'img' not in seen or base.shape[:2] != seen['img'].shape[:2]:
         base = seen.get('img', img)          # 낱말 좌표와 같은 크기의 그림

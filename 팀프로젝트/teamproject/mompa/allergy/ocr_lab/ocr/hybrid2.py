@@ -1,7 +1,7 @@
 """혼합 방식 v2 — 알레르기 결과지 사진 → 항목별 수치 · Class (지금 쓰는 최신 파서)
 
 큰 그림
-  사진 → ① 펴기(prep2.flatten_doc) → ② EasyOCR로 글자 · 위치 읽기 → ③ 줄 만들기(ocr2.rows_of)
+  사진 → ① 펴기(prep2.flatten_doc) · 똑바로 세우기(prep2.upright · 12/23) → ② EasyOCR로 글자 · 위치 읽기 → ③ 줄 만들기(ocr2.rows_of)
        → ④ 줄마다 '코드 → 그 오른쪽 첫 수치 → 그 오른쪽 Class' 순서로 찾기
        → ⑤ Tesseract로 수치 다시 읽어 비교 · Class 칸 읽기 → ⑥ 이상하면 '확인 필요'
        → ⑦ 막대 그래프 양식이면 Class를 수치로 다시 계산(bar_form)
@@ -36,6 +36,8 @@ import ocr_easy   # import 하는 순간 EasyOCR 모델을 메모리에 올림 (
 # 결과 수치 모양: 12.3 · 0,35 · <0.35 · (0.35 · 〈0.35 · 《0.35  (소수점 아래 1~2자리)
 #   '<' 가 '(' '〈' '《' 로 잘못 읽히는 경우도 수치로 받음 → 아래에서 '<' 로 고침
 VAL=re.compile(r'^[<\(〈《]?\d{1,3}[.,]\d{1,2}$')
+# 소수점이 빠진 수치로 보이는 글자: '66' · '6/' · '22' · '<35' (숫자 · / 로만 2 ~ 4글자) — H2 다시 읽기 후보
+LOST_DOT=re.compile(r'^[<\(〈《]?\d[\d/]{1,3}$')
 # 수치 뒤에 붙은 높음 표시: 12.3H · 12.3* · 12.3＊ → 앞의 수치만 남김
 MARK=re.compile(r'^(.*?\d)\s*[Hh\*＊]+$')
 
@@ -172,6 +174,7 @@ EASY_INPUT=easy_raw   # 바꿔 보려면 easy_flat · easy_inpaint 로
 def parse(img):
     """결과지 사진(BGR 이미지) → {코드: {val, cls, check, why, num, read}}"""
     img=prep2.flatten_doc(img)   # 비스듬히 찍은 사진 펴기
+    img=prep2.upright(img)       # 옆으로 누운 · 거꾸로 · 조금 기운 결과지 똑바로 세우기 (12/23 · 똑바르면 그대로)
     g=cv2.cvtColor(img,cv2.COLOR_BGR2GRAY); H,W=g.shape
     # Tesseract 용 전처리 이미지: 워터마크 · 펜 지우기 → 그림자 평탄화 → 표 선 지우기
     P=prep2.drop_lines(prep2.normalize(prep2.drop_color(img)))   # 펴기 없이: EasyOCR 좌표와 맞추기
@@ -214,12 +217,24 @@ def parse(img):
             if not code: continue   # 코드도 이름도 없는 줄 = 제목 · 설명 줄 → 건너뜀
             # 코드 오른쪽에 있는 수치들 (2px 여유)
             vals=[t for t in toks if t['x']>=cx-2 and VAL.match(t['t'])]
+            refill=False
+            if not vals:
+                # 12/23 H2: EasyOCR 이 소수점을 놓친 수치('66' · '6/' · '22') → 그 칸을 Tesseract 로 다시 읽어 수치 모양이면 채움
+                #   추측으로 소수점을 넣지 않음 · 한 엔진만 읽은 값이라 항상 '확인 필요' (부모가 결과지와 비교)
+                near=[t for t in toks if t['x']>=cx-2 and LOST_DOT.match(t['t'])]
+                if near:
+                    t0=min(near,key=lambda t:t['x'])
+                    # EasyOCR 상자가 '66' 만 잡아 앞의 '0.' 이 잘림 → 왼쪽으로 40px 넓혀 읽음 (넓히지 않으면 '0' 을 '1' 로 읽었음)
+                    lx=max(cx+2,t0['x']-40)
+                    tv0=re.sub(r'^[\(〈《]','<',tess_val(P,r['y'],lx,t0['x']+t0['w']-lx))
+                    if VAL.match(tv0): vals=[dict(t0,t=tv0)]; refill=True
             if not vals: out.setdefault(code,dict(val=None,cls=None,check=True,why='수치 없음')); continue
             # 첫 수치를 결과로 · 쉼표를 점으로 · '(' '〈' '《' 로 읽힌 '<' 를 되돌림
             v=vals[0]; val=re.sub(r'^[\(〈《]','<',v['t'].replace(',','.'))
             vx=v['x']+v['w']   # 수치의 오른쪽 끝 x (Class 칸은 이 오른쪽)
             why=[]   # 확인 필요 이유 모으기
             if code_unsure: why.append('코드 확실하지 않음')   # 12/22 · 고쳐 읽은 코드 후보가 여럿
+            if refill: why.append('소수점을 다시 읽어 채움')     # 12/23 H2 · 아래 F 규칙으로도 지워지지 않게 n_why 앞에 둠
             # 1) 수치 재확인 (Tesseract)
             tv=tess_val(P,r['y'],v['x'],v['w'])
             num_ok=False   # Tesseract 도 같은 Class 의 수치로 읽었나 (= 수치 재확인 통과 · bar_form 이 씀)

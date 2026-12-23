@@ -4,7 +4,7 @@
 prep.py(v1)와 다른 점: 노란 조명은 지우지 않고, 흑백 두 값으로 바꾸지 않고(회색 유지) 밝기만 펴 줌
 """
 import cv2, numpy as np
-from prep import flatten_doc   # 종이 윤곽을 찾아 반듯하게 펴기 (prep.py)
+from prep import flatten_doc, upright   # 펴기 · 똑바로 세우기 (prep.py)
 
 
 def drop_color(img):

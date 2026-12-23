@@ -208,6 +208,18 @@ class OcrRuleTests(TestCase):
         if cls.h is None:
             raise cls.skipTest(cls, 'hybrid2 를 불러오지 못함')
 
+    def test_upright(self):
+        # 12/23 똑바로 세우기: 옆으로 누운 · 거꾸로 결과지는 똑바로 · 똑바른 건 손대지 않음 (같은 그림 그대로)
+        import cv2
+        import numpy as np
+        import prep
+        if not ocr_reader.available():
+            self.skipTest('Tesseract 프로그램이 없어 180도 판정을 못 함')
+        img = cv2.imread(str(ocr_reader.OCR_DIR.parent / 'samples' / 'r105.png'))
+        self.assertIs(prep.upright(img), img)
+        for rot in (cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_180):
+            self.assertTrue(np.array_equal(prep.upright(cv2.rotate(img, rot)), img))
+
     def test_code_fix(self):
         # (읽은 글자, 같은 줄 영문 이름) → 코드   · 12/22 가짜 결과지에서 실제로 나온 경우
         cases = [

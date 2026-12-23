@@ -1,7 +1,7 @@
-"""사진 전처리 v1 — 지금은 flatten_doc(펴기)만 씀 (prep2 · Django 가 가져다 씀)
+"""사진 전처리 v1 — 지금은 flatten_doc(펴기) · upright(똑바로 세우기 · 12/23)만 씀 (prep2 · Django 가 가져다 씀)
 나머지(drop_color · binarize · full · drop_lines · full2)는 예전 실험용 (prep2.py 가 새 버전)
 """
-import cv2, numpy as np
+import re, cv2, numpy as np
 
 
 def flatten_doc(img):
@@ -22,6 +22,86 @@ def flatten_doc(img):
     src=np.array([p[s.argmin()],p[d.argmin()],p[s.argmax()],p[d.argmax()]],np.float32)
     W,H=1588,2246; dst=np.float32([[0,0],[W,0],[W,H],[0,H]])
     return cv2.warpPerspective(img,cv2.getPerspectiveTransform(src,dst),(W,H))
+
+
+# ─────────────────────────────────────────────
+# 똑바로 세우기 (12/23) — 옆으로 누운(90도) · 거꾸로(180도) · 조금 기운(±15도) 결과지
+#   전: 3도만 기울어도 75줄 중 4줄 · 90도 · 180도는 0줄 (흰 책상 · 스캔 앱 PDF · 평판 스캐너 · 옆으로 든 휴대폰)
+#   ① 글자 줄이 가로인지 세로인지 (줄 방향 = 가로로 더한 값이 줄마다 크게 달라지는 쪽) → 세로면 90도 돌림
+#   ② 같은 방법으로 기운 각도를 재서 수평으로 (0.3도보다 크게 기울었을 때만)
+#   ③ 가운데 띠를 Tesseract 로 똑바로 · 뒤집어 읽어 보고 훨씬 잘 읽히는 쪽 (거꾸로 = 180도)
+#   ※ Tesseract OSD(방향 판단)는 한글 · 영어가 섞인 결과지에서 똑바른 사진도 180도로 봐서 안 씀
+#   똑바른 사진은 그대로 지나감 (같은 그림을 돌려줌)
+# ─────────────────────────────────────────────
+def _text_bw(img, side=1000):
+    """글자 = 1 인 작은 흑백 그림 (긴 변 side px) · 줄 방향 · 기울기 재기용"""
+    g=cv2.cvtColor(img,cv2.COLOR_BGR2GRAY) if img.ndim==3 else img
+    k=side/max(g.shape); g=cv2.resize(g,None,fx=k,fy=k,interpolation=cv2.INTER_AREA)
+    _,bw=cv2.threshold(g,0,1,cv2.THRESH_BINARY_INV+cv2.THRESH_OTSU)
+    return bw.astype(np.float32)
+
+
+def _line_score(bw, angle):
+    """angle 만큼 돌렸을 때 가로줄이 얼마나 또렷한가 (줄마다 더한 값의 분산 · 클수록 글자 줄이 수평)"""
+    h,w=bw.shape
+    m=cv2.getRotationMatrix2D((w/2,h/2),angle,1)
+    r=cv2.warpAffine(bw,m,(w,h),flags=cv2.INTER_NEAREST,borderValue=0)
+    return float((r.sum(1)/w).var())   # 줄 길이(w)로 나눔 → 가로로 긴 그림이 저절로 유리하지 않게
+
+
+def _skew(bw):
+    """가장 또렷한 각도 (−15 ~ 15도 · 1도 간격으로 찾고 0.1도 간격으로 다듬음) → (각도, 점수)"""
+    best=max(np.arange(-15,15.5,1.0),key=lambda a:_line_score(bw,a))
+    fine=max(np.arange(best-1,best+1.05,0.1),key=lambda a:_line_score(bw,a))
+    return float(fine),_line_score(bw,fine)
+
+
+def _rotate(img, angle, expand=False):
+    """angle 도 돌리기 · 빈 곳은 흰색
+    expand=False (기울기 바로잡기): 크기 그대로 → 글자 크기가 그대로라 OCR 기준(A4 1588×2246)과 맞음
+      (기운 종이는 원래 그림 안에 들어 있었으니 수평으로 돌려도 그림 안에 들어감)
+    expand=True (시험용 · 기운 사진 만들기): 잘리지 않게 캔버스를 넓힘"""
+    h,w=img.shape[:2]
+    m=cv2.getRotationMatrix2D((w/2,h/2),angle,1); W,H=w,h
+    if expand:
+        c,s=abs(m[0,0]),abs(m[0,1]); W,H=int(h*s+w*c),int(h*c+w*s)
+        m[0,2]+=W/2-w/2; m[1,2]+=H/2-h/2
+    return cv2.warpAffine(img,m,(W,H),flags=cv2.INTER_CUBIC,borderValue=(255,255,255))
+
+
+_SHEET_WORD=re.compile(r'^[<(]?\d{1,3}[.,]\d{1,2}$|^[a-zA-Z]\d{1,3}$')   # 수치(0.35 · <0.35) · 항목 코드(f1 · d2)
+
+
+def _read_score(img):
+    """가운데 띠(높이 25 ~ 55%)를 Tesseract 로 읽어 '결과지다운 글자'(수치 · 항목 코드) 개수 · Tesseract 가 없으면 None
+    거꾸로 된 결과지에선 이런 모양이 거의 안 나옴 (그냥 '잘 읽힌 낱말'은 거꾸로여도 꽤 나와서 구분이 안 됐음)"""
+    try:
+        import pytesseract
+    except ImportError:
+        return None
+    h,w=img.shape[:2]; band=img[int(h*.25):int(h*.55)]
+    k=min(1,1800/max(band.shape[:2])); band=cv2.resize(band,None,fx=k,fy=k,interpolation=cv2.INTER_AREA)   # 줄이면 글자가 작아져 못 읽음 → 거의 원래 크기
+    try:   # psm 11: 표처럼 흩어진 글자를 낱낱이 (psm 6 은 여러 칸 표에서 거의 못 읽었음 · 12/23 시험)
+        d=pytesseract.image_to_data(band,lang='eng',config='--psm 11',output_type=pytesseract.Output.DICT)
+    except Exception:
+        return None
+    return sum(1 for c,t in zip(d['conf'],d['text']) if float(c)>30 and _SHEET_WORD.match(t.strip()))
+
+
+def upright(img):
+    """결과지를 똑바로 세우기 (위 설명 ① ~ ③) · 똑바르면 원본 그대로"""
+    bw=_text_bw(img)
+    a0,s0=_skew(bw)                                       # 지금 방향에서 가장 또렷한 각도
+    a1,s1=_skew(np.ascontiguousarray(np.rot90(bw,-1)))    # 시계 방향 90도 돌린 방향
+    out=img
+    if s1>s0*1.3:                                         # ① 글자 줄이 세로 → 눕힌 사진
+        out=cv2.rotate(out,cv2.ROTATE_90_CLOCKWISE); a0=a1
+    if abs(a0)>=0.3:                                      # ② 조금 기움 → 수평으로
+        out=_rotate(out,a0)
+    up,down=_read_score(out),_read_score(cv2.rotate(out,cv2.ROTATE_180))
+    if up is not None and down is not None and down>=max(up*2,up+5):     # ③ 거꾸로 → 180도 (뒤집은 쪽이 훨씬 많을 때만)
+        out=cv2.rotate(out,cv2.ROTATE_180)
+    return out
 
 
 def drop_color(img):

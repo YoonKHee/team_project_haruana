@@ -18,7 +18,14 @@ logger = logging.getLogger(__name__)
 OCR_DIR = Path(__file__).resolve().parent / 'ocr_lab' / 'ocr'
 MASK_WIDTH = 800             # 가린 사본 가로 px
 JPEG_QUALITY = 70
-PDF_MSG = 'PDF는 아직 글자 읽기를 못 해요. 사진으로 올리거나 직접 입력해 주세요'
+PDF_MSG = '이 컴퓨터엔 PDF 읽기가 설치되지 않았어요. 사진으로 올리거나 직접 입력해 주세요'   # pypdfium2 없을 때
+PDF_LOCKED_MSG = '비밀번호가 걸린 PDF는 열 수 없어요. 비밀번호를 풀고 올리거나 사진으로 올려 주세요'
+PDF_BAD_MSG = 'PDF를 열 수 없어요. 다시 저장해서 올리거나 사진으로 올려 주세요'
+PDF_MAX_SIDE = 2246    # PDF 한 쪽을 그릴 때 긴 변 = 서버 펴기(prep.flatten_doc)의 A4 1588×2246 과 같게
+                       #  OCR(hybrid2)이 이 크기에 맞춰져 있음 → 200dpi(1655×2340)로 그리면 찾은 줄 75 → 47 (12/23 시험)
+                       #  쪽이 아무리 커도 이 크기로 그려서 메모리도 아낌
+PDF_OVERSAMPLE = 2     # 2배로 크게 그린 뒤 사진처럼(INTER_AREA) 줄임 → 바로 그릴 때보다 글자 가장자리가 OCR 에 맞음
+                       #  (12/23 · 7장 비교: 찾은 줄 451 → 458 · 확인 필요 36 → 33 · 놓친 오류 1 → 0 · 쪽당 0.05 → 0.17초)
 FAIL_MSG = '결과지 글자를 읽지 못했어요. 밝은 곳에서 반듯하게 다시 찍거나 직접 입력해 주세요'
 # 개인정보 줄을 찾는 낱말 (띄어쓰기 · 대소문자 무시)
 PERSONAL_WORDS = ('이름', '성명', '환자명', '수진자', '생년월일', '생일', '등록번호', '환자번호', '병록번호',
@@ -47,6 +54,69 @@ def _load():
                 _err = e
                 logger.info('알레르기 OCR 꺼짐: %s', e)
     return _mod
+
+
+class PdfError(Exception):
+    """PDF 를 못 엶 (비밀번호 · 깨진 파일) → str(e) 가 화면 안내 문구"""
+
+
+# ─────────────────────────────────────────────
+# PDF 결과지 (12/23) — 휴대폰 스캔 앱 · 병원 앱이 주는 PDF
+# - pypdfium2 (크롬의 PDF 엔진 · pip 하나 · Apache/BSD 라이선스) 로 쪽마다 그림으로 바꿔 사진과 같은 OCR 에 넣음
+# - 우리 서버 메모리 안에서만 (바꾼 그림 · 원본 PDF 모두 저장 안 함)
+# - PDF 안의 글자를 바로 꺼내는 방법은 나중에 (스캔한 PDF 엔 글자가 없고 파서를 새로 짜야 함)
+# ─────────────────────────────────────────────
+def pdf_available():
+    """PDF 읽기 라이브러리(pypdfium2)가 있나"""
+    import importlib.util
+    return importlib.util.find_spec('pypdfium2') is not None
+
+
+_PDF_LOCK = threading.Lock()    # PDFium 은 여러 스레드가 동시에 쓰면 안 됨 → 열기 ~ 닫기를 한 번에 하나씩 (reviewer 12/23)
+
+
+def _open_pdf(f):
+    import pypdfium2 as pdfium
+    data = f.read()
+    if hasattr(f, 'seek'):
+        f.seek(0)                       # 검사한 뒤에도 다시 읽을 수 있게
+    try:
+        return pdfium.PdfDocument(data)
+    except pdfium.PdfiumError as e:
+        raise PdfError(PDF_LOCKED_MSG if 'password' in str(e).lower() else PDF_BAD_MSG)
+
+
+def pdf_page_count(f):
+    """PDF 쪽 수 (올리기 검사 · '최대 3장' 에 쪽 수로 셈) — 못 열면 PdfError"""
+    with _PDF_LOCK:
+        pdf = _open_pdf(f)
+        try:
+            return len(pdf)
+        finally:
+            pdf.close()
+
+
+def pdf_images(f):
+    """PDF 쪽마다 그림(BGR) 목록 — 못 열면 PdfError"""
+    import cv2
+    import numpy as np
+    with _PDF_LOCK:
+        pdf = _open_pdf(f)
+        try:
+            imgs = []
+            for i in range(len(pdf)):
+                page = pdf[i]
+                w, h = page.get_size()                       # 포인트 (1/72 인치)
+                scale = PDF_MAX_SIDE / max(w, h, 1)        # 긴 변을 2246px 로 (A4 면 1588×2246)
+                rgb = np.asarray(page.render(scale=scale * PDF_OVERSAMPLE).to_pil().convert('RGB'))
+                size = (max(1, round(w * scale)), max(1, round(h * scale)))
+                img = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
+                imgs.append(cv2.cvtColor(img, cv2.COLOR_RGB2BGR))
+                del rgb
+                page.close()
+            return imgs
+        finally:
+            pdf.close()
 
 
 def available():
@@ -217,15 +287,26 @@ def read_sheet(uploaded_files, on_step=None):
     if _load() is None:
         res['msg'] = '이 컴퓨터엔 글자 읽기가 설치되지 않았어요'
         return res
-    if any(getattr(f, 'content_type', '') == 'application/pdf' for f in uploaded_files):
-        res['msg'] = PDF_MSG
-        return res
+    # 사진은 그대로 · PDF 는 쪽마다 그림으로 (12/23) → 한 줄로 펼쳐 '장' 으로 셈
+    imgs = []
+    for f in uploaded_files:
+        if getattr(f, 'content_type', '') == 'application/pdf':
+            if not pdf_available():
+                res['msg'] = PDF_MSG
+                return res
+            try:
+                imgs += pdf_images(f)
+            except PdfError as e:
+                res['msg'] = str(e)
+                return res
+        else:
+            imgs.append(_decode(f))
+    res['pages'] = len(imgs)
     names = _item_names()
     used, masked = set(), []
     parsed = {}
-    for n, f in enumerate(uploaded_files, 1):
-        page = f' ({n}번째 장)' if len(uploaded_files) > 1 else ''
-        img = _decode(f)
+    for n, img in enumerate(imgs, 1):
+        page = f' ({n}번째 장)' if len(imgs) > 1 else ''
         if img is None:
             res['msg'] = f'사진을 열 수 없어요{page}. JPG · PNG 로 다시 올려 주세요'
             return res

@@ -143,10 +143,11 @@ class UploadFlowTests(TestCase):
         self.assertContains(page, reverse('allergy:manual'))     # 직접 입력 버튼
         self.assertContains(page, reverse('allergy:upload'))     # 다시 올리기 버튼
 
-    def test_pdf_told_right_away(self):
+    def test_broken_pdf_told_right_away(self):
+        # 12/23: PDF 도 읽음 → 깨진 PDF(또는 PDF 읽기 미설치)는 기다리게 하지 않고 올리기 화면에서 바로 안내
         pdf = SimpleUploadedFile('a.pdf', b'%PDF-1.4', content_type='application/pdf')
         res = self.client.post(reverse('allergy:upload'), {'files': [pdf]})
-        self.assertEqual(res.status_code, 200)                   # 기다리게 하지 않고 올리기 화면에서 안내
+        self.assertEqual(res.status_code, 200)
         self.assertContains(res, 'PDF')
         self.assertEqual(FakeThread.made, [])
 
@@ -255,3 +256,48 @@ class OcrRuleTests(TestCase):
         self.assertFalse(self.h.lt_vote('<0.35', None))    # Class 칸을 못 읽었으면 안 씀
         self.assertFalse(self.h.lt_vote('<0.35', 2))       # Class 칸이 양성이면 안 씀 (부모가 확인)
         self.assertFalse(self.h.lt_vote('0.35', 0))        # '<' 가 아닌 수치는 안 씀
+
+
+# ── 4) PDF 결과지 (12/23) ──────────────────────────
+def make_pdf(pages=1):
+    """빈 A4 쪽 n 개짜리 PDF (Pillow 로 만듦 · 글자 없음)"""
+    import io
+    from PIL import Image
+    imgs = [Image.new('RGB', (1240, 1754), 'white') for _ in range(pages)]
+    buf = io.BytesIO()
+    imgs[0].save(buf, 'PDF', save_all=True, append_images=imgs[1:], resolution=150)
+    return buf.getvalue()
+
+
+@skipUnless(importlib.util.find_spec('pypdfium2') and importlib.util.find_spec('PIL'), 'pypdfium2 · Pillow 가 없어 건너뜀')
+class PdfTests(TestCase):
+    def pdf(self, pages=1):
+        return SimpleUploadedFile('sheet.pdf', make_pdf(pages), content_type='application/pdf')
+
+    def test_page_count_rule(self):
+        self.assertEqual(views.check_upload_files([self.pdf(3)]), [])          # 3쪽까지
+        self.assertTrue(views.check_upload_files([self.pdf(4)]))               # 4쪽은 안내
+        self.assertTrue(views.check_upload_files([self.pdf(2), self.pdf(2)]))  # 합쳐서 4쪽도 안내
+        self.assertEqual(views.count_pages([self.pdf(2), png()]), 3)           # 사진 1장 = 1
+
+    def test_broken_pdf(self):
+        bad = SimpleUploadedFile('a.pdf', b'%PDF-1.4 junk', content_type='application/pdf')
+        self.assertEqual(views.check_upload_files([bad]), [ocr_reader.PDF_BAD_MSG])
+
+    def test_pdf_to_images(self):
+        f = self.pdf(2)
+        imgs = ocr_reader.pdf_images(f)
+        self.assertEqual(len(imgs), 2)
+        h, w = imgs[0].shape[:2]
+        self.assertLessEqual(max(h, w), ocr_reader.PDF_MAX_SIDE)               # 크기 상한
+        self.assertGreater(h, w)                                               # A4 세로 그대로
+
+    @mock.patch.object(views.threading, 'Thread', FakeThread)
+    @mock.patch.object(views.ocr_reader, 'available', lambda: True)
+    @mock.patch.object(views.ocr_reader, 'read_sheet', fake_read_ok)
+    def test_pdf_upload_goes_to_reading(self):
+        cache.clear(); FakeThread.made.clear()
+        res = self.client.post(reverse('allergy:upload'), {'files': [self.pdf(2)]})
+        self.assertEqual(res.status_code, 302)                                 # 이제 PDF 도 읽기 시작
+        job = cache.get(views.job_key(res['Location'].rstrip('/').split('/')[-1]))
+        self.assertEqual(job['pages'], 2)                                      # 쪽 수로 기다림 안내

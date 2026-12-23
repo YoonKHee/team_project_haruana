@@ -214,7 +214,28 @@ def check_upload_files(files):
             errors.append(f'{f.name}: JPG · PNG · PDF 만 올릴 수 있어요')
         if f.size > UPLOAD_MAX_MB * 1024 * 1024:
             errors.append(f'{f.name}: {UPLOAD_MAX_MB}MB 보다 커요')
+    if errors:
+        return errors
+    # PDF (12/23): 열리는지 · 쪽 수까지 '최대 3장' 에 셈 (사진 1장 = 1 · PDF 는 쪽 수) → 기다리게 하지 않고 바로 안내
+    try:
+        if count_pages(files) > UPLOAD_MAX_FILES:
+            errors.append(f'한 번에 {UPLOAD_MAX_FILES}장까지 올릴 수 있어요 (PDF 는 쪽 수로 세요)')
+    except ocr_reader.PdfError as e:
+        errors.append(str(e))
     return errors
+
+
+def count_pages(files):
+    """올린 결과지 장 수 (사진 1장 = 1 · PDF 는 쪽 수) — PDF 를 못 열면 ocr_reader.PdfError"""
+    total = 0
+    for f in files:
+        if f.content_type == 'application/pdf':
+            if not ocr_reader.pdf_available():
+                raise ocr_reader.PdfError(ocr_reader.PDF_MSG)
+            total += ocr_reader.pdf_page_count(f)
+        else:
+            total += 1
+    return total
 
 
 OCR_DEMO_FLAG = 'allergy_ocr_demo'         # OCR 이 설치 안 된 컴퓨터 → B03 에 '예시 결과예요' 안내 (한 번만)
@@ -301,10 +322,12 @@ def find_job(request, public_id):
 
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   1) 부모만: child = get_child(request) · if not is_parent(request.user, child): raise PermissionDenied
-#   2) POST 검사는 check_upload_files 그대로 · PDF 안내도 그대로
+#   2) POST 검사는 check_upload_files 그대로 (PDF 는 쪽 수까지 셈 · 12/23)
 #   3) 캐시 대신 DB 에 '읽는 중' 검사를 먼저 만들고 스레드에 번호를 넘김:
 #        test = AllergyTest.objects.create(child=child, created_by=request.user, test_date=date.today(),
-#                                          kind='blood', source='photo', status='reading')
+#                                          kind='blood', status='reading',
+#                                          source='pdf' if any(f.content_type == 'application/pdf' for f in files) else 'photo')
+#      ※ 'pdf' 는 models.py Source 에 이미 있음 (12/23 PDF 읽기) · 쪽 수는 count_pages(files) (따로 저장할 칸은 없어도 됨)
 #        threading.Thread(target=run_ocr_job, args=(test.pk, mem), daemon=True).start()
 #        return redirect('allergy:result', public_id=test.public_id)
 #      ※ OCR 이 읽은 글자 전체(ocr_text)는 저장하지 않음 (이름 · 등록번호가 섞여 있음 · 가린 사본 이미지만 보관)
@@ -313,9 +336,7 @@ def result_upload(request):
     errors = []
     if request.method == 'POST':
         files = request.FILES.getlist('files')
-        errors = check_upload_files(files)
-        if not errors and any(f.content_type == 'application/pdf' for f in files):
-            errors.append(ocr_reader.PDF_MSG)          # PDF 는 아직 못 읽음 → 기다리게 하지 않고 바로 안내
+        errors = check_upload_files(files)              # PDF 도 여기서 열어 보고 쪽 수를 셈 (12/23)
         if not errors:
             if not ocr_reader.available():
                 # 이 컴퓨터엔 OCR 패키지 · Tesseract 가 없음 → 지금처럼 예시 결과로 (B03 에 안내 한 줄)
@@ -329,7 +350,7 @@ def result_upload(request):
             cache.set(job_key(public_id), {
                 'owner': request.session.session_key,
                 'status': 'reading', 'step': 1, 'started': time.time(),
-                'day': date.today().isoformat(), 'kind': '혈액 검사', 'pages': len(mem),
+                'day': date.today().isoformat(), 'kind': '혈액 검사', 'pages': count_pages(mem),   # PDF 는 쪽 수
             }, OCR_JOB_SECONDS)
             threading.Thread(target=run_ocr_job, args=(public_id, mem), daemon=True).start()
             return redirect('allergy:result', public_id=public_id)

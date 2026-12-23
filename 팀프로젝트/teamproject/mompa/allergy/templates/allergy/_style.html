@@ -286,6 +286,7 @@
 /* 고른 사진 미리보기 */
 .up-previews { display: flex; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .up-previews[hidden] { display: none; }
+.up-stage[hidden] { display: none; }   /* 스캔 칸이 열리면 가림 (12/23) */
 .up-previews li { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 190px; }
 .up-previews img, .pv-pdf { width: 190px; height: 245px; object-fit: cover; border: 3px solid var(--white); border-radius: 6px; background: var(--white); }
 .pv-pdf { display: flex; align-items: center; justify-content: center; font-family: var(--font-title); font-weight: 800; font-size: 22px; color: var(--deep-green); }
@@ -808,4 +809,40 @@
 
 /* 글씨 크기 (12/18): 화면 본문 16px · 가장 작은 글씨 13px */
 .allergy-page { font-size: 16px; }
+
+/* ── B02 스캔 (12/23): 단계 표시 · 모서리 맞추기 · 펴진 모습 확인 ── */
+.sc-steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sc-steps li { padding: 6px 12px; border-radius: 999px; background: var(--white); border: 1px solid #E0E4DB; font-size: 14px; color: #60665E; }
+.sc-steps li.is-done { color: var(--al-blue); border-color: #C6D7E3; }
+.sc-steps li.is-done::after { content: ' ✓'; }
+.sc-steps li.is-now { background: var(--al-blue); border-color: var(--al-blue); color: var(--white); font-weight: 700; }
+.sc-wrap[hidden], .sc-flat[hidden], .sc-photo[hidden], #sc-edit[hidden], #sc-check[hidden] { display: none; }
+.sc-card { display: grid; grid-template-columns: 420px 1fr; gap: 26px; padding: 22px; background: var(--white); border: 1px solid #E0E4DB; border-radius: 13px; }
+.sc-left { display: flex; justify-content: center; align-items: flex-start; }
+.sc-photo { position: relative; display: inline-block; line-height: 0; border-radius: 10px; background: #222; touch-action: none; user-select: none; }
+.sc-photo img { display: block; max-width: 420px; max-height: 560px; border-radius: 10px; }
+.sc-photo svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sc-photo svg polygon { fill: rgba(80, 125, 153, .18); stroke: var(--al-blue); stroke-width: .7; vector-effect: non-scaling-stroke; }
+.sc-dot { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: rgba(255, 255, 255, .92); border: 3px solid var(--al-blue); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); cursor: grab; touch-action: none; }
+.sc-dot::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--al-blue); }
+.sc-dot.is-drag { cursor: grabbing; transform: scale(1.15); }
+.sc-flat { display: flex; align-items: center; justify-content: center; width: 420px; height: 560px; border-radius: 10px; background: #EEF1EC; }
+.sc-flat img { max-width: 400px; max-height: 540px; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
+.sc-flat.is-gray img { filter: grayscale(1) contrast(1.15); }   /* 보기만 바뀜 · 올리는 파일은 원래 색 */
+.sc-side h3 { margin-bottom: 8px; font-size: 19px; }
+.sc-side p { font-size: 15px; line-height: 1.6; color: #60665E; }
+.sc-found { margin: 14px 0 !important; padding: 10px 12px; border-radius: 8px; background: var(--al-soft); color: var(--al-blue) !important; font-weight: 600; }
+.sc-found.is-miss { background: #FFF6E5; color: #8A5A00 !important; }
+.sc-tips { margin: 12px 0 18px; padding-left: 18px; font-size: 14px; line-height: 1.8; color: #60665E; }
+.sc-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.sc-btns .al-btn { height: 44px; }
+.sc-toggle { display: inline-flex; margin: 6px 0 14px; border: 1px solid #E0E4DB; border-radius: 8px; overflow: hidden; }
+.sc-toggle button { min-height: 44px; padding: 0 14px; border: 0; background: var(--white); font: inherit; font-size: 14px; color: #60665E; cursor: pointer; }
+.sc-toggle button.is-on { background: var(--al-blue); color: var(--white); font-weight: 700; }
+.sc-pages { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.sc-pages span { padding: 6px 10px; border-radius: 8px; border: 1px solid #E0E4DB; font-size: 13px; color: #60665E; }
+.sc-pages span.is-ok { border-color: #C6D7E3; color: var(--al-blue); }
+.sc-pages span.is-now { border: 2px solid var(--al-blue); color: var(--al-blue); font-weight: 700; }
+.sc-small { font-size: 14px !important; }
+.sc-where { margin-top: 14px; }
 </style>

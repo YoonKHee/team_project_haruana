@@ -3,8 +3,12 @@
 
 {% comment %}
   B02 결과지 올리기
-  ① 올리는 방법: 찍기(휴대폰 카메라 앱 · capture) · 사진 고르기 · PDF 올리기 — 최대 3장 · 한 장 10MB
-  ② 촬영 가이드: 네 모서리 틀 (실제 펴기는 서버 OpenCV)   ③ 밝기 안내: 브라우저에서 바로 계산 (allergy_upload.js)
+  ① 올리는 방법: 찍기(휴대폰 카메라 앱 · capture) · 사진 고르기 · PDF 올리기 — 최대 3장(PDF 는 쪽 수) · 한 장 10MB
+     PDF 는 스캔 단계 없이 바로 올림 → 서버가 쪽마다 그림으로 바꿔 읽음 (12/23 · ocr_reader.pdf_images)
+  ② 촬영 가이드: 네 모서리 틀 (실제 펴기는 서버 OpenCV)
+  ②-1 스캔 (12/23): 사진을 고르면 → 모서리 맞추기(점 4개 · 자동으로 찾고 끌어서 고침) → 반듯하게 펴기(브라우저 캔버스)
+       → 펴진 모습 확인(원래 색 / 흑백으로 보기 · 흑백은 보기만) → 펴진 사진을 올림
+       캔버스 · DataTransfer 가 안 되는 기기면 원본을 그대로 올리고 서버가 펴요 (prep2.flatten_doc · 이미 반듯한 사진은 그대로 통과)   ③ 밝기 안내: 브라우저에서 바로 계산 (allergy_upload.js)
   ④ 촬영 팁   ⑤ 개인정보 안내   + 결과지 없이 직접 입력 (B04)   + 119 띠
   - 결과지 그림은 예시 (CSS 로 그린 종이) · 원본은 저장하지 않음
 {% endcomment %}
@@ -19,40 +23,311 @@
 <script>
 /* ─────────────────────────────────────────────
    B02 결과지 올리기
-   - 고른 파일 검사 (최대 장수 · 크기 · 종류) → 미리보기
+   - 고른 파일 검사 (최대 장수 · 크기 · 종류)
+   - ②-1 스캔 (12/23): 모서리 맞추기 → 반듯하게 펴기 → 펴진 모습 확인 → 펴진 사진을 올림
+     · 모서리 자동 찾기: 사진을 작게 줄여 밝은 종이 영역(가장 큰 덩어리)의 네 끝점
+     · 펴기: 네 점 → 직사각형 (원근 변환 · 캔버스 픽셀을 직접 계산)
+     · 올리는 사진은 원래 색 (흑백은 보기만) · 안 되는 기기면 원본을 올리고 서버가 펴요
    - ③ 밝기 안내: 사진을 작은 캔버스에 그려 평균 밝기를 계산, 어두우면 다시 찍게 안내
-     (사진은 브라우저 안에서만 계산 · 어디로도 보내지 않음)
+   (사진은 모두 브라우저 안에서만 계산 · 우리 서버 말고 어디로도 보내지 않음)
    ───────────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', function () {
   const form = document.getElementById('up-form');
   if (!form) return;
+  const $ = function (id) { return document.getElementById(id); };
   const inputs = form.querySelectorAll('.up-input');
-  const frame = document.getElementById('guide-frame');
-  const list = document.getElementById('up-previews');
-  const msg = document.getElementById('light-msg');
-  const count = document.getElementById('up-count');
-  const go = document.getElementById('up-go');
+  const frame = $('guide-frame'), list = $('up-previews'), msg = $('light-msg');
+  const count = $('up-count'), go = $('up-go'), stage = $('up-stage');
   const maxFiles = Number(form.dataset.maxFiles);
   const maxBytes = Number(form.dataset.maxMb) * 1024 * 1024;
-  const DARK = 90;   // 평균 밝기(0~255)가 이보다 낮으면 '어두워요'
+  const DARK = 90;          // 평균 밝기(0~255)가 이보다 낮으면 '어두워요'
+  const A4_SHORT = 1588, A4_LONG = 2246;   // 펴진 사진 크기 (서버 펴기와 같은 A4 비율 · 파일은 0.5~1MB)
+  const SRC_MAX = 4000;     // 펴기 전에 원본을 이 크기까지 줄임 (휴대폰 메모리 아끼기)
 
-  // 사진 평균 밝기 계산 (작게 줄여서 빠르게)
+  // 스캔 칸
+  const wrap = $('sc-wrap'), photo = $('sc-photo'), img = $('sc-img'), poly = $('sc-poly');
+  const dots = photo.querySelectorAll('.sc-dot');
+  const flat = $('sc-flat'), flatImg = $('sc-flat-img'), edit = $('sc-edit'), check = $('sc-check');
+  const found = $('sc-found'), pages = $('sc-pages'), out = $('sc-out');
+  const steps = $('sc-steps').children;
+  let queue = [], idx = 0, done = [], corners = null, flatFile = null, picked = null;
+
+  function setStep(n) {   // 1 찍기 · 2 모서리 · 3 확인 · 4 읽기 시작
+    for (let i = 0; i < steps.length; i++) {
+      steps[i].className = i + 1 < n ? 'is-done' : (i + 1 === n ? 'is-now' : '');
+    }
+  }
+
+  // ── 사진 불러오기 ──────────────────────────
+  function loadImage(file) {
+    return new Promise(function (resolve, reject) {
+      const im = new Image();
+      im.onload = function () { resolve(im); };
+      im.onerror = reject;
+      im.src = URL.createObjectURL(file);
+    });
+  }
+
+  // ── 모서리 자동 찾기 ───────────────────────
+  //  사진을 긴 변 320px 로 줄임 → 밝기 문턱(Otsu)으로 밝은 곳만 → 가장 큰 덩어리 = 종이
+  //  → 네 끝점: 왼쪽 위 = x+y 가장 작음 · 오른쪽 아래 = x+y 가장 큼 · 오른쪽 위 = x-y 가장 큼 · 왼쪽 아래 = x-y 가장 작음
+  //  못 찾으면(너무 작거나 사진 전체) 사진 네 귀퉁이 조금 안쪽
+  function autoCorners(im) {
+    // 못 찾으면 사진 네 귀퉁이 조금 안쪽 (사진에 결과지만 꽉 차게 찍혔으면 그대로 펴도 됨)
+    const fallback = { pts: [[0.02, 0.02], [0.98, 0.02], [0.98, 0.98], [0.02, 0.98]], ok: false };
+    try {
+      const s = 320 / Math.max(im.naturalWidth, im.naturalHeight);
+      const w = Math.max(1, Math.round(im.naturalWidth * s)), h = Math.max(1, Math.round(im.naturalHeight * s));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d'); ctx.drawImage(im, 0, 0, w, h);
+      const d = ctx.getImageData(0, 0, w, h).data;
+      const g = new Uint8Array(w * h), hist = new Array(256).fill(0);
+      for (let i = 0; i < w * h; i++) {
+        g[i] = (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) | 0;
+        hist[g[i]]++;
+      }
+      // Otsu: 두 무리(배경 · 종이)가 가장 잘 나뉘는 밝기
+      let sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
+      let sumB = 0, wB = 0, best = 0, th = 128;
+      for (let t = 0; t < 256; t++) {
+        wB += hist[t]; if (!wB) continue;
+        const wF = w * h - wB; if (!wF) break;
+        sumB += t * hist[t];
+        const mB = sumB / wB, mF = (sum - sumB) / wF, between = wB * wF * (mB - mF) * (mB - mF);
+        if (between > best) { best = between; th = t; }
+      }
+      // 가장 큰 밝은 덩어리 (4방향 이웃)
+      const seen = new Uint8Array(w * h); let bestPix = [];
+      for (let start = 0; start < w * h; start++) {
+        if (seen[start] || g[start] <= th) continue;
+        const stack = [start], pix = []; seen[start] = 1;
+        while (stack.length) {
+          const p = stack.pop(); pix.push(p);
+          const x = p % w, y = (p / w) | 0;
+          const nb = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1];
+          for (const q of nb) if (q >= 0 && !seen[q] && g[q] > th) { seen[q] = 1; stack.push(q); }
+        }
+        if (pix.length > bestPix.length) bestPix = pix;
+      }
+      const frac = bestPix.length / (w * h);
+      if (frac < 0.15 || frac > 0.97) return fallback;   // 종이를 못 찾았거나 이미 종이만 찍힌 사진
+      let tl = null, tr = null, br = null, bl = null;
+      for (const p of bestPix) {
+        const x = p % w, y = (p / w) | 0;
+        if (!tl || x + y < tl[0] + tl[1]) tl = [x, y];
+        if (!br || x + y > br[0] + br[1]) br = [x, y];
+        if (!tr || x - y > tr[0] - tr[1]) tr = [x, y];
+        if (!bl || x - y < bl[0] - bl[1]) bl = [x, y];
+      }
+      const pts = [tl, tr, br, bl].map(function (q) { return [q[0] / w, q[1] / h]; });
+      // 네 점이 모두 사진 테두리에 붙었으면 종이가 아니라 사진 전체(흰 책상 위 흰 종이 등)를 잡은 것 → 못 찾음 (12/23)
+      const edge = function (q) { return q[0] < 0.03 || q[0] > 0.97 || q[1] < 0.03 || q[1] > 0.97; };
+      if (pts.every(edge)) return fallback;
+      return { pts: pts, ok: true };
+    } catch (e) { return fallback; }
+  }
+
+  // ── 점 · 선 그리기, 점 끌기 ─────────────────
+  function drawCorners() {
+    dots.forEach(function (dot, i) {
+      dot.style.left = (corners[i][0] * 100) + '%';
+      dot.style.top = (corners[i][1] * 100) + '%';
+    });
+    poly.setAttribute('points', corners.map(function (q) { return (q[0] * 100) + ',' + (q[1] * 100); }).join(' '));
+  }
+  dots.forEach(function (dot) {
+    dot.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); dot.setPointerCapture(e.pointerId); dot.classList.add('is-drag');
+    });
+    dot.addEventListener('pointermove', function (e) {
+      if (!dot.hasPointerCapture(e.pointerId)) return;
+      const r = img.getBoundingClientRect();
+      const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+      const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+      corners[Number(dot.dataset.i)] = [x, y]; drawCorners();
+    });
+    ['pointerup', 'pointercancel'].forEach(function (ev) {
+      dot.addEventListener(ev, function () { dot.classList.remove('is-drag'); });
+    });
+  });
+
+  // ── 반듯하게 펴기 (원근 변환) ────────────────
+  //  펴진 사진의 점 (x, y) 가 원래 사진의 어디인지: 네 점으로 만든 변환식(호모그래피 8개 값)을 풀어서 계산
+  function solve(A, b) {   // 8×8 연립방정식 (가우스 소거)
+    const n = b.length;
+    for (let i = 0; i < n; i++) {
+      let m = i; for (let k = i + 1; k < n; k++) if (Math.abs(A[k][i]) > Math.abs(A[m][i])) m = k;
+      [A[i], A[m]] = [A[m], A[i]]; [b[i], b[m]] = [b[m], b[i]];
+      for (let k = i + 1; k < n; k++) {
+        const f = A[k][i] / A[i][i];
+        for (let j = i; j < n; j++) A[k][j] -= f * A[i][j];
+        b[k] -= f * b[i];
+      }
+    }
+    const x = new Array(n);
+    for (let i = n - 1; i >= 0; i--) {
+      let v = b[i]; for (let j = i + 1; j < n; j++) v -= A[i][j] * x[j];
+      x[i] = v / A[i][i];
+    }
+    return x;
+  }
+  function homography(from, to) {   // from 의 네 점 → to 의 네 점
+    const A = [], b = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = from[i], [u, v] = to[i];
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+    }
+    return solve(A, b);
+  }
+  function warp(im) {
+    const s = Math.min(1, SRC_MAX / Math.max(im.naturalWidth, im.naturalHeight));
+    const sw = Math.round(im.naturalWidth * s), sh = Math.round(im.naturalHeight * s);
+    const sc = document.createElement('canvas'); sc.width = sw; sc.height = sh;
+    const sctx = sc.getContext('2d'); sctx.drawImage(im, 0, 0, sw, sh);
+    const src = sctx.getImageData(0, 0, sw, sh).data;
+    const P = corners.map(function (q) { return [q[0] * sw, q[1] * sh]; });
+    const dist = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+    // 펴진 크기는 A4 비율로 고정 (서버 펴기 prep.flatten_doc 와 같은 1588×2246 · OCR 이 이 크기에 맞춰져 있음)
+    //  변 길이로 비율을 재면 비스듬한 사진에서 가까운 쪽이 길게 나와 글자가 옆으로 늘어남 (12/23 시험: 찾은 줄 75 → 46)
+    const wide = Math.max(dist(P[0], P[1]), dist(P[3], P[2])) > Math.max(dist(P[0], P[3]), dist(P[1], P[2]));
+    const W = wide ? A4_LONG : A4_SHORT, H = wide ? A4_SHORT : A4_LONG;   // 가로로 긴 결과지면 눕혀서
+    const m = homography([[0, 0], [W, 0], [W, H], [0, H]], P);   // 펴진 사진 → 원래 사진
+    const oc = document.createElement('canvas'); oc.width = W; oc.height = H;
+    const octx = oc.getContext('2d'), od = octx.createImageData(W, H), o = od.data;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const z = m[6] * x + m[7] * y + 1;
+        const u = (m[0] * x + m[1] * y + m[2]) / z, v = (m[3] * x + m[4] * y + m[5]) / z;
+        const x0 = Math.floor(u), y0 = Math.floor(v), oi = (y * W + x) * 4;
+        if (x0 < 0 || y0 < 0 || x0 >= sw - 1 || y0 >= sh - 1) { o[oi] = o[oi + 1] = o[oi + 2] = 255; o[oi + 3] = 255; continue; }
+        const fx = u - x0, fy = v - y0, i00 = (y0 * sw + x0) * 4, i10 = i00 + 4, i01 = i00 + sw * 4, i11 = i01 + 4;
+        for (let c = 0; c < 3; c++) {   // 이웃 4픽셀 섞기 (작은 글자 · 소수점이 덜 깨지게)
+          o[oi + c] = (src[i00 + c] * (1 - fx) + src[i10 + c] * fx) * (1 - fy) + (src[i01 + c] * (1 - fx) + src[i11 + c] * fx) * fy;
+        }
+        o[oi + 3] = 255;
+      }
+    }
+    octx.putImageData(od, 0, 0);
+    return new Promise(function (resolve, reject) {
+      oc.toBlob(function (blob) { blob ? resolve(blob) : reject(new Error('toBlob')); }, 'image/jpeg', 0.92);
+    });
+  }
+
+  // ── 한 장씩 진행 ───────────────────────────
+  function drawPages() {
+    pages.innerHTML = '';
+    queue.forEach(function (f, i) {
+      const sp = document.createElement('span');
+      if (i < idx) { sp.className = 'is-ok'; sp.textContent = (i + 1) + '장 ✓ 펴짐'; }
+      else if (i === idx) { sp.className = 'is-now'; sp.textContent = (i + 1) + '장 · ' + (check.hidden ? '맞추는 중' : '확인 중'); }
+      else sp.textContent = (i + 1) + '장';
+      pages.appendChild(sp);
+    });
+  }
+  function showEdit() {
+    edit.hidden = false; check.hidden = true; photo.hidden = false; flat.hidden = true;
+    setStep(2); drawPages(); drawCorners();
+  }
+  async function openPage() {
+    const im = await loadImage(queue[idx]);
+    img.src = im.src; picked = im;
+    const a = autoCorners(im); corners = a.pts;
+    found.textContent = a.ok ? '✓ 모서리를 자동으로 찾았어요'
+      : '종이 테두리를 못 찾았어요 · 점을 결과지 네 모서리로 끌어 주세요 (사진에 결과지만 있으면 그대로 펴도 돼요)';
+    found.className = 'sc-found' + (a.ok ? '' : ' is-miss');
+    showEdit();
+  }
+  async function startScan(files) {
+    queue = files; idx = 0; done = [];
+    wrap.hidden = false; stage.hidden = true; go.disabled = true;
+    count.textContent = '모서리를 맞춰 주세요';
+    try { await openPage(); }
+    catch (e) { finish(files, '사진을 펴지 못해 그대로 올려요 (서버에서 펴요)'); }
+  }
+
+  $('sc-auto').addEventListener('click', function () {
+    const a = autoCorners(picked); corners = a.pts; drawCorners();
+  });
+  $('sc-retake').addEventListener('click', function () { resetAll(); });
+  $('sc-warp').addEventListener('click', async function () {
+    const btn = this; btn.disabled = true; btn.textContent = '펴는 중…';
+    try {
+      await new Promise(function (r) { setTimeout(r, 30); });   // '펴는 중…' 글자를 먼저 보여 주고 계산
+      const blob = await warp(picked);
+      flatFile = new File([blob], 'scan_' + (idx + 1) + '.jpg', { type: 'image/jpeg' });
+      flatImg.src = URL.createObjectURL(blob);
+      edit.hidden = true; check.hidden = false; photo.hidden = true; flat.hidden = false;
+      setStep(3); drawPages();
+    } catch (e) {
+      flatFile = queue[idx];   // 펴기 실패 → 원본 (서버가 펴요)
+      found.textContent = '이 기기에서는 펴지 못했어요 · 원본을 올리면 서버에서 펴요';
+      found.className = 'sc-found is-miss';
+      done.push(flatFile); next();
+    } finally { btn.disabled = false; btn.textContent = '반듯하게 펴기'; }
+  });
+  $('sc-back').addEventListener('click', showEdit);
+  check.querySelectorAll('.sc-toggle button').forEach(function (b) {
+    b.addEventListener('click', function () {   // 흑백은 보기만 (CSS) · 올라가는 파일은 원래 색
+      check.querySelectorAll('.sc-toggle button').forEach(function (x) {
+        x.classList.toggle('is-on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+      });
+      flat.classList.toggle('is-gray', b.dataset.gray === '1');
+    });
+  });
+  $('sc-use').addEventListener('click', function () {
+    if (check.hidden) return;          // 두 번 누름 막기 (다음 장을 불러오는 동안 · reviewer 12/23)
+    check.hidden = true; done.push(flatFile); next();
+  });
+  function next() {
+    idx += 1;
+    if (idx < queue.length) { flat.classList.remove('is-gray'); openPage().catch(function () { done.push(queue[idx]); next(); }); }
+    else finish(done, '');
+  }
+
+  // ── 다 펴면: 펴진 사진을 폼에 담고 미리보기 ──────
+  function finish(files, note) {
+    wrap.hidden = true; stage.hidden = false;
+    let useOut = false;
+    try {
+      const dt = new DataTransfer();
+      files.forEach(function (f) { dt.items.add(f); });
+      out.files = dt.files; useOut = out.files.length === files.length;
+    } catch (e) { useOut = false; }
+    if (useOut) {   // 펴진 사진만 보냄 (원래 칸은 이름을 떼서 안 보냄)
+      out.name = 'files';
+      inputs.forEach(function (inp) { inp.removeAttribute('name'); });
+    } else {        // DataTransfer 가 안 되는 브라우저 → 원래 사진을 보내고 서버가 펴요
+      files = Array.from(queue);
+    }
+    render(files, note || (useOut ? '' : '이 브라우저는 펴진 사진을 담지 못해 원본을 올려요 (서버에서 펴요)'));
+  }
+
+  function resetAll() {
+    queue = []; idx = 0; done = [];
+    wrap.hidden = true; stage.hidden = false; flat.classList.remove('is-gray');
+    out.removeAttribute('name'); try { out.value = ''; } catch (e) {}
+    inputs.forEach(function (inp) { inp.setAttribute('name', 'files'); inp.value = ''; });
+    reset('결과지를 골라 주세요');
+  }
+
+  // ── 밝기 · 미리보기 (전과 같음) ────────────────
   function brightness(file) {
     return new Promise(function (resolve) {
-      const img = new Image();
+      const im = new Image();
       const url = URL.createObjectURL(file);
-      img.onload = function () {
+      im.onload = function () {
         const c = document.createElement('canvas');
         c.width = 64; c.height = 64;
         const ctx = c.getContext('2d');
-        ctx.drawImage(img, 0, 0, 64, 64);
+        ctx.drawImage(im, 0, 0, 64, 64);
         const d = ctx.getImageData(0, 0, 64, 64).data;
         let sum = 0;
         for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
         resolve({ url: url, value: sum / (d.length / 4) });
       };
-      img.onerror = function () { resolve({ url: url, value: null }); };
-      img.src = url;
+      im.onerror = function () { resolve({ url: url, value: null }); };
+      im.src = url;
     });
   }
 
@@ -63,18 +338,10 @@ document.addEventListener('DOMContentLoaded', function () {
     msg.hidden = true;
     count.textContent = text;
     go.disabled = true;
+    setStep(1);
   }
 
-  async function show(files, from) {
-    // 다른 칸에서 고른 파일은 비움 (한 번에 한 가지 방법으로)
-    inputs.forEach(function (inp) { if (inp !== from) inp.value = ''; });
-
-    if (files.length === 0) return reset('결과지를 골라 주세요');
-    if (files.length > maxFiles) { from.value = ''; return reset('한 번에 ' + maxFiles + '장까지 올릴 수 있어요'); }
-    for (const f of files) {
-      if (f.size > maxBytes) { from.value = ''; return reset(f.name + ' 은(는) ' + form.dataset.maxMb + 'MB 보다 커요'); }
-    }
-
+  async function render(files, note) {
     list.innerHTML = '';
     let dark = 0;
     for (const f of files) {
@@ -83,10 +350,10 @@ document.addEventListener('DOMContentLoaded', function () {
         li.innerHTML = '<span class="pv-pdf">PDF</span>';
       } else {
         const b = await brightness(f);
-        const img = document.createElement('img');
-        img.src = b.url;
-        img.alt = '고른 결과지';
-        li.appendChild(img);
+        const im = document.createElement('img');
+        im.src = b.url;
+        im.alt = '고른 결과지';
+        li.appendChild(im);
         if (b.value !== null && b.value < DARK) { li.classList.add('is-dark'); dark += 1; }
       }
       const name = document.createElement('small');
@@ -97,9 +364,12 @@ document.addEventListener('DOMContentLoaded', function () {
     frame.hidden = true;
     list.hidden = false;
 
-    // ③ 밝기 안내
+    // ③ 밝기 안내 (펴기 안내가 있으면 그것 먼저)
     msg.hidden = false;
-    if (dark > 0) {
+    if (note) {
+      msg.className = 'light-msg is-dark';
+      msg.textContent = note;
+    } else if (dark > 0) {
       msg.className = 'light-msg is-dark';
       msg.textContent = '☼ 조금 어두워요. 밝은 곳으로 옮기면 더 잘 읽혀요.';
     } else {
@@ -108,6 +378,25 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     count.textContent = files.length + '장 골랐어요';
     go.disabled = false;
+    setStep(4);
+  }
+
+  function show(files, from) {
+    // 다른 칸에서 고른 파일은 비움 (한 번에 한 가지 방법으로) · 전에 펴 둔 사진도 비움
+    inputs.forEach(function (inp) { inp.setAttribute('name', 'files'); if (inp !== from) inp.value = ''; });
+    out.removeAttribute('name');
+    // 맞추는 중에 다른 파일을 고르면 그 스캔은 버림 (옛 스캔의 [이 모습으로 쓰기]가 새 파일을 빼고 올리지 않게 · reviewer 12/23)
+    wrap.hidden = true; stage.hidden = false; queue = []; done = []; idx = 0;
+
+    if (files.length === 0) return reset('결과지를 골라 주세요');
+    if (files.length > maxFiles) { from.value = ''; return reset('한 번에 ' + maxFiles + '장까지 올릴 수 있어요'); }
+    for (const f of files) {
+      if (f.size > maxBytes) { from.value = ''; return reset(f.name + ' 은(는) ' + form.dataset.maxMb + 'MB 보다 커요'); }
+    }
+    // 사진이면 스캔(모서리 맞추기)으로 · PDF 는 이미 반듯함 → 그대로 올림 (서버가 쪽마다 그림으로 바꿔 읽음 · 12/23)
+    const canScan = !!document.createElement('canvas').getContext && files.every(function (f) { return f.type.indexOf('image/') === 0; });
+    if (canScan) startScan(files);
+    else render(files, '');
   }
 
   inputs.forEach(function (inp) {
@@ -137,6 +426,9 @@ document.addEventListener('DOMContentLoaded', function () {
   {% endif %}
 
   <form method="post" enctype="multipart/form-data" class="up-form" id="up-form" data-max-files="{{ max_files }}" data-max-mb="{{ max_mb }}">
+    <ol class="sc-steps" id="sc-steps">
+      <li class="is-now">1 찍기 · 고르기</li><li>2 모서리 맞추기</li><li>3 펴진 모습 확인</li><li>4 읽기 시작</li>
+    </ol>
     {% csrf_token %}
 
     <!-- ① 올리는 방법 (세 칸 모두 같은 이름 files 로 보냄) -->
@@ -153,8 +445,51 @@ document.addEventListener('DOMContentLoaded', function () {
         <input type="file" name="files" accept="application/pdf" multiple class="up-input">
         <span class="up-way-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='file' %}</span>PDF 올리기
       </label>
-      <small class="up-limit">최대 {{ max_files }}장 · 한 장 {{ max_mb }}MB까지</small>
+      <small class="up-limit">최대 {{ max_files }}장 (PDF는 {{ max_files }}쪽) · 한 장 {{ max_mb }}MB까지</small>
     </div>
+
+    <!-- ②-1 스캔: 모서리 맞추기 → 펴진 모습 확인 (사진을 고르면 나옴 · JS) -->
+    <div class="sc-wrap" id="sc-wrap" hidden>
+      <div class="sc-card">
+        <div class="sc-left">
+          <div class="sc-photo" id="sc-photo">
+            <img id="sc-img" alt="고른 결과지">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon id="sc-poly" points=""/></svg>
+            <i class="sc-dot" data-i="0"></i><i class="sc-dot" data-i="1"></i><i class="sc-dot" data-i="2"></i><i class="sc-dot" data-i="3"></i>
+          </div>
+          <div class="sc-flat" id="sc-flat" hidden><img id="sc-flat-img" alt="펴진 결과지"></div>
+        </div>
+        <div class="sc-side">
+          <div id="sc-edit">
+            <h3>결과지 모서리를 맞춰 주세요</h3>
+            <p>파란 점 4개가 결과지 네 모서리에 있으면 그대로 <b>반듯하게 펴기</b>를 눌러요.<br>어긋났으면 점을 손가락(마우스)으로 끌어서 옮겨요.</p>
+            <p class="sc-found" id="sc-found"></p>
+            <ul class="sc-tips"><li>결과지 바깥(책상 · 손)이 조금 보여도 괜찮아요</li><li>못 찾으면 사진 네 귀퉁이에 점이 놓여요</li></ul>
+            <div class="sc-btns">
+              <button type="button" class="al-btn al-btn-primary" id="sc-warp">반듯하게 펴기</button>
+              <button type="button" class="al-btn al-btn-outline" id="sc-auto">자동으로 다시 찾기</button>
+              <button type="button" class="al-btn al-btn-outline" id="sc-retake">다시 찍기</button>
+            </div>
+          </div>
+          <div id="sc-check" hidden>
+            <h3>이렇게 펴졌어요</h3>
+            <p>글자가 반듯하고 잘리지 않았는지 봐 주세요.</p>
+            <div class="sc-toggle" role="group" aria-label="보기 색">
+              <button type="button" class="is-on" data-gray="0" aria-pressed="true">원래 색</button>
+              <button type="button" data-gray="1" aria-pressed="false">흑백으로 보기</button>
+            </div>
+            <p class="sc-small">흑백은 보기만 바뀌어요 · 올라가는 사진은 원래 색이에요 (작은 소수점까지 잘 읽히게)</p>
+            <div class="sc-btns">
+              <button type="button" class="al-btn al-btn-primary" id="sc-use">이 모습으로 쓰기</button>
+              <button type="button" class="al-btn al-btn-outline" id="sc-back">모서리 다시 맞추기</button>
+            </div>
+          </div>
+          <div class="sc-pages" id="sc-pages"></div>
+          <p class="sc-small sc-where">사진은 휴대폰(브라우저) 안에서 펴요 · 펴기가 안 되는 기기면 원본을 올리고 서버가 펴요</p>
+        </div>
+      </div>
+    </div>
+    <input type="file" id="sc-out" multiple hidden>   {# 펴진 사진을 담아 보내는 칸 (JS 가 name='files' 를 붙임) #}
 
     <!-- ② 촬영 가이드 · 미리보기 -->
     <div class="up-stage" id="up-stage">

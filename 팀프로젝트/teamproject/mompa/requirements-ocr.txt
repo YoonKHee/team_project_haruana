@@ -12,3 +12,4 @@ easyocr>=1.7
 pytesseract>=0.3.10
 opencv-python-headless>=4.8
 numpy>=1.24
+pypdfium2>=4.30          # PDF 결과지를 그림으로 바꿈 (12/23 · 크롬 PDF 엔진 · Apache/BSD · 없으면 PDF 만 안내 문구)

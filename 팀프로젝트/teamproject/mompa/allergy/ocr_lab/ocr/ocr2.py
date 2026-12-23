@@ -85,7 +85,12 @@ def read_cls(y,vx):
     """수치 오른쪽 칸을 잘라 Class 숫자(0~6) 읽기 (Tesseract) · 못 읽으면 None
     G: 읽을 흑백 이미지 (전역 변수 · 부르기 전에 ocr2.G=... 로 넣음)
     y: 줄 가운데 높이 · vx: 수치 오른쪽 끝 x
-    순서: ① 좁은 칸(150px)에서 숫자만 → ② 넓은 칸(320px)에서 글자 다 읽고 단위 지운 뒤 0~6 찾기 → ③ 덩어리 하나씩"""
+    순서: ⓪ 첫 글자 덩어리 하나만 (12/23) → ① 좁은 칸(150px)에서 숫자만 → ② 넓은 칸(320px)에서 글자 다 읽고 단위 지운 뒤 0~6 찾기 → ③ 덩어리 하나씩"""
+    # ⓪ Class 숫자 오른쪽에 네모 칸(□□□□□□ · 막대 눈금)이 있는 양식은 ① 의 150px 칸에 첫 네모가 같이 들어가
+    #    '0' 을 '1' 로 읽는 일이 잦음 → 수치 오른쪽 첫 덩어리 하나만 잘라 읽기 (12/23 · 7장 사진 · PDF 채점:
+    #    확인 필요 사진 32 → 31 · PDF 33 → 18 (r101 PDF 20 → 4) · 놓친 오류 0 그대로) · 못 읽으면 아래 ① ~ ③ 그대로
+    t=read_cls_first(y,vx)
+    if t is not None: return t
     y0=max(0,int(y-18))
     # ① 좁은 칸 · 0~6 만 읽게 제한
     c=cv2.copyMakeBorder(G[y0:y0+36,vx+6:vx+150],10,10,10,10,cv2.BORDER_CONSTANT,value=255)
@@ -100,6 +105,23 @@ def read_cls(y,vx):
     if m: return 0 if m.group(1) in 'Oo' else int(m.group(1))
     # ③ 그래도 못 읽으면 글자 덩어리 하나씩
     return read_cls_blob(y,vx)
+
+
+def read_cls_first(y,vx):
+    """수치 오른쪽의 첫 글자 덩어리 하나만 읽기 (H · * 높음 표시는 건너뜀) → 0~6 또는 None (12/23)
+    read_cls_blob 과 달리 첫 덩어리에서 못 읽으면 다음 덩어리(네모 칸 등)로 넘어가지 않고 None → read_cls ① 로"""
+    y0=max(0,int(y-18)); band=G[y0:y0+36,vx+4:vx+200]
+    inv=(band<140).astype(np.uint8)
+    n,lab,st,_=cv2.connectedComponentsWithStats(cv2.dilate(inv,np.ones((5,3),np.uint8)))
+    blobs=sorted([st[i] for i in range(1,n) if st[i][3]>=12 and st[i][4]>25],key=lambda s:s[0])
+    for bx,by,bw,bh,_ in blobs[:2]:   # 첫 덩어리 (H · * 면 그다음 하나까지)
+        if bw>60: return None         # 단어(IU/mL 등)나 막대 → 이 방법은 안 씀
+        c=band[max(0,by-4):by+bh+4,max(0,bx-4):bx+bw+4]
+        c=cv2.copyMakeBorder(c,12,12,12,12,cv2.BORDER_CONSTANT,value=255)
+        t=pytesseract.image_to_string(c,lang='eng',config='--psm 10 -c tessedit_char_whitelist=0123456H*').strip()
+        if t in ('H','*'): continue
+        return int(t) if re.fullmatch(r'[0-6]',t) else None
+    return None
 
 
 def read_cls_blob(y,vx):

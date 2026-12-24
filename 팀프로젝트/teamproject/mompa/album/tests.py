@@ -575,3 +575,52 @@ class MlReviewTests(TestCase):
         self.assertEqual(R.decide(None, 500, {'no_face': True}), ('flagged', 'no_face'))   # 장면 모델 없어도 돌아감
         for reason in ('exposure', 'blurry', 'no_face'):
             self.assertIn(reason, REVIEW_REASONS)                                   # 화면 문구가 있는 코드만
+
+
+class MlPipelineTests(TestCase):
+    """12/24 업로드 흐름 함수 (album/ml/pipeline.py) · DB 는 안 건드림"""
+
+    def _jpeg(self, color=(200, 150, 120), gps=True, seed=1):
+        from io import BytesIO
+        from PIL import Image
+        import numpy as np
+        rng = np.random.default_rng(seed)
+        ramp = np.linspace(-80, 80, 800)[None, :, None] * (1 if seed == 1 else -1)   # 밝기 방향이 다르면 지문이 다름
+        arr = (np.array(color) + ramp + rng.integers(-20, 20, (600, 800, 3))).clip(0, 255).astype('uint8')
+        im = Image.fromarray(arr)
+        ex = Image.Exif()
+        ex[306] = '2026:12:24 10:05:00'
+        if gps:
+            ex[0x8825] = {1: 'N', 2: (37.0, 33.0, 0.0)}        # GPS 정보 (지워져야 함)
+        buf = BytesIO()
+        im.save(buf, 'JPEG', exif=ex)
+        return buf.getvalue()
+
+    def test_prepare_strips_exif(self):
+        from io import BytesIO
+        from PIL import Image
+        from album.ml import pipeline
+        got = pipeline.prepare(self._jpeg())
+        self.assertEqual(got['taken_at'].minute, 5)                     # 찍은 시간은 원본에서 읽음
+        for key in ('image_bytes', 'thumb_bytes'):
+            with Image.open(BytesIO(got[key])) as im:
+                self.assertEqual(len(im.getexif()), 0)                  # 저장 사본엔 GPS · EXIF 없음
+        with Image.open(BytesIO(got['thumb_bytes'])) as im:
+            self.assertEqual(max(im.size), 512)
+        self.assertIsNone(pipeline.prepare(b'not an image'))
+        from PIL import Image
+        buf = BytesIO()
+        Image.new('RGBA', (20, 20), (0, 0, 0, 0)).save(buf, 'PNG', pnginfo=None)
+        with Image.open(BytesIO(pipeline.prepare(buf.getvalue())['thumb_bytes'])) as im:
+            self.assertGreater(im.getpixel((5, 5))[0], 240)              # 투명 → 흰 바탕 (검게 안 됨)
+
+    def test_inspect_and_group_day(self):
+        from album.ml import pipeline
+        a, b = self._jpeg(), self._jpeg(gps=False)
+        r = pipeline.inspect(a)
+        self.assertIn(r['review_status'], ('pass', 'flagged'))
+        self.assertEqual(pipeline.inspect(b'x')['review_status'], 'flagged')
+        groups = pipeline.group_day([{'key': 'a', 'data': a}, {'key': 'b', 'data': b},
+                                     {'key': 'c', 'data': self._jpeg(color=(30, 60, 200), seed=2)}, {'key': 'bad', 'data': b'x'}])
+        self.assertEqual(sorted(sorted(g['keys']) for g in groups), [['a', 'b'], ['c']])   # 같은 사진끼리 · 못 읽는 건 빠짐
+        self.assertTrue(all(g['best'] in g['keys'] for g in groups))

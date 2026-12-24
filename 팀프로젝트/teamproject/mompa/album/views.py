@@ -161,14 +161,52 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   1) 권한: 부모 또는 perm_album_upload=True 인 가족만 (아니면 403)
 #   2) POST: files = request.FILES.getlist('photos') → 형식(jpg · png · heic) · 장당 10MB 검사
+#      (heic 는 pillow-heif 를 설치해야 읽힘 · requirements-ai.txt · 없으면 heic 는 받지 않기)
 #   3) 사진마다
 #      - file_hash(SHA-256) 가 이미 있으면 건너뛰고 '이미 있는 사진이에요' (12/21 중복 사진 규칙)
 #      - EXIF 촬영일 → taken_at (없으면 None) · GPS 지운 사본만 저장 · 512px thumbnail
 #      - Photo.objects.create(child=child, uploader=me, image=…, visibility=고른 범위,
 #                             review_status='checking', file_hash=…, dhash=…)
 #        가족이 올리면 visibility = 그 가족의 side (paternal / maternal) 로 자동
-#   4) 뒤에서 (백그라운드): 얼굴 검출 · 모더레이션 → review_status 'pass' / 'flagged'
-#      → 같은 날 dHash 1차 + CNN · DBSCAN 2차 묶기 → PhotoGroup · 베스트 컷 (is_user_pick=True 인 묶음은 그대로)
+#   4) 뒤에서 (백그라운드) · 함수는 album/ml/pipeline.py (12/24 · DB 는 안 건드림 → 아래 저장 코드는 직접)
+#      예시 (사진 한 장 올릴 때 · 요청 안에서)
+#        from django.core.files.base import ContentFile
+#        from django.utils import timezone
+#        from album.ml import pipeline
+#        data = f.read()
+#        got = pipeline.prepare(data)
+#        if got is None: 실패 목록에 넣고 continue                 # 못 읽는 파일 → '사진을 읽지 못했어요'
+#        if Photo.objects.filter(child=child, file_hash=got['file_hash'], deleted_at=None).exists(): continue   # 이미 있는 사진
+#        photo = Photo(child=child, uploader=me, visibility=…, review_status='checking',
+#                      file_hash=got['file_hash'], dhash=got['dhash'],
+#                      taken_at=timezone.make_aware(got['taken_at']) if got['taken_at'] else None)
+#        photo.image.save(f'{photo.public_id}.jpg', ContentFile(got['image_bytes']), save=False)     # GPS 지운 사본
+#        photo.thumbnail.save(f'{photo.public_id}.jpg', ContentFile(got['thumb_bytes']), save=False)
+#        photo.save()
+#      예시 (뒤에서 · 사진마다 1~2초)
+#        r = pipeline.inspect(photo.image.read())
+#        photo.review_status, photo.review_reason = r['review_status'], r['review_reason']   # 목욕 → flagged · exposure → A08
+#        photo.face_score, photo.sharpness = r['face_score'], r['sharpness']
+#        photo.save(update_fields=['review_status', 'review_reason', 'face_score', 'sharpness'])
+#        if r['scene']:
+#            PhotoTag.objects.update_or_create(photo=photo, kind='activity', is_auto=True,       # 다시 검사해도 한 줄
+#                                              defaults={'code': r['scene'], 'confidence': r['scene_conf']})
+#      예시 (뒤에서 · 그날 사진을 다시 묶기 · 아이 + 날짜마다)
+#        day = timezone.localtime(photo.shown_date()).date()            # DB 시간은 UTC → 한국 날짜로 (아니면 0~9시 사진이 전날로)
+#        ps = [p for p in Photo.objects.filter(child=child, deleted_at=None)
+#              if timezone.localtime(p.shown_date()).date() == day]
+#        groups = pipeline.group_day([{'key': str(p.public_id), 'data': p.image.path, 'taken_at': p.taken_at} for p in ps])
+#        by_key = {str(p.public_id): p for p in ps}
+#        → 부모가 직접 고른 묶음(is_user_pick=True)은 그대로 둠: 그 묶음 사진은 다시 묶지 않고 빼기
+#          (새 사진이 그 묶음과 같은 묶음으로 나오면 → 그 PhotoGroup 에 photo_group 만 연결 · best_photo 는 그대로)
+#        → 그날 자동 묶음(is_user_pick=False)은 지우고 groups 로 새로 만들기
+#            PhotoGroup.objects.filter(child=child, group_date=day, is_user_pick=False).delete()   # 사진의 photo_group 은 SET_NULL
+#            for g in groups:
+#                pg = PhotoGroup.objects.create(child=child, group_date=day, best_photo=by_key[g['best']])
+#                Photo.objects.filter(public_id__in=g['keys']).update(photo_group=pg)
+#                (g['close'] 가 True 면 나중에 선정 이유(7단계) 후보)
+#      뒤에서 돌리는 방법: 처음엔 threading.Thread(target=…, daemon=True).start() 로 간단히 (서버가 꺼지면 멈춤)
+#                         → 남은 'checking' 사진은 관리 명령으로 다시 돌리기 (설계 미정)
 #   5) need_consent: 사진 검사 동의를 안 했으면 True (동의 기록 칸은 설계 미정)
 #   6) 진행 상태(states)는 실제로는 브라우저 JS 가 올리면서 바꿈 (지금 예시 값)
 def photo_upload(request):

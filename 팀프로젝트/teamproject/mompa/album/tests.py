@@ -972,3 +972,18 @@ class BestMomentsTests(TestCase):
         m = [dict(key='cry', detail=cry, face_score=1, sharpness=1, brightness=1), dict(key='joy', detail=joy, face_score=1, sharpness=1, brightness=1)]
         self.assertEqual(B.pick_best(m)['best'], 'joy')
         self.assertEqual(B.pick_best(m, D.weights_for(['feeling']))['best'], 'cry')      # 업로드 묶기에도 부모 선택이 넘어감
+
+
+class NewsCheckCommandTests(TestCase):
+    def test_runs_without_key(self):
+        import os
+        from io import StringIO
+        from unittest import mock
+        from django.core.management import call_command
+        out = StringIO()
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('OPENAI_API_KEY', None)
+            call_command('news_check', stdout=out)
+        text = out.getvalue()
+        self.assertEqual(text.count('이름 숨김: OK'), 3)                            # 아이 이름은 밖으로 안 감
+        self.assertIn('AI 초안 0/3', text)                                         # 키 없으면 문장 틀

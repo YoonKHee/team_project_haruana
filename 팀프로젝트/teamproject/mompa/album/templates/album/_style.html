@@ -2105,4 +2105,109 @@
   .mp-sheet > .paper { border-radius: 0; }
   .mp-sheet:last-child { break-after: auto; }
 }
+
+/* ─────────────────────────────────────────────
+   A03-1 베스트 고르는 기준 (보고 싶은 순간 · 스티커 보드 · 12/24)
+   ───────────────────────────────────────────── */
+.scene-tools { display: flex; align-items: center; gap: 14px; flex: none; }
+.bm-open {
+  display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--white);
+  color: #151715; font-size: 15px; text-decoration: none; white-space: nowrap;
+}
+.bm-open .ah-svg { width: 18px; height: 18px; color: #A16E86; }
+.bm-open:hover { border-color: #A16E86; }
+
+.modal-box.bm-box {
+  position: relative; display: grid; grid-template-columns: 300px 1fr;
+  width: min(980px, calc(100vw - 40px)); max-height: calc(100vh - 40px); overflow: auto;
+  padding: 0; border-radius: 16px; word-break: keep-all;
+}
+.bm-side {
+  padding: 30px 26px; border-radius: 16px 0 0 16px;
+  background: #F6E5EC radial-gradient(#E9CFDA 1.2px, transparent 1.3px) 0 0 / 14px 14px;
+}
+.bm-kicker { display: inline-block; margin-bottom: 10px; font-size: 13px; font-weight: 700; letter-spacing: .06em; color: #855A6E; }
+.modal-box .bm-side h3 { margin: 0 0 10px; font-size: 26px; line-height: 1.3; color: #151715; }
+.bm-side h3 em { font-style: normal; padding: 0 2px; background: linear-gradient(transparent 58%, #fff 58%); }
+.bm-side > p { font-size: 14px; line-height: 1.6; color: var(--gray-green); }
+.bm-pola {
+  position: relative; width: 210px; margin: 22px auto 0; padding: 12px 12px 14px;
+  background: #fff; box-shadow: 0 6px 18px rgba(80, 40, 60, .15); transform: rotate(-3deg);
+}
+.bm-pola::before {
+  content: ""; position: absolute; top: -11px; left: 50%; width: 84px; height: 22px; margin-left: -42px;
+  background: rgba(161, 110, 134, .35); transform: rotate(2deg);
+}
+.bm-pola-pic { display: grid; place-items: center; height: 110px; background: #EFE9E4; color: #A16E86; }
+.bm-pola-pic .ah-svg { width: 34px; height: 34px; }
+.bm-pola ol { display: grid; gap: 7px; margin: 12px 0 0; padding: 0; list-style: none; }
+.bm-pola li { display: flex; align-items: center; gap: 7px; font-size: 14px; color: #151715; }
+.bm-pola li .ah-svg { width: 17px; height: 17px; color: #A16E86; }
+.bm-pola li > span:last-child { margin-left: auto; font-size: 13px; color: var(--gray-green); }
+.bm-pola li.pk-empty { font-size: 13px; color: var(--gray-green); }
+.pk-no {
+  display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%;
+  background: #A16E86; color: #fff; font-size: 13px; font-weight: 700;
+}
+
+.bm-main { position: relative; padding: 28px 30px 24px; }
+.bm-close { position: absolute; top: 16px; right: 18px; display: grid; place-items: center; width: 44px; height: 44px; color: var(--gray-green); }
+.bm-close .ah-svg { width: 22px; height: 22px; }
+.bm-row { margin: 0; padding: 0; border: 0; min-width: 0; }
+.bm-row + .bm-row { margin-top: 18px; }
+.bm-row-title { display: flex; align-items: center; gap: 8px; width: calc(100% - 50px); margin: 0 0 12px; padding: 0; font-size: 15px; font-weight: 700; color: #151715; }
+.bm-row-title::after { content: ""; flex: 1; border-top: 1px dashed var(--line); }
+.bm-row + .bm-row .bm-row-title { width: 100%; }
+.bm-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; }
+.st {
+  --r: -2deg;
+  position: relative; display: flex; flex-direction: column; align-items: center; padding: 10px 6px;
+  background: #fff; border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+  text-align: center; cursor: pointer; transition: transform .15s, box-shadow .15s;
+}
+.st:nth-child(3n+2) { --r: 1.6deg; }
+.st:nth-child(3n) { --r: -1.2deg; }
+.st:nth-child(4n) { --r: 2deg; }
+.st input { position: absolute; opacity: 0; pointer-events: none; }
+.st-pic { display: grid; place-items: center; width: 100%; aspect-ratio: 1; background: #F7F7F1; border-radius: 2px; color: var(--gray-green); }
+.st-pic .ah-svg { width: 30px; height: 30px; }
+.st-name { margin-top: 8px; font-size: 14px; font-weight: 600; line-height: 1.3; color: #151715; }
+.st-sub { margin-top: 2px; font-size: 13px; line-height: 1.3; color: var(--gray-green); }
+.st:hover { transform: rotate(var(--r)) translateY(-2px); }
+.st:has(input:checked) { transform: rotate(var(--r)); border-color: #A16E86; box-shadow: 0 8px 16px rgba(120, 60, 90, .18); }
+.st:has(input:checked) .st-pic { background: #F6E5EC; color: #A16E86; }
+.st-tape, .st-no { display: none; }
+.st:has(input:checked) .st-tape {
+  display: block; position: absolute; top: -9px; left: 50%; width: 46px; height: 16px; margin-left: -23px;
+  background: rgba(161, 110, 134, .45); transform: rotate(-4deg);
+}
+.st:has(input:checked) .st-no:not(:empty) {
+  display: grid; place-items: center; position: absolute; top: 4px; right: 4px; width: 22px; height: 22px;
+  border: 2px solid #fff; border-radius: 50%; background: #A16E86; color: #fff; font-size: 13px; font-weight: 700;
+}
+.st:has(input:focus-visible) { outline: 2px solid #A16E86; outline-offset: 3px; }
+.modal-box .bm-full { margin: 10px 0 0; font-size: 14px; color: #A33C32; }
+.modal-box .bm-full:empty { margin: 0; }   /* 숨기지 않음 (aria-live 안내를 화면 낭독기가 읽게) */
+.bm-note { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.bm-note span { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; background: #F7F7F1; font-size: 13px; color: var(--gray-green); }
+.bm-note .ah-svg { width: 16px; height: 16px; color: #315522; }
+.bm-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.bm-actions small { font-size: 13px; color: var(--gray-green); }
+.bm-btns { display: flex; flex-direction: row-reverse; gap: 8px; }
+.bm-btns .btn { height: 44px; }
+
+@media (max-width: 1100px) {
+  .bm-grid { grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-width: 760px) {
+  .scene-row { flex-wrap: wrap; }
+  .modal-box.bm-box { grid-template-columns: 1fr; }
+  .bm-side { padding: 22px 20px; border-radius: 16px 16px 0 0; }
+  .bm-pola { display: none; }
+  .bm-main { padding: 20px 18px; }
+  .bm-grid { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .bm-actions { flex-direction: column; align-items: stretch; }
+  .bm-btns .btn { flex: 1; }
+}
 </style>

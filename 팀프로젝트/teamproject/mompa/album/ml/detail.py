@@ -23,6 +23,7 @@
 import numpy as np
 
 from . import faces, quality
+from .moments import MOMENTS, MOMENT_ROWS, DEFAULT_MOMENTS, MAX_MOMENTS, RANK_SHARE  # noqa: F401 (예전처럼 D.MOMENTS 로도 씀)
 
 W = {'face_sharp': 0.20, 'eyes_open': 0.15, 'frontal': 0.10, 'smile': 0.10,   # ✏ 직접 실험으로 정하기 (--wdetail)
      'face_bright': 0.05, 'face_size': 0.05, 'not_cut': 0.05,
@@ -34,23 +35,7 @@ W = {'face_sharp': 0.20, 'eyes_open': 0.15, 'frontal': 0.10, 'smile': 0.10,   # 
 # 12/24 부모가 고르는 '보고 싶은 순간' (최대 3개 · 안 고르면 DEFAULT_MOMENTS)
 BASE = ('face_sharp', 'face_bright', 'face_clear', 'not_cut')    # 기본 품질: 어느 순간을 골라도 항상 (흐림 · 가려짐 · 잘림은 지게)
 BASE_SHARE = 0.4    # 기본 품질 몫 (나머지 0.6 을 고른 순간끼리 똑같이 나눔 · ✏ 직접 실험으로 정하기)
-MOMENTS = {
-    'smile':   ('웃는 얼굴', ('smile', 'calm')),
-    'eye':     ('눈 맞춤', ('eyes_open', 'look_cam', 'frontal')),
-    'feeling': ('생생한 표정', ('expressive',)),          # 우는 모습도 베스트가 될 수 있게
-    'family':  ('가족과 함께', ('with_family',)),
-    'body':    ('전신이 보이는', ('full_body',)),
-    'play':    ('노는 순간', ('playing',)),
-    'place':   ('장소가 담긴', ('wide_shot',)),
-    'sleep':   ('자는 모습', ('sleeping',)),
-    'grow':    ('성장 순간', ('growing',)),           # 12/24 더 (뒤집기 · 기기 · 서기 · 걷기)
-    'eat':     ('먹는 모습', ('eating',)),
-    'held':    ('안긴 모습', ('held',)),
-    'outing':  ('바깥 나들이', ('outdoor',)),         # 계절 (눈 · 벚꽃 · 단풍 · 물놀이) 포함
-    'special': ('특별한 날', ('special_day',)),
-}
-MOMENT_ROWS = (('표정과 모습', ('smile', 'eye', 'feeling', 'sleep', 'grow', 'eat')),        # 화면에서 두 줄로
-               ('함께와 장소', ('family', 'held', 'outing', 'special', 'place', 'body', 'play')))
+# MOMENTS · MOMENT_ROWS · DEFAULT_MOMENTS · MAX_MOMENTS · RANK_SHARE 는 album/ml/moments.py (화면에서도 써서 가벼운 파일로)
 
 # 12/24 묶음 장면에 맞춰 자동으로 (부모가 안 골라도) · ✏ 기준값 직접 실험으로 정하기
 SLEEP_LEVEL = 0.7       # 잠 점수가 이 이상이면 '자는 사진'
@@ -77,8 +62,7 @@ def auto_weights(details, weights=None):
             w['with_family'] = FAMILY_W
             tags.append('가족')
     return w, tags
-DEFAULT_MOMENTS = ('smile', 'eye')
-MAX_MOMENTS = 3
+REASON_MIN = 0.5    # 1등 점수가 이보다 낮은 기준은 이유 문장으로 안 씀 (0.26 대 0.09 로 '바깥 풍경' 이 나오지 않게 · ✏ 직접 실험)
 
 
 def weights_for(moments=None):
@@ -95,10 +79,11 @@ def weights_for(moments=None):
     w = {k: 0.0 for k in W}
     for k in BASE:
         w[k] += BASE_SHARE / len(BASE)
-    for m in moments:
+    shares = RANK_SHARE[:len(moments)]
+    for m, share in zip(moments, shares):      # 순서 = 중요도
         keys = MOMENTS[m][1]
         for k in keys:
-            w[k] += (1 - BASE_SHARE) / len(moments) / len(keys)
+            w[k] += (1 - BASE_SHARE) * share / sum(shares) / len(keys)
     return w
 GOOD_BRIGHT = 140   # 얼굴이 가장 보기 좋은 밝기 (0~255 · ✏)
 FRONTAL_LIMIT = 0.5  # 코가 두 눈 가운데에서 눈 사이 거리의 이만큼 벗어나면 정면 점수 0 (✏)
@@ -230,7 +215,7 @@ def reason(best, second, weights=None):
     """1등 · 2등 세부 점수 → 이유 한 줄 (둘 다 가진 기준 중 '가중치 × 차이'가 가장 큰 것) · 못 만들면 None"""
     if weights is None:     # 묶음 전체로 정한 가중치(pick 의 'weights')가 없을 때만 두 장으로 자동 판단
         weights, _ = auto_weights([best, second])
-    common = [k for k in best if k in second and weights.get(k)]
+    common = [k for k in best if k in second and weights.get(k) and best[k] >= REASON_MIN]   # 1등이 실제로 그런 사진일 때만
     if not common:
         return None
     gain = {k: weights[k] * (best[k] - second[k]) for k in common}

@@ -11,6 +11,7 @@ from datetime import date, timedelta   # 날짜 계산 · 하루씩 더하기
 from urllib.parse import urlencode     # 돌아올 주소(next) 만들기
 
 from .news_draft import make_draft    # A06 신문 AI 초안 (외부 AI → 실패하면 문장 틀)
+from .ml import moments as M          # 베스트 컷 '보고 싶은 순간' 목록 (가벼운 파일 · opencv 안 불러옴)
 
 
 # ─────────────────────────────────────────────
@@ -723,8 +724,78 @@ def album_day(request, day):
         'is_parent': True,
         'select_mode': request.GET.get('select') == '1',
         'sides': SIDES,
+        **moment_context(request),                   # 베스트 고르는 기준 모달 (부모만)
     }
     return render_page(request, 'album/album_day.html', context)
+
+
+# ─────────────────────────────────────────────
+# A03-1 '베스트 고르는 기준' (보고 싶은 순간 · 12/24)
+# - 부모가 13개 중 3개까지, 누른 순서대로 고름 (1번이 가장 중요 · album/ml/moments.py)
+# - 안 고르면 웃는 얼굴 + 눈 맞춤 · '기본으로' 누르면 처음 값
+# - 지금은 세션에 임시 저장 (화면 확인용)
+# ─────────────────────────────────────────────
+BEST_MOMENTS_KEY = 'best_moments'
+
+
+def picked_moments(request):
+    """고른 순간 (순서대로) · 없으면 기본값
+
+    ✍ 직접 쓸 부분: 세션 대신 가족 그룹에 저장된 값 읽기
+        # models.py (직접): FamilyGroup.bestcut_moments = models.JSONField(default=list, blank=True)
+        group = FamilyGroup.objects.get(child=child)
+        return M.clean(group.bestcut_moments) or list(M.DEFAULT_MOMENTS)
+    """
+    return M.clean(request.session.get(BEST_MOMENTS_KEY, [])) or list(M.DEFAULT_MOMENTS)
+
+
+def moment_context(request):
+    """모달에 쓸 값: 두 줄 · 칸마다 순서(rank) · 폴라로이드에 붙일 목록"""
+    picked = picked_moments(request)
+    rows = [{'title': title, 'items': [{'code': c, 'name': M.MOMENTS[c][0], 'sub': M.MOMENTS[c][2],
+                                         'rank': picked.index(c) + 1 if c in picked else 0} for c in codes]}
+            for title, codes in M.MOMENT_ROWS]
+    return {'moment_rows': rows, 'max_moments': M.MAX_MOMENTS,
+            'moment_order': ','.join(picked),
+            'moment_picked': [{'code': c, 'name': M.MOMENTS[c][0], 'rank': i + 1} for i, c in enumerate(picked)],
+            'moment_default': ' · '.join(M.MOMENTS[c][0] for c in M.DEFAULT_MOMENTS)}
+
+
+def best_moments(request):
+    """POST: 고른 순간 저장 → 그 날짜 화면으로 · '기본으로'는 지우기 · GET 은 그냥 돌아감
+
+    ✍ 직접 쓸 부분
+      1) 부모만 (그룹 주인 아니면 403)
+            if not FamilyGroup.objects.filter(child=child, owner=request.user).exists():
+                return HttpResponseForbidden()
+      2) 세션 대신 그룹에 저장
+            group.bestcut_moments = [] if request.POST.get('reset') else picked
+            group.save(update_fields=['bestcut_moments'])
+      3) 베스트 다시 고르기 (직접 고른 묶음 is_user_pick 은 빼고 · 사진 많으면 백그라운드로)
+            # models.py (직접): Photo.detail_scores = models.JSONField(null=True, blank=True)  ← 올릴 때 detail.scores 저장
+            from album.ml import detail
+            w = detail.weights_for(group.bestcut_moments or None)
+            for g in PhotoGroup.objects.filter(child=child, is_user_pick=False):
+                members = [{'key': p.pk, 'detail': p.detail_scores or {}} for p in g.photos.all()]
+                r = detail.pick(members, w)
+                g.best_id = r['best']; g.save(update_fields=['best'])
+    """
+    try:
+        back = reverse('album:day', args=[date.fromisoformat(request.POST.get('day', '')).isoformat()])
+    except ValueError:
+        back = reverse('album:calendar')       # 날짜가 틀리면 달력으로
+    if request.method == 'POST':
+        if request.POST.get('reset'):
+            request.session.pop(BEST_MOMENTS_KEY, None)
+        else:
+            checked = [v for v in dict.fromkeys(request.POST.getlist('moment')) if v in M.MOMENTS]   # 체크된 칸이 기준 (reviewer)
+            order = [c for c in request.POST.get('order', '').split(',') if c in checked]      # 누른 순서 (화면 JS)
+            picked = M.clean(order + [c for c in checked if c not in order])                 # JS 가 없으면 칸 순서
+            if picked:
+                request.session[BEST_MOMENTS_KEY] = picked
+            else:
+                request.session.pop(BEST_MOMENTS_KEY, None)         # 하나도 안 고름 → 기본값
+    return redirect(back)
 
 
 # ─────────────────────────────────────────────

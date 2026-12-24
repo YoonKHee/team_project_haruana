@@ -47,6 +47,72 @@ document.addEventListener('DOMContentLoaded', function () {
   });
   update();
 });
+
+/* ─────────────────────────────────────────────
+   A03-1 베스트 고르는 기준 (스티커 보드)
+   - 누른 순서를 기억 → 번호 도장 1 · 2 · 3, 폴라로이드 목록, 숨은 칸(order)에 담아 보냄
+   - 3개를 넘게 누르면 막고 안내 한 줄
+   ───────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', function () {
+  const box = document.querySelector('.bm-box');
+  if (!box) return;   // 부모가 아닐 때
+  const MAX = 3;
+  const orderInput = document.getElementById('bm-order');
+  const list = document.getElementById('bm-picked');
+  const pic = document.getElementById('bm-pola-pic');
+  const full = document.getElementById('bm-full');
+  const tiles = Array.from(box.querySelectorAll('.st'));
+  const byCode = {};
+  tiles.forEach(function (t) { byCode[t.dataset.code] = t; });
+
+  let order = orderInput.value.split(',').filter(function (c) {
+    return byCode[c] && byCode[c].querySelector('input').checked;
+  });
+
+  function render() {
+    tiles.forEach(function (t) {
+      const n = order.indexOf(t.dataset.code) + 1;
+      t.querySelector('.st-no').textContent = n || '';
+    });
+    orderInput.value = order.join(',');
+    list.innerHTML = '';
+    order.forEach(function (c, i) {
+      const t = byCode[c];
+      const li = document.createElement('li');
+      const no = document.createElement('span'); no.className = 'pk-no'; no.textContent = i + 1;
+      const name = document.createElement('b'); name.textContent = t.querySelector('.st-name').textContent;
+      const when = document.createElement('span'); when.textContent = i === 0 ? '가장 먼저' : '그다음';
+      li.append(no, t.querySelector('.st-pic svg').cloneNode(true), name, when);
+      list.appendChild(li);
+    });
+    if (!order.length) {
+      const li = document.createElement('li'); li.className = 'pk-empty';
+      li.textContent = '안 고르면 기본으로 골라요'; list.appendChild(li);
+    }
+    pic.innerHTML = '';
+    if (order.length) pic.appendChild(byCode[order[0]].querySelector('.st-pic svg').cloneNode(true));
+  }
+
+  tiles.forEach(function (t) {
+    const input = t.querySelector('input');
+    input.addEventListener('change', function () {
+      const c = t.dataset.code;
+      full.textContent = '';
+      if (input.checked) {
+        if (order.length >= MAX) {          // 4번째는 막기
+          input.checked = false;
+          full.textContent = MAX + '개까지 고를 수 있어요. 하나를 빼고 골라 주세요.';
+          return;
+        }
+        order.push(c);
+      } else {
+        order = order.filter(function (x) { return x !== c; });
+      }
+      render();
+    });
+  });
+  render();
+});
 </script>
 {% endblock %}
 
@@ -144,11 +210,14 @@ document.addEventListener('DOMContentLoaded', function () {
       {% endfor %}
     </div>
     {% if is_parent %}
-      {% if select_mode %}
-        <a href="?scene={{ scene }}" class="link-underline">그만 고르기</a>
-      {% else %}
-        <a href="?scene={{ scene }}&select=1" class="link-underline">여러 장 고르기</a>
-      {% endif %}
+      <span class="scene-tools">
+        {% if select_mode %}
+          <a href="?scene={{ scene }}" class="link-underline">그만 고르기</a>
+        {% else %}
+          <a href="?scene={{ scene }}&select=1" class="link-underline">여러 장 고르기</a>
+        {% endif %}
+        <a href="#best-moments" class="bm-open">{% include 'album/_icon.html' with name='sliders' %}베스트 고르는 기준</a>
+      </span>
     {% endif %}
   </div>
 
@@ -210,6 +279,62 @@ document.addEventListener('DOMContentLoaded', function () {
   {% endif %}
 
   <p class="footnote">사진은 AI로 만든 예시 이미지예요 · 이름은 가족이 올린 사진에만 붙어요</p>
+
+  {% if is_parent %}
+    <!-- ⑧ 베스트 고르는 기준 (보고 싶은 순간 · 스티커 보드 · 12/24) — 3개까지, 누른 순서 = 중요도 -->
+    <div id="best-moments" class="modal" role="dialog" aria-labelledby="bm-title">
+      <form class="modal-box bm-box" method="post" action="{% url 'album:best_moments' %}">
+        {% csrf_token %}
+        <input type="hidden" name="day" value="{{ day.isoformat }}">
+        <input type="hidden" name="order" value="{{ moment_order }}" id="bm-order">
+        <aside class="bm-side">
+          <span class="bm-kicker">우리 집 베스트 컷</span>
+          <h3 id="bm-title">어떤 순간을<br><em>먼저 남길까요?</em></h3>
+          <p>순간을 누른 차례대로 더 중요하게 봐요.<br>{{ max_moments }}개까지 붙일 수 있어요.</p>
+          <div class="bm-pola" aria-hidden="true">
+            <div class="bm-pola-pic" id="bm-pola-pic">{% include 'album/_icon.html' with name='m-'|add:moment_picked.0.code %}</div>
+            <ol id="bm-picked">
+              {% for m in moment_picked %}
+                <li><span class="pk-no">{{ m.rank }}</span>{% include 'album/_icon.html' with name='m-'|add:m.code %}<b>{{ m.name }}</b><span>{% if m.rank == 1 %}가장 먼저{% else %}그다음{% endif %}</span></li>
+              {% endfor %}
+            </ol>
+          </div>
+        </aside>
+        <div class="bm-main">
+          <a href="#" class="bm-close" aria-label="닫기">{% include 'album/_icon.html' with name='close' %}</a>
+          {% for row in moment_rows %}
+            <fieldset class="bm-row">
+              <legend class="bm-row-title">{{ row.title }}</legend>
+              <div class="bm-grid">
+                {% for m in row.items %}
+                  <label class="st" data-code="{{ m.code }}">
+                    <input type="checkbox" name="moment" value="{{ m.code }}"{% if m.rank %} checked{% endif %}>
+                    <span class="st-tape"></span><span class="st-no">{{ m.rank|default:'' }}</span>
+                    <span class="st-pic">{% include 'album/_icon.html' with name='m-'|add:m.code %}</span>
+                    <span class="st-name">{{ m.name }}</span>
+                    <span class="st-sub">{{ m.sub }}</span>
+                  </label>
+                {% endfor %}
+              </div>
+            </fieldset>
+          {% endfor %}
+          <p class="bm-full" id="bm-full" role="status" aria-live="polite"></p>
+          <div class="bm-note">
+            <span>{% include 'album/_icon.html' with name='shield' %}흐리거나 가려진 사진은 늘 뒤로</span>
+            <span>{% include 'album/_icon.html' with name='m-sleep' %}낮잠 · 가족 사진은 알아서 맞춰요</span>
+            <span>{% include 'album/_icon.html' with name='first' %}직접 고른 베스트는 그대로</span>
+          </div>
+          <div class="bm-actions">
+            <small>안 고르면 {{ moment_default }}으로 골라요</small>
+            <span class="bm-btns">
+              <button type="submit" class="btn btn-primary btn-small">이 순간들로 고르기</button>   {# Enter 는 첫 버튼(저장) · 화면에선 row-reverse 로 오른쪽 #}
+              <button type="submit" name="reset" value="1" class="btn btn-outline btn-small">기본으로</button>
+            </span>
+          </div>
+        </div>
+      </form>
+    </div>
+  {% endif %}
 
 </section>
 {% endblock content %}

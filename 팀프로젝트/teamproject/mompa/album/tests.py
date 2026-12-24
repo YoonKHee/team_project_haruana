@@ -898,3 +898,69 @@ class MlDetailTests(TestCase):
         self.assertEqual(r['auto'], ['낮잠'])                                      # 3장 중 2장 → 낮잠 묶음
         a, c = ms[0]['detail'], ms[2]['detail']
         self.assertNotEqual(D.reason(a, c, r['weights']), D.TEXT['eyes_open'])     # 묶음 가중치를 받으면 눈 뜸으로 비교 안 함
+
+    def test_moment_order_matters(self):
+        from album.ml import detail as D
+        w = D.weights_for(['feeling', 'play', 'sleep'])
+        self.assertGreater(w['expressive'], w['playing'])
+        self.assertGreater(w['playing'], w['sleeping'])                            # 1번 > 2번 > 3번
+        self.assertAlmostEqual(w['expressive'] / w['playing'], 0.5 / 0.3)
+        self.assertAlmostEqual(sum(D.weights_for(['play', 'eat']).values()), 1.0)
+
+    def test_reason_needs_real_value(self):
+        from album.ml import detail as D
+        w = D.weights_for(['outing'])
+        a = {'face_sharp': 1, 'face_bright': .97, 'face_clear': 1, 'not_cut': 1, 'outdoor': .26}
+        b = dict(a, outdoor=.09, face_bright=.98)
+        self.assertNotEqual(D.reason(a, b, w), D.TEXT['outdoor'])                  # 1등도 실내(0.26) → 바깥 풍경 문장 안 씀
+        self.assertEqual(D.reason(dict(a, outdoor=.8), b, w), D.TEXT['outdoor'])
+
+
+class BestMomentsTests(TestCase):
+    """A03-1 베스트 고르는 기준 (보고 싶은 순간 · 12/24)"""
+    DAY = '2026-12-07'
+
+    def _day(self):
+        return self.client.get(reverse('album:day', args=[self.DAY]))
+
+    def _post(self, **data):
+        return self.client.post(reverse('album:best_moments'), dict({'day': self.DAY}, **data))
+
+    def test_modal_default(self):
+        r = self._day()
+        self.assertContains(r, 'id="best-moments"')
+        self.assertContains(r, 'name="order" value="smile,eye"')                  # 기본: 웃는 얼굴 · 눈 맞춤
+        self.assertContains(r, 'name="moment"', count=13)
+        html = r.content.decode()
+        self.assertLess(html.index('이 순간들로 고르기'), html.index('name="reset"'))         # Enter → 저장 (기본으로 아님)
+
+    def test_save_order(self):
+        r = self._post(order='feeling,play,sleep', moment=['play', 'sleep', 'feeling'])
+        self.assertRedirects(r, reverse('album:day', args=[self.DAY]), fetch_redirect_response=False)
+        self.assertEqual(self.client.session['best_moments'], ['feeling', 'play', 'sleep'])   # 누른 순서 그대로
+        self.assertContains(self._day(), 'name="order" value="feeling,play,sleep"')
+
+    def test_bad_values(self):
+        self._post(order='nope,smile,smile,eye,play,sleep', moment=['nope', 'sleep', 'play', 'eye', 'smile', 'smile'])
+        self.assertEqual(self.client.session['best_moments'], ['smile', 'eye', 'play'])       # 모르는 값 · 겹침 빼고 3개까지
+        self._post(order='smile,eye', moment=['feeling'])                                     # JS 없음: 숨은 order 가 옛값이어도 체크가 기준
+        self.assertEqual(self.client.session['best_moments'], ['feeling'])
+        self._post(order='', moment=['eat', 'held'])                                          # order 가 비면 칸 순서
+        self.assertEqual(self.client.session['best_moments'], ['eat', 'held'])
+
+    def test_reset_and_empty(self):
+        self._post(order='eat', moment=['eat'])
+        self._post(reset='1', order='eat', moment=['eat'])
+        self.assertNotIn('best_moments', self.client.session)
+        self._post(order='eat', moment=['eat'])
+        self._post(order='eat')                                                               # 하나도 체크 안 함 → 기본
+        self.assertNotIn('best_moments', self.client.session)
+
+    def test_bad_day_and_get(self):
+        r = self.client.post(reverse('album:best_moments'), {'day': 'x', 'order': 'eat', 'moment': 'eat'})
+        self.assertRedirects(r, reverse('album:calendar'), fetch_redirect_response=False)
+        self.client.session.flush() if hasattr(self.client.session, 'flush') else None
+        self.client.logout()                                                                  # 세션 비우기
+        r = self.client.get(reverse('album:best_moments') + '?order=eat')                     # GET 은 저장 안 함
+        self.assertRedirects(r, reverse('album:calendar'), fetch_redirect_response=False)
+        self.assertNotIn('best_moments', self.client.session)

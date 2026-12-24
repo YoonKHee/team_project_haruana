@@ -1,5 +1,6 @@
 # render: 템플릿(html)에 데이터를 채워서 완성된 화면으로 돌려주는 함수
 from django.shortcuts import render, redirect
+from django.conf import settings   # ALBUM_REASON_GPT (베스트 컷 이유 GPT 켜기 · 기본 꺼짐)
 from django.urls import reverse   # 이름으로 주소 만들기 (초대 링크)
 from django.http import Http404, FileResponse   # 없는 페이지(404) 알리기 · 파일 내려주기 (A04 저장)
 from django.contrib.staticfiles import finders   # static 폴더 안 파일 찾기 (예시 저장 그림)
@@ -235,7 +236,8 @@ def photo_upload(request):
         'fail_count': fail_count,
         'percent': done_count * 100 // total,   # 진행 막대 길이 (%)
         # 베스트 컷 이유 AI 동의를 아직 안 골랐으면 True → 동의 카드 (지금은 세션 임시 저장 · photo_consent)
-        'need_consent': 'ai_photo_consent' not in request.session,
+        # 12/24: GPT 선정 이유는 기본 꺼짐 (settings.ALBUM_REASON_GPT) → 꺼져 있으면 동의 카드도 안 보임
+        'need_consent': getattr(settings, 'ALBUM_REASON_GPT', False) and 'ai_photo_consent' not in request.session,
         'is_parent': True,       # 부모만 공개 범위 칩이 보임 (가족은 자기 그룹으로 자동)
         'sides': SIDES,
         # 다 올린 뒤 갈 날짜별 보기 (예시: 사진 있는 가장 최근 날 → 실제는 오늘)

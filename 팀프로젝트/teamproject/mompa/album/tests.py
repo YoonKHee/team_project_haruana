@@ -33,7 +33,7 @@ from datetime import date, timedelta
 from unittest import mock
 
 from unittest import skipUnless
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from . import news_draft, views
@@ -194,8 +194,13 @@ class PagesOpenTests(TestCase):
         self.assertEqual(res.status_code, 200)
 
 
+@override_settings(ALBUM_REASON_GPT=True)
 class PhotoConsentTests(TestCase):
-    """12/24 A02 베스트 컷 이유 AI 동의 카드 (시안 5) · 지금은 세션 임시 저장"""
+    """12/24 A02 베스트 컷 이유 AI 동의 카드 (시안 5) · 지금은 세션 임시 저장 · GPT 를 켰을 때만 카드가 보임"""
+
+    @override_settings(ALBUM_REASON_GPT=False)
+    def test_hidden_when_gpt_off(self):
+        self.assertNotContains(self.client.get(reverse('album:upload')), 'class="ai-flow"')
 
     def test_card_once_then_hidden(self):
         up = reverse('album:upload')
@@ -646,6 +651,7 @@ class MlPipelineTests(TestCase):
         self.assertTrue(all(g['best'] in g['keys'] for g in groups))
 
 
+@override_settings(ALBUM_REASON_GPT=True)   # GPT 경로 시험 (진짜 API 는 가짜로 바꿔 둠)
 class MlReasonTests(TestCase):
     """12/24 ML 7단계 베스트 컷 선정 이유 (album/ml/reason.py) · 실제 API 는 부르지 않음"""
 
@@ -759,3 +765,39 @@ class LlmTests(TestCase):
             Fake, _ = self._fake(**kw)
             with mock.patch.object(openai, 'OpenAI', Fake):
                 self.assertIsNone(llm.ask_json('s', 'u', {}, 'n'))
+
+
+class MlDetailTests(TestCase):
+    """12/24 베스트 컷 세부 기준 (album/ml/detail.py) · CLIP 없이"""
+
+    def test_frontal_and_scores(self):
+        import numpy as np
+        from album.ml import detail as D
+        front = {'box': (60, 40, 80, 80), 'marks': [(80, 70), (120, 70), (100, 90), (85, 110), (115, 110)]}
+        side = dict(front, marks=[(80, 70), (120, 70), (118, 90), (85, 110), (115, 110)])
+        self.assertEqual(D._frontal(front), 1.0)
+        self.assertLess(D._frontal(side), 0.2)                                     # 코가 한쪽 눈 쪽 → 옆모습
+        img = np.random.default_rng(0).integers(0, 255, (200, 200, 3), dtype=np.uint8)
+        d = D.scores(img, front, use_clip=False)
+        self.assertEqual(set(d), {'face_sharp', 'face_bright', 'face_size', 'not_cut', 'frontal'})
+        self.assertEqual(d['not_cut'], 1.0)
+        self.assertEqual(D.scores(img, dict(front, box=(0, 40, 80, 80)), use_clip=False)['not_cut'], 0.0)   # 가장자리 → 잘림
+        self.assertEqual(D.scores(img, None), {})
+
+    def test_total_pick_reason(self):
+        from album.ml import bestcut as B, detail as D, reason as R
+        a = {'face_sharp': 0.9, 'frontal': 1.0, 'eyes_open': 0.9}
+        b = {'face_sharp': 0.9, 'frontal': 0.3, 'eyes_open': 0.9}
+        self.assertEqual(D.total({}), 0.0)
+        self.assertEqual(D.total({'frontal': 0.5}), 0.5)                          # 있는 기준만으로 다시 나눔
+        r = B.pick_best([{'key': 'a', 'detail': a}, {'key': 'b', 'detail': b}])   # detail 이 있으면 세부 기준으로
+        self.assertEqual(r['best'], 'a')
+        self.assertEqual(D.reason(a, b), '정면을 보고 있어요')
+        self.assertEqual(D.reason(a, a), D.EVEN_TEXT)
+        no_face = [{'key': 'x', 'detail': {}, 'face_score': 0, 'sharpness': 10, 'brightness': 140},
+                   {'key': 'y', 'detail': {}, 'face_score': 0, 'sharpness': 500, 'brightness': 140}]
+        self.assertEqual(B.pick_best(no_face)['best'], 'y')                       # 모두 얼굴 없음 → 예전 3기준 (선명한 쪽)
+        best = {'key': 'a', 'face_score': .5, 'sharpness': 1, 'brightness': 140, 'detail': a}
+        second = {'key': 'b', 'face_score': .5, 'sharpness': 1, 'brightness': 140, 'detail': b}
+        got = R.best_reason(best, second, consent=True)                            # GPT 꺼짐(기본) → 동의해도 로컬
+        self.assertEqual((got['by'], got['reason']), ('rule', '정면을 보고 있어요'))

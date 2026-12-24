@@ -1,5 +1,7 @@
 """베스트 컷 선정 이유 (ML 7단계 · 12/24)
 
+12/24 사용자 결정: GPT 는 기본 꺼짐 (settings.ALBUM_REASON_GPT) → 세부 기준(album/ml/detail.py) 로컬 문장만 · 코드는 남겨 둠
+
 큰 그림
   1 · 2등 점수가 비슷한 묶음(close=True)만: 왜 이 사진인지 한 줄 → PhotoGroup.best_reason
   - 동의한 가족 (FamilyGroup.ai_photo_consent=True): 1 · 2등 사진 2장의 512px · EXIF 없는 사본만 GPT(album/llm.py)에 보냄
@@ -44,7 +46,13 @@ SCHEMA = {
 
 
 def rule_reason(best, second):
-    """점수로 만든 문장 (로컬) · best/second: {'face_score', 'sharpness', 'brightness'}"""
+    """점수로 만든 문장 (로컬) · best/second: {'face_score', 'sharpness', 'brightness'(, 'detail')}
+    12/24: 둘 다 'detail'(세부 기준)이 있으면 가장 큰 차이로 (눈 뜸 · 정면 · 웃음 등 7종류)"""
+    if best.get('detail') and second.get('detail'):
+        from . import detail
+        text = detail.reason(best['detail'], second['detail'])
+        if text:
+            return text
     gaps = {
         'face': best['face_score'] - second['face_score'],
         'sharp': (best['sharpness'] - second['sharpness']) / max(best['sharpness'], second['sharpness'], 1.0),
@@ -85,6 +93,12 @@ def _ok(text):
     return text if text and len(text) <= REASON_MAX and not any(w in text for w in BANNED) else None
 
 
+def use_gpt():
+    """GPT 로 보낼지 · 12/24 사용자 결정: 기본은 끔 (세부 기준 로컬 문장) · 켜려면 settings.ALBUM_REASON_GPT = True"""
+    from django.conf import settings
+    return bool(getattr(settings, 'ALBUM_REASON_GPT', False))
+
+
 def can_send(photo):
     """밖으로 보내도 되는 사진인지 · 'review_status' 를 주면 통과('pass')한 사진만, 목욕 · 노출 의심(exposure)은
     부모가 A08 에서 공유했어도 절대 안 보냄 (reviewer 12/24)"""
@@ -97,7 +111,7 @@ def best_reason(best, second, consent):
     """best/second: {'key', 'data'(bytes 또는 경로), 'face_score', 'sharpness', 'brightness',
                      'review_status', 'review_reason'(DB 사진이면 꼭 넣기)}
     → {'best': key, 'reason': 문장, 'by': 'ai' | 'rule'} · 동의 + 두 장 모두 can_send 일 때만 밖으로 보냄"""
-    if consent and can_send(best) and can_send(second):
+    if consent and use_gpt() and can_send(best) and can_send(second):
         got = ask_gpt(best['data'], second['data'])
         if got and _ok(got['reason']):
             return {'best': (best if got['pick'] == 1 else second)['key'], 'reason': _ok(got['reason']), 'by': 'ai'}

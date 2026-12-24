@@ -30,6 +30,10 @@ from album.ml import bestcut as B
 from album.ml import faces as F
 from album.ml import quality as Q
 from album.ml import reason as RS
+from album.ml import detail as D
+
+SHORT = {'face_sharp': '얼굴선명', 'face_bright': '얼굴밝기', 'face_size': '얼굴크기', 'frontal': '정면',
+         'not_cut': '안잘림', 'eyes_open': '눈뜸', 'smile': '웃음'}   # 세부 기준 짧은 이름 (1등/2등)
 
 EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.bmp'}
 
@@ -79,11 +83,12 @@ class Command(BaseCommand):
         parser.add_argument('--feature', default=B.DEFAULT_FEATURE,
                             help='특징 종류 쉼표로: full(사진 전체 CNN) · crop(아기 부분 CNN) · color(옷 색) · crop+color')
         parser.add_argument('--wcolor', type=float, default=B.W_COLOR, help=f'crop+color 의 옷 색 비율 (기본 {B.W_COLOR})')
+        parser.add_argument('--old-best', action='store_true', help='베스트 컷을 예전 3기준(얼굴 · 선명 · 밝기)으로 (비교용)')
         parser.add_argument('--reason', action='store_true', help='1 · 2등이 비슷한 묶음의 선정 이유 (7단계)')
         parser.add_argument('--ai', action='store_true', help='--reason 을 GPT 로 (AI 생성 · 동의한 사진만!)')
         parser.add_argument('--kmeans', type=int, default=0, help='비교용 KMeans 묶음 수 (0 = 안 함)')
 
-    def handle(self, folder, blur, dark, similar, groups, brief, method, thresh, eps, sweep, answer, kmeans, feature, wcolor, reason, ai, **_):
+    def handle(self, folder, blur, dark, similar, groups, brief, method, thresh, eps, sweep, answer, kmeans, feature, wcolor, reason, ai, old_best, **_):
         files = sorted(p for p in Path(folder).iterdir() if p.suffix.lower() in EXTS) if Path(folder).is_dir() else []
         if not files:
             raise CommandError(f'사진이 없어요: {folder}')
@@ -101,6 +106,12 @@ class Command(BaseCommand):
         except (ValueError, OSError) as e:
             raise CommandError(f'--sweep 숫자나 --answer 파일을 확인해 주세요: {e}')
         rows, info = [], []
+        use_clip = False
+        if groups and not old_best:
+            from album.ml import scene as SC
+            use_clip = SC.available()
+            self.stdout.write('베스트 컷: 세부 기준 7개' + ('' if use_clip else ' 중 5개 (CLIP 없음 → 눈 뜸 · 웃음 빼고)')
+                              + '  (예전 3기준은 --old-best)')
         self.stdout.write(f'얼굴 검출기: {F.detector_name()}  (yunet 이 아니면 python manage.py ml_models)')
         if not brief:
             self.stdout.write(f'{"파일":<28} {"선명도":>8} {"밝기":>6} {"얼굴":>4} {"얼굴점수":>8}  판정        지문')
@@ -118,6 +129,8 @@ class Command(BaseCommand):
             if groups:
                 info.append({'key': short(p.name), 'path': p, 'dhash': h, 'sharpness': s, 'brightness': b,
                              'face_score': fa['face_score'], 'feats': B.make_features(img, fa['best'], kinds), 'taken_at': Q.taken_at(p)})
+                if not old_best:      # 세부 기준 7개 (12/24 · album/ml/detail.py · 눈 뜸 · 웃음은 CLIP 있을 때만)
+                    info[-1]['detail'] = D.scores(img, fa['best'], use_clip=use_clip)
         if not brief:
             self._pairs(rows, similar)
         if not groups:
@@ -185,6 +198,11 @@ class Command(BaseCommand):
             self.stdout.write(f'→ 베스트 컷으로 못 나온 컷을 고른 묶음: {miss}개 (0 이 목표)')
 
     def _reasons(self, info, gs, ai):
+        from django.test.utils import override_settings
+        with override_settings(ALBUM_REASON_GPT=ai):   # 12/24: GPT 는 기본 꺼짐 · 이 명령 안에서만 잠깐 켬 (밖으로 새지 않게)
+            self._reason_rows(info, gs, ai)
+
+    def _reason_rows(self, info, gs, ai):
         by = {m['key']: m for m in info}
         self.stdout.write(f'\n선정 이유 (1 · 2등이 비슷한 묶음만 · {"GPT (512px 사본 2장)" if ai else "규칙 문장 (로컬)"})')
         for n, g in enumerate(gs, 1):
@@ -195,3 +213,7 @@ class Command(BaseCommand):
             got = RS.best_reason(dict(by[first], data=by[first]['path']), dict(by[second], data=by[second]['path']), consent=ai)
             change = '' if got['best'] == first else f' (베스트를 {got["best"]} 로 바꿈)'
             self.stdout.write(f'[{n}] {got["by"]:<4} {got["reason"]}{change}')
+            if by[first].get('detail') is not None:      # 세부 기준 1등 / 2등 (차이가 큰 것 먼저)
+                d1, d2 = by[first]['detail'], by[second].get('detail') or {}
+                ks = sorted(d1, key=lambda k: -abs(d1[k] - d2.get(k, 0)))
+                self.stdout.write('     ' + ' · '.join(f'{SHORT.get(k, k)} {d1[k]:.2f}/{d2.get(k, 0):.2f}' for k in ks))

@@ -57,6 +57,52 @@ def _clip():
         return None
 
 
+# 얼굴 상태 (베스트 컷 세부 기준 · 12/24 · album/ml/detail.py) · 얼굴 부분만 잘라서 넣음
+TRAITS = {
+    'eyes_open': (['a close-up photo of a baby with eyes open', 'a baby looking at the camera with open eyes'],
+                  ['a close-up photo of a baby with eyes closed', 'a baby blinking with eyes shut']),
+    'smile': (['a close-up photo of a smiling baby', 'a happy laughing baby face'],
+              ['a close-up photo of a crying baby', 'a baby with a neutral expression']),
+}
+
+
+@lru_cache(maxsize=1)
+def _trait_text():
+    """{기준: (예 문장 특징, 아니오 문장 특징)} · CLIP 이 없으면 None"""
+    got = _clip()
+    if got is None:
+        return None
+    torch, model, _, _ = got
+    import open_clip
+    tok = open_clip.get_tokenizer(MODEL_NAME)
+    out = {}
+    with torch.no_grad():
+        for k, (yes, no) in TRAITS.items():
+            pair = []
+            for texts in (yes, no):
+                t = model.encode_text(tok(texts)).float()
+                t = t / t.norm(dim=-1, keepdim=True)
+                m = t.mean(0)
+                pair.append(m / m.norm())
+            out[k] = torch.stack(pair)
+    return out
+
+
+def traits(face_img):
+    """얼굴 부분(BGR) → {'eyes_open': 0~1, 'smile': 0~1} · CLIP 이 없으면 {}"""
+    got, text = _clip(), _trait_text()
+    if got is None or text is None:
+        return {}
+    import cv2
+    from PIL import Image
+    torch, model, preprocess, _ = got
+    x = preprocess(Image.fromarray(cv2.cvtColor(face_img, cv2.COLOR_BGR2RGB))).unsqueeze(0)
+    with torch.no_grad():
+        v = model.encode_image(x).float()
+        v = v / v.norm(dim=-1, keepdim=True)
+        return {k: round(float((100.0 * v @ t.T).softmax(dim=-1)[0][0]), 3) for k, t in text.items()}
+
+
 def available():
     return _clip() is not None
 

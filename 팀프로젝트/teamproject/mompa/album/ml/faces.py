@@ -61,7 +61,7 @@ def _small(img):
 
 
 def find_faces(img, use=None):
-    """사진(BGR) → 얼굴 목록 [{'box': (x, y, w, h), 'conf': 0~1}] (원래 사진 좌표 · 큰 얼굴 먼저)"""
+    """사진(BGR) → 얼굴 목록 [{'box': (x, y, w, h), 'conf': 0~1, 'marks': 눈코입 5점(YuNet 만)}] (원래 사진 좌표 · 큰 얼굴 먼저)"""
     use = use or detector_name()
     small, k = _small(img)
     sh, sw = small.shape[:2]
@@ -70,18 +70,21 @@ def find_faces(img, use=None):
         det = cv2.FaceDetectorYN.create('onnx', _yunet_bytes(), np.empty(0, np.uint8), (sw, sh), MIN_CONF, 0.3, 50)
         _, rows = det.detect(small)
         for r in (rows if rows is not None else []):
-            found.append(((r[0], r[1], r[2], r[3]), float(r[-1])))
+            found.append(((r[0], r[1], r[2], r[3]), float(r[-1]), r[4:14]))   # r[4:14] = 눈 2 · 코 · 입꼬리 2 (x, y)
     elif use == 'haar':
         gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
         for (x, y, w, h) in _haar().detectMultiScale(gray, 1.1, 5, minSize=(40, 40)):
-            found.append(((x, y, w, h), 0.8))   # Haar 는 확신도가 없어서 고정값
+            found.append(((x, y, w, h), 0.8, None))   # Haar 는 확신도 · 눈코입 점이 없어서 고정값 · None
     faces = []
     H, W = img.shape[:2]
-    for (x, y, w, h), conf in found:
+    for (x, y, w, h), conf, marks in found:
         x, y, w, h = (max(0, int(round(v / k))) for v in (x, y, w, h))
         w, h = min(w, W - x), min(h, H - y)
         if w > 4 and h > 4:
-            faces.append({'box': (x, y, w, h), 'conf': round(conf, 3)})
+            f = {'box': (x, y, w, h), 'conf': round(conf, 3)}
+            if marks is not None:     # 원래 사진 좌표로 [(x, y) × 5]: 오른눈 · 왼눈 · 코 · 입 오른쪽 · 입 왼쪽
+                f['marks'] = [(float(marks[i]) / k, float(marks[i + 1]) / k) for i in range(0, 10, 2)]
+            faces.append(f)
     return sorted(faces, key=lambda f: -f['box'][2] * f['box'][3])
 
 

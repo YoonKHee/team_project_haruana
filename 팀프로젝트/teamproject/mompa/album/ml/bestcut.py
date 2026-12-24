@@ -213,8 +213,12 @@ def kmeans_groups(items, k):
 
 # ── ③ 베스트 컷 ───────────────────────────────
 def pick_best(members):
-    """members: [{'key', 'face_score', 'sharpness', 'brightness'}] (한 묶음)
-    → {'best': key, 'scores': {key: 점수}, 'close': bool}"""
+    """members: [{'key', 'face_score', 'sharpness', 'brightness'(, 'detail')}] (한 묶음)
+    → {'best': key, 'scores': {key: 점수}, 'close': bool}
+    12/24: 'detail'(세부 기준 7개 · album/ml/detail.py)이 있으면 그것으로 고름 · 없으면 예전 3기준"""
+    if any(m.get('detail') for m in members):      # 묶음 전체가 얼굴 없음({})이면 예전 3기준으로 (reviewer 12/24)
+        from . import detail
+        return detail.pick(members)
     top_sharp = max((m['sharpness'] for m in members), default=0) or 1.0
     scores = {}
     for m in members:

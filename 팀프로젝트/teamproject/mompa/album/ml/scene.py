@@ -20,9 +20,9 @@ SLEEP_FIRST = 0.3   # 잠 확률이 2등 안 + 이 이상이면 '잠' (카시트
 # 장면 → (화면 이름, 문장들) · 문장 여러 개의 평균을 씀 (한 문장보다 안정적) · ✏ 문장을 바꿔 가며 실험
 SCENES = {
     'bath':  ('목욕', ['a photo of a baby taking a bath', 'a baby in a bathtub with water and bubbles']),
-    'meal':  ('식사', ['a photo of a baby eating food', 'a baby sitting in a high chair with a bowl and spoon']),
+    'meal':  ('식사', ['a photo of a baby eating food', 'a baby sitting in a high chair with a bowl and spoon','a baby drinking milk from a bottle']),
     'out':   ('외출', ['a photo of a baby outdoors', 'a baby in a stroller or car seat outside the house']),
-    'sleep': ('잠',   ['a photo of a sleeping baby', 'a baby asleep in bed with eyes closed']),
+    'sleep': ('잠',   ['a photo of a sleeping baby', 'a baby asleep in bed with eyes closed','a baby sleeping in a car seat or stroller', "a baby asleep in someone's arms"]),
     'play':  ('놀이', ['a photo of a baby playing with toys', 'a baby holding a toy on a play mat']),
     'home':  ('집 안', ['a photo of a baby at home', 'a baby sitting in the living room']),
 }

@@ -22,7 +22,7 @@ import numpy as np
 
 from . import quality
 
-THRESH = 0.20       # 평균 연결 기준 (코사인 거리 · 0 = 같음 · 작을수록 깐깐) (✏ ml_check --sweep 으로 정하기)
+THRESH = 0.08       # 평균 연결 기준 (12/24 직접 실험: 옷 색 0.08 → 정답 짝 30/45 · 틀림 0)
 EPS = 0.25          # 비교용 DBSCAN 기준
 TIME_GAP = 10 * 60  # 초 · 이보다 떨어져 찍으면 다른 덩어리 (✏)
 W_FACE, W_SHARP, W_BRIGHT = 0.5, 0.3, 0.2   # 베스트 컷 점수 가중치 (✏ 실험해서 고치기 · 합 1)

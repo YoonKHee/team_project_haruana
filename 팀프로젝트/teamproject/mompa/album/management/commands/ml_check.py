@@ -10,6 +10,8 @@
     python manage.py ml_check 사진폴더 --brief --sweep 0.1,0.15,0.2 --feature full,crop,color,crop+color --answer auto
                                                                  ← 특징 종류별로 표 (방법 A 비교)
     python manage.py ml_check 사진폴더 --groups --brief --answer auto   ← 파일 이름으로 정답 읽기 (아래 규칙)
+    python manage.py ml_check 사진폴더 --groups --brief --reason        ← 비슷한 묶음의 선정 이유 (규칙 문장)
+    python manage.py ml_check 사진폴더 --groups --brief --reason --ai   ← Claude 로 (AI 생성 사진만 · 512px 사본 2장씩 보냄)
 
 파일 이름 규칙 (--answer auto)
     묶음01_1.png  묶음01_2.png      ← 밑줄 앞이 같으면 같은 묶음
@@ -27,6 +29,7 @@ from django.core.management.base import BaseCommand, CommandError
 from album.ml import bestcut as B
 from album.ml import faces as F
 from album.ml import quality as Q
+from album.ml import reason as RS
 
 EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.bmp'}
 
@@ -76,9 +79,11 @@ class Command(BaseCommand):
         parser.add_argument('--feature', default=B.DEFAULT_FEATURE,
                             help='특징 종류 쉼표로: full(사진 전체 CNN) · crop(아기 부분 CNN) · color(옷 색) · crop+color')
         parser.add_argument('--wcolor', type=float, default=B.W_COLOR, help=f'crop+color 의 옷 색 비율 (기본 {B.W_COLOR})')
+        parser.add_argument('--reason', action='store_true', help='1 · 2등이 비슷한 묶음의 선정 이유 (7단계)')
+        parser.add_argument('--ai', action='store_true', help='--reason 을 Claude 로 (AI 생성 · 동의한 사진만!)')
         parser.add_argument('--kmeans', type=int, default=0, help='비교용 KMeans 묶음 수 (0 = 안 함)')
 
-    def handle(self, folder, blur, dark, similar, groups, brief, method, thresh, eps, sweep, answer, kmeans, feature, wcolor, **_):
+    def handle(self, folder, blur, dark, similar, groups, brief, method, thresh, eps, sweep, answer, kmeans, feature, wcolor, reason, ai, **_):
         files = sorted(p for p in Path(folder).iterdir() if p.suffix.lower() in EXTS) if Path(folder).is_dir() else []
         if not files:
             raise CommandError(f'사진이 없어요: {folder}')
@@ -111,7 +116,7 @@ class Command(BaseCommand):
                 self.stdout.write(f'{p.name[:28]:<28} {s:8.1f} {b:6.1f} {fa["faces"]:>4} {fa["face_score"]:8.2f}  {tags:<10}  {h}')
             rows.append((p.name, h))
             if groups:
-                info.append({'key': short(p.name), 'dhash': h, 'sharpness': s, 'brightness': b,
+                info.append({'key': short(p.name), 'path': p, 'dhash': h, 'sharpness': s, 'brightness': b,
                              'face_score': fa['face_score'], 'feats': B.make_features(img, fa['best'], kinds), 'taken_at': Q.taken_at(p)})
         if not brief:
             self._pairs(rows, similar)
@@ -136,6 +141,8 @@ class Command(BaseCommand):
         info = B.use_feature(info, kinds[0])
         gs = B.group_photos(info, method=method, thresh=thresh, eps=eps, similar=similar)
         self._groups(info, gs, method, thresh if method == 'average' else eps, ans, bad)
+        if reason:
+            self._reasons(info, gs, ai)
         if kmeans and cnn and any(m.get('feat') is not None for m in info):
             km = B.kmeans_groups(info, kmeans)
             self.stdout.write(f'\n비교: KMeans k={kmeans} (묶음 수를 미리 정함 · 혼자인 사진도 억지로 어딘가에 넣음) ' + self._score(km, ans))
@@ -176,3 +183,15 @@ class Command(BaseCommand):
         self.stdout.write(f'→ {len(info)}장 → 묶음 {len(gs)}개 (혼자인 사진 {sum(len(g) == 1 for g in gs)}개)')
         if bad:
             self.stdout.write(f'→ 베스트 컷으로 못 나온 컷을 고른 묶음: {miss}개 (0 이 목표)')
+
+    def _reasons(self, info, gs, ai):
+        by = {m['key']: m for m in info}
+        self.stdout.write(f'\n선정 이유 (1 · 2등이 비슷한 묶음만 · {"Claude (512px 사본 2장)" if ai else "규칙 문장 (로컬)"})')
+        for n, g in enumerate(gs, 1):
+            r = B.pick_best([by[k] for k in g])
+            if not r['close']:
+                continue
+            first, second = sorted(g, key=lambda k: -r['scores'][k])[:2]
+            got = RS.best_reason(dict(by[first], data=by[first]['path']), dict(by[second], data=by[second]['path']), consent=ai)
+            change = '' if got['best'] == first else f' (베스트를 {got["best"]} 로 바꿈)'
+            self.stdout.write(f'[{n}] {got["by"]:<4} {got["reason"]}{change}')

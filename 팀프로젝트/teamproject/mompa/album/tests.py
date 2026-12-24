@@ -624,3 +624,66 @@ class MlPipelineTests(TestCase):
                                      {'key': 'c', 'data': self._jpeg(color=(30, 60, 200), seed=2)}, {'key': 'bad', 'data': b'x'}])
         self.assertEqual(sorted(sorted(g['keys']) for g in groups), [['a', 'b'], ['c']])   # 같은 사진끼리 · 못 읽는 건 빠짐
         self.assertTrue(all(g['best'] in g['keys'] for g in groups))
+
+
+class MlReasonTests(TestCase):
+    """12/24 ML 7단계 베스트 컷 선정 이유 (album/ml/reason.py) · 실제 API 는 부르지 않음"""
+
+    def _two(self):
+        best = {'key': 'a', 'data': b'A', 'face_score': 0.8, 'sharpness': 400, 'brightness': 140}
+        second = {'key': 'b', 'data': b'B', 'face_score': 0.5, 'sharpness': 390, 'brightness': 138}
+        return best, second
+
+    def test_rule_reason(self):
+        from album.ml import reason as R
+        best, second = self._two()
+        self.assertEqual(R.rule_reason(best, second), '얼굴이 가장 잘 보여요')
+        self.assertEqual(R.rule_reason(dict(best, face_score=0.5, sharpness=600), second), '흔들림 없이 가장 선명해요')
+        self.assertEqual(R.rule_reason(second, second), '비슷한 사진 중 가장 고르게 잘 나왔어요')
+
+    def test_no_consent_never_calls_api(self):
+        from unittest import mock
+        from album.ml import reason as R
+        with mock.patch.object(R, 'ask_claude') as ask:
+            r = R.best_reason(*self._two(), consent=False)
+        ask.assert_not_called()                                         # 동의 없으면 밖으로 안 보냄
+        self.assertEqual((r['best'], r['by']), ('a', 'rule'))
+
+    def test_consent_uses_ai_and_checks_words(self):
+        from unittest import mock
+        from album.ml import reason as R
+        with mock.patch.object(R, 'ask_claude', return_value={'pick': 2, 'reason': '눈을 뜨고 웃는 순간이에요'}):
+            r = R.best_reason(*self._two(), consent=True)
+        self.assertEqual((r['best'], r['reason'], r['by']), ('b', '눈을 뜨고 웃는 순간이에요', 'ai'))
+        with mock.patch.object(R, 'ask_claude', return_value={'pick': 1, 'reason': '가장 예쁘게 나왔어요'}):
+            self.assertEqual(R.best_reason(*self._two(), consent=True)['by'], 'rule')   # 외모 평가 말 → 규칙
+        with mock.patch.object(R, 'ask_claude', return_value=None):
+            self.assertEqual(R.best_reason(*self._two(), consent=True)['by'], 'rule')   # 실패 → 규칙
+        for bad in ('예뻐요', '귀여운 표정이에요', '이쁜 순간'):
+            self.assertIsNone(R._ok(bad))
+        self.assertEqual(R._ok('햇살이 비치는 순간이에요'), '햇살이 비치는 순간이에요')
+
+    def test_bath_never_sent_even_with_consent(self):
+        from unittest import mock
+        from album.ml import reason as R
+        best, second = self._two()
+        for extra in ({'review_status': 'flagged', 'review_reason': 'exposure'},     # A08 목욕
+                      {'review_status': 'pass', 'review_reason': 'exposure'},        # 부모가 공유한 목욕 사진도
+                      {'review_status': 'checking', 'review_reason': ''}):           # 검사 중
+            with mock.patch.object(R, 'ask_claude') as ask:
+                r = R.best_reason(dict(best, **extra), second, consent=True)
+            ask.assert_not_called()
+            self.assertEqual(r['by'], 'rule')
+
+    def test_sent_copy_is_small_and_clean(self):
+        import base64
+        from io import BytesIO
+        from PIL import Image
+        from album.ml import reason as R
+        buf = BytesIO()
+        ex = Image.Exif()
+        ex[0x8825] = {1: 'N', 2: (37.0, 33.0, 0.0)}
+        Image.new('RGB', (2000, 1500), (200, 180, 160)).save(buf, 'JPEG', exif=ex)
+        block = R._image_block(buf.getvalue())
+        with Image.open(BytesIO(base64.b64decode(block['source']['data']))) as im:
+            self.assertEqual((max(im.size), len(im.getexif())), (512, 0))   # 512px · GPS 없음

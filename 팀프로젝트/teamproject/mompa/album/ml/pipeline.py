@@ -98,5 +98,8 @@ def group_day(items, gap=bestcut.TIME_GAP):
     out = []
     for keys in bestcut.group_photos(rows, gap=gap):
         r = bestcut.pick_best([by[k] for k in keys])
-        out.append({'keys': keys, 'best': r['best'], 'close': r['close']})
+        order = sorted(keys, key=lambda k: -r['scores'][k])
+        out.append({'keys': keys, 'best': r['best'], 'close': r['close'],
+                    'second': order[1] if len(order) > 1 else None,                  # 선정 이유(7단계)에 씀
+                    'scores': {k: {f: by[k][f] for f in ('face_score', 'sharpness', 'brightness')} for k in keys}})
     return out

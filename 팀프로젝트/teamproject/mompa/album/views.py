@@ -204,10 +204,18 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
 #            for g in groups:
 #                pg = PhotoGroup.objects.create(child=child, group_date=day, best_photo=by_key[g['best']])
 #                Photo.objects.filter(public_id__in=g['keys']).update(photo_group=pg)
-#                (g['close'] 가 True 면 나중에 선정 이유(7단계) 후보)
+#                if g['close']:     # 1 · 2등이 비슷 → 선정 이유 (7단계 · album/ml/reason.py)
+#                    from album.ml import reason
+#                    consent = child.family_group.ai_photo_consent        # ← models.py 에 칸 추가 필요 (직접)
+#                    one = lambda k: dict(g['scores'][k], key=k, data=by_key[k].image.path,
+#                                         review_status=by_key[k].review_status,    # 꼭 넣기: 통과한 사진만 · 목욕(exposure)은
+#                                         review_reason=by_key[k].review_reason)    #   동의해도 밖으로 안 보냄 (reason.can_send)
+#                    r = reason.best_reason(one(g['best']), one(g['second']), consent=consent)   # 동의 없으면 밖으로 안 보냄
+#                    pg.best_photo = by_key[r['best']]; pg.best_reason = r['reason']; pg.save()
 #      뒤에서 돌리는 방법: 처음엔 threading.Thread(target=…, daemon=True).start() 로 간단히 (서버가 꺼지면 멈춤)
 #                         → 남은 'checking' 사진은 관리 명령으로 다시 돌리기 (설계 미정)
-#   5) need_consent: 사진 검사 동의를 안 했으면 True (동의 기록 칸은 설계 미정)
+#   5) need_consent: not child.family_group.ai_photo_consent (12/24: FamilyGroup.ai_photo_consent 칸 · models.py 직접 추가)
+#      동의 카드에서 켜면 → ai_photo_consent=True, ai_photo_consent_at=timezone.now() (그룹 주인 · 부모만)
 #   6) 진행 상태(states)는 실제로는 브라우저 JS 가 올리면서 바꿈 (지금 예시 값)
 def photo_upload(request):
 

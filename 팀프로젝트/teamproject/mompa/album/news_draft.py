@@ -5,7 +5,8 @@
   키가 없거나 · 패키지가 없거나 · 호출이 실패하면 → 문장 틀(template_draft)로 만듦 (화면은 늘 돌아감)
 
 보내는 것 / 안 보내는 것 (CLAUDE.md 보안 규칙)
-  - 보냄: 첫 순간 이름 · 하루 메모 · 장면 이름 · 수면 · 수유 · 사진 장수 (글자만)
+  - 보냄: 첫 순간 이름 · 하루 메모 · 장면 이름 · 수면 · 수유 · 사진 장수 · 사진 속 모습 (글자만)
+    · 사진 속 모습 = 우리 서버가 사진을 분석한 결과를 글자로 (예: '웃는 얼굴, 노는 순간') · 사진 파일은 안 보냄 (12/24)
   - 안 보냄: 사진 파일 · 알레르기 · 식단 · 가족 이름 · 아이 실제 이름 (이름은 '○○'로 바꿔 보내고 돌아오면 되돌림)
 
 설치 · 키 (키는 채팅 · git 에 절대 넣지 않기)
@@ -13,10 +14,28 @@
   PC 환경 변수 OPENAI_API_KEY (그 PowerShell 창에서만 · .env 는 .gitignore 에 있음)
 """
 import json
+import re
 
 NAME_MARK = '○○'          # 아이 이름 대신 보내는 표시
 HEADLINE_MAX = 40         # A06 헤드라인 입력칸 maxlength 와 같게
 BODY_MAX_PARAS = 3
+FEW_FACTS = 2             # 기록 칸이 이 수 이하면 1문단만 (기록이 적으면 글도 짧게)
+
+# 12/24 PC 시험에서 GPT 가 지어낸 말 → 코드로 한 번 더 거름 (그 문장만 뺌)
+# 기록에 없는 사람이 나오면 그 문장을 뺌 · 낱말 앞이 한글이면 사람 아님 (인형 · 모형의 '형' · reviewer 12/24)
+PEOPLE_RE = re.compile(r'(?<![가-힣])(외?할머니|외?할아버지|엄마|아빠|어머니|아버지|부모|이모(?!저모)|외?삼촌|고모|언니|오빠|누나|동생'
+                       r'|형(?=[이은는가을도과아의]|\s|$)|온 가족|가족 모두|가족들)')
+# 건강 판단 (CLAUDE.md) · 앞쪽은 늘 뺌 / HEALTH_FACT 는 부모 기록에 있으면 그대로 둠 (예: 메모 '병원 다녀옴')
+HEALTH_RE = re.compile(r'건강|발달|정상 ?(범위|체중|발달)|진단|아파|아프[다고지]|열이 ?(나|났|있|올)|성장이 ?(빠르|늦)')
+HEALTH_FACT = ('병원', '키가', '몸무게')
+HEALTH = ('건강', '발달', '진단') + HEALTH_FACT     # news_check 에서 '남은 말' 확인용
+
+# 사진 속 모습 (우리 서버 분석 → 글자) · detail.scores 값이 이 이상이면 '그런 사진이 있음' · ✏ 직접 실험으로 정하기
+MOMENT_MIN = 0.7
+MOMENT_WORDS = (('smile', '웃는 얼굴'), ('expressive', '생생한 표정'), ('sleeping', '곤히 자는 모습'),
+                ('eating', '먹는 모습'), ('playing', '노는 모습'), ('growing', '뒤집거나 서는 몸짓'),
+                ('held', '품에 안긴 모습'), ('with_family', '가족과 함께한 모습'), ('outdoor', '바깥 나들이 모습'),
+                ('special_day', '특별한 날'))      # 모두 받침으로 끝남 → '…이 담겼다'가 자연스럽게
 
 SYSTEM_PROMPT = f"""당신은 가족끼리만 돌려 보는 아기 신문의 기자입니다.
 주어진 하루 기록만 보고 신문 기사 초안을 씁니다. 부모가 읽고 고친 뒤 가족에게 보냅니다.
@@ -25,7 +44,11 @@ SYSTEM_PROMPT = f"""당신은 가족끼리만 돌려 보는 아기 신문의 기
 - 아이 이름은 '{NAME_MARK}'로 씁니다 (예: {NAME_MARK}는, {NAME_MARK}가).
 - 건강 · 발달 · 질병에 대한 판단이나 조언은 쓰지 않습니다.
 - 따뜻하고 재치 있는 신문 기사체(~했다)로, 쉬운 말로 씁니다.
-- headline: {HEADLINE_MAX}자 이내 한 줄. body: 1~{BODY_MAX_PARAS}개 문단, 문단마다 1~3문장. caption: 사진 설명 한 줄(20자 안팎)."""
+- 기록에 없는 사람(엄마 · 아빠 · 가족 모두 등) · 감정 · 반응 · 표정은 쓰지 않습니다.
+  나쁜 예: "가족 모두가 기뻐했다", "밝은 표정으로", "엄마와 아빠는 ~ 보며 기뻐했다"
+- 사진 이야기는 '사진 속 모습'에 적힌 것만 씁니다. 없으면 사진 이야기를 쓰지 않습니다.
+- 문체는 '~했다' 한 가지로만 씁니다 ('~했어요', '~답니다' 섞지 않기).
+- headline: {HEADLINE_MAX}자 이내 한 줄. body: 문단 수는 기록 끝에 적힌 수까지, 문단마다 1~3문장. caption: 사진 설명 한 줄(20자 안팎)."""
 
 DRAFT_SCHEMA = {
     'type': 'object',
@@ -58,17 +81,52 @@ def build_facts(records, child_name):
         '수면': records.get('sleep') or '',
         '수유 횟수': f"{records['feed']}회" if records.get('feed') else '',
         '사진 장수': f"{records['photo_count']}장" if records.get('photo_count') else '',
+        '사진 속 모습': ', '.join(records.get('photo_moments') or []),     # 우리 서버 분석 (글자만 · 12/24)
     }
     return {k: v for k, v in facts.items() if v}     # 빈 칸은 보내지 않음
 
 
-def clean(draft, child_name):
-    """AI · 문장 틀 결과 정리: 길이 자르기 · ○○ → 아이 이름"""
+def photo_moments(details):
+    """그날 사진들의 세부 점수(Photo.detail_scores 목록) → 사진 속 모습 글자 목록 (예: ['웃는 얼굴', '노는 모습'])"""
+    details = [d for d in details if d]
+    return [word for key, word in MOMENT_WORDS if any(d.get(key, 0) >= MOMENT_MIN for d in details)]
+
+
+def para_limit(facts):
+    """기록이 적으면 1문단 · 아니면 BODY_MAX_PARAS"""
+    return 1 if len(facts) <= FEW_FACTS else BODY_MAX_PARAS
+
+
+def _ok_sentence(text, known):
+    """기록에 없는 사람 · 건강 판단 말이 없는 문장인지"""
+    if HEALTH_RE.search(text) or any(w in text and w not in known for w in HEALTH_FACT):
+        return False
+    return not any(m.group(1) not in known for m in PEOPLE_RE.finditer(text))
+
+
+def _filter(paragraph, known):
+    """문단에서 안 되는 문장만 빼기"""
+    sents = re.split(r'(?<=[.!?。])\s+', paragraph.strip())
+    return ' '.join(s for s in sents if s and _ok_sentence(s, known))
+
+
+def clean(draft, child_name, facts=None):
+    """AI · 문장 틀 결과 정리: 지어낸 말 거르기(facts 가 있을 때) · 길이 자르기 · ○○ → 아이 이름"""
     def back(text):
         return str(text).replace(NAME_MARK, child_name or '아이').strip()
 
+    paras = [str(p) for p in draft.get('body', []) if str(p).strip()]
+    limit = BODY_MAX_PARAS
+    if facts is not None:
+        known = ' '.join(str(v) for v in facts.values())
+        paras = [q for q in (_filter(p, known) for p in paras) if q]
+        if not _ok_sentence(str(draft.get('headline', '')), known):
+            return None                          # 제목이 지어낸 말이면 문장 틀로
+        if not _ok_sentence(str(draft.get('caption', '')), known):
+            draft = dict(draft, caption='')
+        limit = para_limit(facts)
     headline = back(draft.get('headline', ''))[:HEADLINE_MAX]
-    body = [back(p) for p in draft.get('body', []) if str(p).strip()][:BODY_MAX_PARAS]
+    body = [back(p) for p in paras][:limit]
     caption = back(draft.get('caption', ''))
     if not headline or not body:
         return None
@@ -79,7 +137,8 @@ def ai_draft(facts):
     """GPT 로 초안 만들기 → dict 또는 None (None 이면 문장 틀로)"""
     from . import llm
     return llm.ask_json(SYSTEM_PROMPT,
-                        '오늘의 기록입니다. 신문 초안을 써 주세요.\n' + json.dumps(facts, ensure_ascii=False, indent=1),
+                        '오늘의 기록입니다. 신문 초안을 써 주세요.\n' + json.dumps(facts, ensure_ascii=False, indent=1)
+                        + f'\n\n문단 수: {para_limit(facts)}개까지',
                         DRAFT_SCHEMA, 'news_draft', tag='AI 초안')
 
 
@@ -108,8 +167,10 @@ def template_draft(facts):
         body.append(f'{NAME_MARK}는 오늘 {sleep} 잤다.')
     elif feed:
         body.append(f'{NAME_MARK}는 오늘 수유를 {feed} 했다.')
+    if facts.get('사진 속 모습'):
+        body.append(f"사진에는 {facts['사진 속 모습']}이 담겼다.")
     if not body:
-        body.append(f'오늘도 {NAME_MARK}는 가족과 함께 하루를 보냈다.')
+        body.append(f'오늘도 {NAME_MARK}는 하루를 보냈다.')
 
     caption = f'오늘의 {NAME_MARK}' + (f" ({facts['사진 장수']} 중 한 장)" if facts.get('사진 장수') else '')
     return {'headline': headline, 'body': body, 'caption': caption}
@@ -118,7 +179,7 @@ def template_draft(facts):
 def make_draft(records, child_name):
     """초안 만들기 → (초안 dict, 'ai' 또는 'template')"""
     facts = build_facts(records, child_name)
-    draft = clean(ai_draft(facts) or {}, child_name)
+    draft = clean(ai_draft(facts) or {}, child_name, facts)     # 지어낸 말 거르기 · 문단 수
     if draft:
         return draft, 'ai'
     return clean(template_draft(facts), child_name), 'template'

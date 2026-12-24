@@ -1764,6 +1764,9 @@ def news_records(request, day, news):
         'sleep': news['numbers']['sleep'],
         'feed': news['numbers']['feed'],
         'photo_count': len(photos),
+        # 사진 속 모습 (우리 서버 분석 → 글자 · 사진은 안 보냄 · 12/24) · 지금 예시 값
+        # ✍ DB 연결 뒤: news_draft.photo_moments([p.detail_scores for p in 그날 사진(deleted_at=None, review_status='pass')])
+        'photo_moments': ['웃는 얼굴', '노는 모습'] if photos else [],
     }
 
 

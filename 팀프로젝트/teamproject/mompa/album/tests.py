@@ -66,7 +66,8 @@ def photo_day():
 
 # ── 1) 신문 AI 보안 ─────────────────────────────────
 class NewsAiSafetyTests(TestCase):
-    ALLOWED = {'첫 순간', '첫 순간 메모', '하루 메모', '사진 속 장면', '수면', '수유 횟수', '사진 장수'}
+    ALLOWED = {'첫 순간', '첫 순간 메모', '하루 메모', '사진 속 장면', '수면', '수유 횟수', '사진 장수',
+               '사진 속 모습'}   # 12/24 우리 서버 사진 분석 결과 (글자만 · 사진 파일 아님)
 
     def test_build_facts_hides_name_and_drops_private(self):
         records = {
@@ -987,3 +988,48 @@ class NewsCheckCommandTests(TestCase):
         text = out.getvalue()
         self.assertEqual(text.count('이름 숨김: OK'), 3)                            # 아이 이름은 밖으로 안 감
         self.assertIn('AI 초안 0/3', text)                                         # 키 없으면 문장 틀
+
+
+class NewsFilterTests(TestCase):
+    """신문 AI 초안: 지어낸 말 거르기 · 문단 수 · 사진 속 모습 (12/24 PC 시험 뒤)"""
+
+    def test_drop_made_up_people_and_health(self):
+        from album import news_draft as N
+        facts = {'수유 횟수': '6회', '사진 장수': '2장'}
+        d = {'headline': '○○, 오늘도 수유!', 'caption': '수유 시간',
+             'body': ['○○는 오늘 6번 수유했다. 엄마와 아빠는 ○○가 건강하게 자라는 모습을 보며 기뻐했다.', '둘째 문단이다.']}
+        got = N.clean(d, '서아', facts)
+        self.assertEqual(got['body'], ['서아는 오늘 6번 수유했다.'])            # 지어낸 문장 빠짐 · 기록 2칸 → 1문단
+
+    def test_person_in_record_is_kept(self):
+        from album import news_draft as N
+        facts = {'하루 메모': '오늘 외할머니가 오셨다', '수면': '13시간', '수유 횟수': '7회'}
+        d = {'headline': '외할머니 방문', 'caption': '', 'body': ['외할머니가 오셨다. 할아버지도 웃었다.']}
+        self.assertEqual(N.clean(d, '서아', facts)['body'], ['외할머니가 오셨다.'])
+
+    def test_all_dropped_goes_template(self):
+        from unittest import mock
+        from album import news_draft as N
+        bad = {'headline': '○○ 건강 소식', 'caption': '', 'body': ['엄마가 기뻐했다.']}
+        with mock.patch.object(N, 'ai_draft', return_value=bad):
+            draft, source = N.make_draft({'feed': 6}, '서아')
+        self.assertEqual(source, 'template')
+
+    def test_photo_moments(self):
+        from album import news_draft as N
+        got = N.photo_moments([{'smile': .9, 'playing': .2}, {'playing': .8}, None, {}])
+        self.assertEqual(got, ['웃는 얼굴', '노는 모습'])
+        facts = N.build_facts({'photo_moments': got}, '서아')
+        self.assertEqual(facts['사진 속 모습'], '웃는 얼굴, 노는 모습')
+        self.assertIn('웃는 얼굴', ' '.join(N.template_draft(facts)['body']))
+
+    def test_no_false_hits(self):
+        from album import news_draft as N
+        known = '비가 와서 집에서 놀았다'
+        for ok in ('인형을 안고 놀았다.', '블록으로 모형을 만들었다.', '여러 형태를 쌓았다.', '이모저모 바쁜 하루였다.'):
+            self.assertTrue(N._ok_sentence(ok, known), ok)
+        for bad in ('온 가족이 웃었다.', '형이 놀아 줬다.', '아버지가 안아 줬다.', '건강하게 자란다.', '열이 났다.'):
+            self.assertFalse(N._ok_sentence(bad, known), bad)
+        self.assertTrue(N._ok_sentence('병원에 다녀왔다.', '오늘 병원 다녀옴'))      # 부모가 적은 사실은 그대로
+        self.assertFalse(N._ok_sentence('병원에 다녀왔다.', known))
+        self.assertEqual(N.photo_moments([{'with_family': 1.0}]), ['가족과 함께한 모습'])

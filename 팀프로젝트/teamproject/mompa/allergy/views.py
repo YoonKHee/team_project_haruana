@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 # - request.session[...] 저장  = 모델 전 임시 저장 (쉬는 재료 · B04 직접 입력 · 저장 뒤 안내) → DB 저장으로 바꿈
 #   (저장 뒤 '한 번만 보여 줄 안내'(allergy_saved · allergy_excluded_msg)는 세션 그대로 써도 됨 → Django messages 로 바꿔도 됨)
 # - 함수마다 위 '✍ 직접 쓸 부분' = 모델 연결 때 할 일 (순서대로) + 예시 코드
+# - ✍ 안의 me = 로그인한 회원 (12/24 · 세션 session_id → Member · 만드는 법은 album/views.py 맨 위 current_member) · request.user 쓰지 않기
 # - 그대로 두는 것: 입력 검사 함수(check_…) · Class 계산(value_to_class) · 119 규칙(emergency_names) · CSV 읽기
 #
 # 권한 (앨범과 같은 공통 함수 · album 쪽 '이 파일 읽는 법' 참고)
@@ -103,7 +104,7 @@ EXCLUDED_MEMO_MAX = 100
 #   excluded_all  → ExcludedFood.objects.filter(child=child).order_by('start_date')
 #   excluded_now  → 위에 .filter(end_date__isnull=True)  (B01 · B03 · B05 · B06 이 그대로 부름 → 안의 몸통만 바꾸면 됨)
 #   excluded_add  → 같은 이름이 쉬는 중이면 넣지 않기 (name_key 로 비교)
-#                   ExcludedFood.objects.create(child=child, created_by=request.user, name=…, reason=…,
+#                   ExcludedFood.objects.create(child=child, created_by=me, name=…, reason=…,
 #                                               start_date=…, detail=…, source_test=…, source_reaction=…)
 #   ※ 화면이 쓰는 칸 중 12/18 설계에 없는 것: memo (메모 100자) · public_id (버튼이 고를 때 쓰는 값)
 #      → models.py ExcludedFood 에 추가 권장:
@@ -321,10 +322,10 @@ def find_job(request, public_id):
 
 
 # ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) 부모만: child = get_child(request) · if not is_parent(request.user, child): raise PermissionDenied
+#   1) 부모만: child = get_child(request) · if not is_parent(me, child): raise PermissionDenied
 #   2) POST 검사는 check_upload_files 그대로 (PDF 는 쪽 수까지 셈 · 12/23)
 #   3) 캐시 대신 DB 에 '읽는 중' 검사를 먼저 만들고 스레드에 번호를 넘김:
-#        test = AllergyTest.objects.create(child=child, created_by=request.user, test_date=date.today(),
+#        test = AllergyTest.objects.create(child=child, created_by=me, test_date=date.today(),
 #                                          kind='blood', status='reading',
 #                                          source='pdf' if any(f.content_type == 'application/pdf' for f in files) else 'photo')
 #      ※ 'pdf' 는 models.py Source 에 이미 있음 (12/23 PDF 읽기) · 쪽 수는 count_pages(files) (따로 저장할 칸은 없어도 됨)
@@ -526,7 +527,7 @@ def check_result_items(post):
 
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   1) test = get_object_or_404(AllergyTest, public_id=public_id, child=child, deleted_at=None) · 부모만
-#      if not is_parent(request.user, child): raise PermissionDenied
+#      if not is_parent(me, child): raise PermissionDenied
 #   2) 화면 줄 = test 의 AllergyResult 들 → 화면 줄 모양으로 (value_mark + value → '<0.35')
 #        items = [{'name': r.item_name, 'value': f'{r.value_mark}{r.value}' if r.value is not None else '',
 #                  'klass': r.klass, 'unsure': r.needs_check, 'reason': r.check_reason} for r in test.results.all()]
@@ -540,7 +541,7 @@ def check_result_items(post):
 def result_check(request, public_id):
     result = find_result(request, public_id)
     if result is None:
-        raise Http404('결과를 찾을 수 없어요')     # 없는 결과 · 내 아이 것이 아닌 결과 (모델 연결 후 child__member=request.user 로 거름)
+        raise Http404('결과를 찾을 수 없어요')     # 없는 결과 · 내 아이 것이 아닌 결과 (모델 연결 후 child__member=me 로 거름)
     # 아직 읽는 중 · 읽기 실패 (12/22) → 표 대신 안내 카드만 (같은 주소 · JS 가 2초마다 상태 확인)
     state = result.get('state', '')
     if state in ('reading', 'failed'):
@@ -819,7 +820,7 @@ def check_manual_rows(post, existing_names=(), require=True):
 
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   1) 부모만
-#   2) 새 검사 (?to 없음): AllergyTest.objects.create(child=child, created_by=request.user, test_date=…, kind=…,
+#   2) 새 검사 (?to 없음): AllergyTest.objects.create(child=child, created_by=me, test_date=…, kind=…,
 #                                                    source='manual', status='done')
 #      빠진 재료 추가 (?to=<UUID>): 그 AllergyTest 에 줄만 더함
 #   3) 줄마다: AllergyResult.objects.create(test=test, item_name=…, value=…, klass=value_to_class(value),
@@ -897,7 +898,7 @@ def result_manual(request):
 #   ① 위험 증상(severe=1: 호흡곤란 · 쌕쌕거림 · 청색증 · 실신) 하나만 골라도
 #   ② 4계통 중 2계통 이상을 같이 골라도 (질병관리청 기준 '2가지 이상') · 아기 행동 · 기타는 세지 않음
 # (모델 연결 후: Reaction(child, allergen, food_name, is_new_food, ate_at, occurred_at, photo, memo) + symptoms(ManyToMany · reaction_symptom 표),
-#  Symptom(name, is_emergency, sort_order) 은 fixture 로, 권한은 child__member=request.user)
+#  Symptom(name, is_emergency, sort_order) 은 fixture 로, 권한은 child__member=me)
 # ─────────────────────────────────────────────
 SYMPTOM_CSV = 'symptom_seed.csv'
 COUNT_GROUPS = {'skin', 'resp', 'circ', 'gut'}   # ② 계통 수에 세는 묶음 (baby · etc 는 안 셈)
@@ -1035,7 +1036,7 @@ def symptom_groups(chosen):
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   1) 부모만 (가족이 기록하게 할지는 팀 회의 · 지금은 부모만)
 #   2) 저장 POST: check_reaction 그대로 검사 → 119 규칙(emergency_names)도 그대로
-#      r = Reaction.objects.create(child=child, created_by=request.user, food_name=…, is_new_food=…,
+#      r = Reaction.objects.create(child=child, created_by=me, food_name=…, is_new_food=…,
 #                                  ate_at=…, occurred_at=…, memo=…, photo=EXIF 지운 사본,
 #                                  allergen=이름으로 찾은 Allergen 또는 None)
 #      r.symptoms.set(Symptom.objects.filter(code__in=고른 코드))

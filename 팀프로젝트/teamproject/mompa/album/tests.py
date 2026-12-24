@@ -226,3 +226,239 @@ class PurgeTrashTests(TestCase):
             call_command('purge_trash', '--yes', stdout=StringIO())         # 지우기 → 오래된 것만
             self.assertFalse(Photo.objects.filter(pk=old.pk).exists())
             self.assertTrue(Photo.objects.filter(pk__in=[new.pk, keep.pk]).count() == 2)
+
+
+class InviteBackendTests(TestCase):
+    """12/24 가족 초대 연결부 (album/invite_backend.py · 이소윤 님 member/invitations.py 가 부름)"""
+
+    def setUp(self):
+        from datetime import date, timedelta
+        from django.utils import timezone
+        from album.invite_backend import FamilyInviteBackend, hash_code
+        from album.models import FamilyGroup, InviteCode
+        from child.models import Child
+        from member.models import Member
+        self.Member = Member
+        self.b = FamilyInviteBackend()
+        self.mom = Member.objects.create(email='mom@example.com', password='x', nickname='엄마', signup_type='mother')
+        self.gran = Member.objects.create(email='gran@example.com', password='x', nickname='외할머니', signup_type='family')
+        self.child = Child.objects.create(member=self.mom, name='예시', birth_date=date(2025, 5, 1), gender='unknown')
+        self.group = FamilyGroup.objects.create(child=self.child, owner=self.mom, name='예시네 가족')
+        self.code = 'HARU-7K2P-Q9'
+        InviteCode.objects.create(group=self.group, code_hash=hash_code(self.code))
+        InviteCode.objects.create(group=self.group, code_hash=hash_code('HARU-OLD0-00'), is_active=False)
+        InviteCode.objects.create(group=self.group, code_hash=hash_code('HARU-LATE-00'),
+                                  expires_at=timezone.now() - timedelta(minutes=1))
+
+    def test_setting_points_here(self):
+        from django.conf import settings
+        from django.utils.module_loading import import_string
+        self.assertIsNotNone(import_string(settings.FAMILY_INVITE_BACKEND)().is_valid(self.code))
+
+    def test_is_valid(self):
+        self.assertTrue(self.b.is_valid(self.code))
+        self.assertTrue(self.b.is_valid(' haru-7k2p-q9 '))    # 빈칸 · 소문자 괜찮음
+        self.assertFalse(self.b.is_valid('HARU-0000-00'))     # 없는 코드
+        self.assertFalse(self.b.is_valid('HARU-OLD0-00'))     # 새 코드로 막힌 코드
+        self.assertFalse(self.b.is_valid('HARU-LATE-00'))     # 만료
+        self.assertFalse(self.b.is_valid(''))
+
+    def test_create_pending_once(self):
+        from album.models import FamilyMember
+        self.assertTrue(self.b.create_pending(self.gran, self.code, '외할머니'))
+        self.assertTrue(self.b.create_pending(self.gran, self.code, '외할머니'))   # 두 번 불러도 한 줄
+        fm = FamilyMember.objects.get(group=self.group, member=self.gran)
+        self.assertEqual((fm.status, fm.side), ('wait', 'maternal'))
+        self.assertEqual(FamilyMember.objects.count(), 1)
+
+    def test_create_pending_refuses(self):
+        self.assertFalse(self.b.create_pending(self.gran, 'HARU-LATE-00', '외할머니'))   # 만료 코드
+        self.assertFalse(self.b.create_pending(self.gran, self.code, '  '))              # 관계 없음
+        self.assertFalse(self.b.create_pending(self.mom, self.code, '엄마'))             # 그룹 주인(부모) 본인
+
+    def test_rejected_comes_back_as_wait_but_ok_stays(self):
+        from album.models import FamilyMember
+        self.b.create_pending(self.gran, self.code, '외할머니')
+        FamilyMember.objects.update(status='no')
+        self.b.create_pending(self.gran, self.code, '외할머니')
+        self.assertEqual(FamilyMember.objects.get().status, 'wait')        # 거절 → 다시 대기
+        FamilyMember.objects.update(status='ok')
+        self.b.create_pending(self.gran, self.code, '이모')
+        fm = FamilyMember.objects.get()
+        self.assertEqual((fm.status, fm.relation), ('ok', '외할머니'))     # 승인된 사람은 그대로
+
+    def test_is_approved(self):
+        from album.models import FamilyMember
+        cid = self.child.pk
+        self.assertTrue(self.b.is_approved(str(self.mom.pk), cid))         # 부모
+        self.assertFalse(self.b.is_approved(str(self.gran.pk), cid))       # 아직 가족 아님
+        self.b.create_pending(self.gran, self.code, '외할머니')
+        self.assertFalse(self.b.is_approved(str(self.gran.pk), cid))       # 대기
+        FamilyMember.objects.update(status='ok')
+        self.assertTrue(self.b.is_approved(str(self.gran.pk), str(cid)))   # 승인 (세션 글자도 됨)
+        FamilyMember.objects.update(status='out')
+        self.assertFalse(self.b.is_approved(str(self.gran.pk), cid))       # 내보냄
+        self.assertFalse(self.b.is_approved('not-a-uuid', cid))
+        self.assertFalse(self.b.is_approved(None, cid))
+
+
+
+    def test_perms_reset_on_rejoin(self):
+        # 12/24 reviewer: 내보냄 → 다시 요청하면 예전 권한이 남지 않음
+        from album.models import FamilyMember
+        self.b.create_pending(self.gran, self.code, '외할머니')
+        FamilyMember.objects.update(status='out', perm_album_upload=True, perm_allergy_view=True, perm_album_view=False)
+        self.b.create_pending(self.gran, self.code, '외할머니')
+        fm = FamilyMember.objects.get()
+        self.assertEqual((fm.status, fm.perm_album_view, fm.perm_album_upload, fm.perm_record_view, fm.perm_allergy_view),
+                         ('wait', True, False, False, False))
+
+class MlQualityTests(TestCase):
+    """12/24 ML 1단계 (album/ml/quality.py) · 가짜 그림으로만 시험 (실제 사진 안 씀)"""
+
+    def setUp(self):
+        import cv2
+        import numpy as np
+        rng = np.random.default_rng(0)
+        img = np.full((600, 800, 3), 200, np.uint8)
+        for _ in range(40):   # 무늬 (원 · 사각형)
+            x, y = int(rng.integers(0, 800)), int(rng.integers(0, 600))
+            c = tuple(int(v) for v in rng.integers(0, 255, 3))
+            cv2.circle(img, (x, y), int(rng.integers(10, 60)), c, -1) if rng.random() < .5 else \
+                cv2.rectangle(img, (x, y), (x + 70, y + 40), c, -1)
+        self.img = img
+        self.cv2, self.np = cv2, np
+
+    def test_sharpness_blur(self):
+        from album.ml import quality as Q
+        blur = self.cv2.GaussianBlur(self.img, (0, 0), 6)
+        self.assertGreater(Q.sharpness(self.img), Q.sharpness(blur) * 5)
+        self.assertTrue(Q.quality(blur)['blurry'])
+        self.assertFalse(Q.quality(self.img)['blurry'])
+
+    def test_size_does_not_change_sharpness_much(self):
+        from album.ml import quality as Q
+        big = self.cv2.resize(self.img, (1600, 1200), interpolation=self.cv2.INTER_CUBIC)
+        a, b = Q.sharpness(self.img), Q.sharpness(big)
+        self.assertLess(abs(a - b) / a, 0.5)              # 512 로 맞춰서 계산 → 비슷
+
+    def test_dhash_similar_and_different(self):
+        from album.ml import quality as Q
+        h = Q.dhash(self.img)
+        self.assertEqual(len(h), 16)
+        small = self.cv2.resize(self.img, (400, 300))
+        brighter = self.cv2.convertScaleAbs(self.img, alpha=1.0, beta=25)
+        self.assertTrue(Q.is_similar(h, Q.dhash(small)))     # 크기만 다름
+        self.assertTrue(Q.is_similar(h, Q.dhash(brighter)))  # 밝기만 다름
+        self.assertFalse(Q.is_similar(h, Q.dhash(self.cv2.flip(self.img, 1))))   # 좌우 뒤집힘 = 다른 구도
+
+    def test_dark_and_file_hash(self):
+        from album.ml import quality as Q
+        dark = (self.img * 0.1).astype(self.np.uint8)
+        self.assertTrue(Q.quality(dark)['dark'])
+        self.assertEqual(Q.file_hash(b'a'), Q.file_hash(b'a'))
+        self.assertNotEqual(Q.file_hash(b'a'), Q.file_hash(b'b'))
+
+    def test_load_bytes_and_bad(self):
+        from album.ml import quality as Q
+        ok, buf = self.cv2.imencode('.jpg', self.img)
+        self.assertEqual(Q.load(buf.tobytes()).shape, self.img.shape)
+        self.assertIsNone(Q.load(b'not an image'))
+
+
+class MlFaceTests(TestCase):
+    """12/24 ML 2단계 (album/ml/faces.py) · 점수 계산은 가짜 얼굴 상자로 · 검출은 모델이 있을 때만"""
+
+    def setUp(self):
+        import cv2
+        import numpy as np
+        rng = np.random.default_rng(1)
+        self.img = rng.integers(0, 255, (600, 800, 3), dtype=np.uint8)   # 무늬가 많은 그림 (선명)
+        self.blur = cv2.GaussianBlur(self.img, (0, 0), 8)
+
+    def test_score_prefers_big_center_sharp_face(self):
+        from album.ml import faces as F
+        big_center = [{'box': (300, 200, 200, 200), 'conf': 0.9}]
+        small_corner = [{'box': (0, 0, 60, 60), 'conf': 0.9}]
+        self.assertGreater(F.face_score(self.img, big_center), F.face_score(self.img, small_corner))
+        self.assertGreater(F.face_score(self.img, big_center), F.face_score(self.blur, big_center))   # 얼굴이 흐리면 낮음
+        self.assertEqual(F.face_score(self.img, []), 0.0)
+        self.assertLessEqual(F.face_score(self.img, [{'box': (0, 0, 800, 600), 'conf': 1.0}]), 1.0)
+
+    def test_no_detector_does_not_flag(self):
+        from unittest import mock
+        from album.ml import faces as F
+        with mock.patch.object(F, 'detector_name', return_value='none'):
+            r = F.analyze(self.img)
+        self.assertEqual((r['faces'], r['no_face']), (0, False))   # 검출기가 없으면 '얼굴 없음'으로 거르지 않음
+
+    def test_detect_blank_has_no_face(self):
+        import numpy as np
+        from album.ml import faces as F
+        if F.detector_name() == 'none':
+            self.skipTest('얼굴 검출 모델 없음 (python manage.py ml_models)')
+        blank = np.full((480, 640, 3), 230, np.uint8)
+        self.assertEqual(F.find_faces(blank), [])
+        self.assertTrue(F.analyze(blank)['no_face'])
+
+
+class MlBestCutTests(TestCase):
+    """12/24 ML 3단계 (album/ml/bestcut.py) · CNN 특징은 가짜 숫자로 (모델 없이 묶기 · 고르기 규칙만)"""
+
+    def _items(self):
+        import numpy as np
+        def unit(v):
+            v = np.array(v, float)
+            return v / np.linalg.norm(v)
+        # a1 · a2: 지문은 다르지만 특징이 가까움(같은 장면 · 구도만 다름) / b: 다른 장면 / c1 · c2: 지문이 거의 같음(연사)
+        return [
+            {'key': 'a1', 'dhash': '0000000000000000', 'feat': unit([1, 0.05, 0])},
+            {'key': 'a2', 'dhash': 'ffffffff00000000', 'feat': unit([1, 0.10, 0])},
+            {'key': 'b',  'dhash': '00000000ffffffff', 'feat': unit([0, 1, 0])},
+            {'key': 'c1', 'dhash': 'f0f0f0f0f0f0f0f0', 'feat': unit([0, 0, 1])},
+            {'key': 'c2', 'dhash': 'f0f0f0f0f0f0f0f1', 'feat': None},          # 특징 없어도 지문으로 묶임
+        ]
+
+    def test_group_dhash_then_dbscan(self):
+        from album.ml import bestcut as B
+        groups = B.group_photos(self._items())
+        self.assertIn(['a1', 'a2'], groups)
+        self.assertIn(['c1', 'c2'], groups)
+        self.assertIn(['b'], groups)              # 혼자인 사진도 한 묶음
+        self.assertEqual(len(groups), 3)
+
+    def test_group_without_cnn_uses_dhash_only(self):
+        from album.ml import bestcut as B
+        items = [dict(i, feat=None) for i in self._items()]
+        groups = B.group_photos(items)
+        self.assertIn(['c1', 'c2'], groups)
+        self.assertIn(['a1'], groups)             # 특징 없으면 구도가 다른 사진은 못 묶음
+
+    def test_kmeans_needs_k(self):
+        from album.ml import bestcut as B
+        km = B.kmeans_groups(self._items(), 2)
+        self.assertEqual(sum(len(g) for g in km), 4)   # 특징 있는 4장을 억지로 2묶음에
+
+    def test_pick_best_and_close(self):
+        from album.ml import bestcut as B
+        r = B.pick_best([
+            {'key': 'x', 'face_score': 0.8, 'sharpness': 400, 'brightness': 140},
+            {'key': 'y', 'face_score': 0.2, 'sharpness': 400, 'brightness': 140},
+        ])
+        self.assertEqual((r['best'], r['close']), ('x', False))
+        r = B.pick_best([
+            {'key': 'x', 'face_score': 0.70, 'sharpness': 400, 'brightness': 140},
+            {'key': 'y', 'face_score': 0.69, 'sharpness': 400, 'brightness': 140},
+        ])
+        self.assertTrue(r['close'])               # 점수 차가 작음 → 선정 이유 후보
+        one = B.pick_best([{'key': 'z', 'face_score': 0, 'sharpness': 0, 'brightness': 0}])
+        self.assertEqual((one['best'], one['close']), ('z', False))
+
+    def test_face_score_uses_best_face(self):
+        import numpy as np
+        from album.ml import faces as F
+        img = np.random.default_rng(2).integers(0, 255, (600, 800, 3), dtype=np.uint8)
+        good = {'box': (300, 200, 200, 200), 'conf': 0.95}
+        weak = {'box': (0, 0, 60, 60), 'conf': 0.6}
+        self.assertEqual(F.face_score(img, [weak, good]), F.face_score(img, [good]))   # 순서와 상관없이 가장 높은 얼굴
+

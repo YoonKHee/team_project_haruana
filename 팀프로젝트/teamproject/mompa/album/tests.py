@@ -520,6 +520,7 @@ class MlBestCutTests(TestCase):
         blue = img.copy(); blue[200:, :] = (255, 0, 0)
         self.assertAlmostEqual(float(red @ red), 1.0, places=5)
         self.assertLess(float(red @ B.color_feat(B.baby_crop(blue, face, B.CLOTHES_BOX))), 0.5)
+        self.assertIsNone(B.make_features(img, None, ['color'])['color'])   # 얼굴 없으면 옷 색 안 씀
         feats = B.make_features(img, face, ['color'])
         self.assertEqual(set(feats), {'color'})                       # CNN 은 필요할 때만 계산
         items = B.use_feature([{'key': 'a', 'dhash': '0' * 16, 'feats': feats}], 'color')

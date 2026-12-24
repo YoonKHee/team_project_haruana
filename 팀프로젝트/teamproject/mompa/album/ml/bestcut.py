@@ -28,6 +28,7 @@ TIME_GAP = 10 * 60  # 초 · 이보다 떨어져 찍으면 다른 덩어리 (✏
 W_FACE, W_SHARP, W_BRIGHT = 0.5, 0.3, 0.2   # 베스트 컷 점수 가중치 (✏ 실험해서 고치기 · 합 1)
 CLOSE = 0.05        # 1 · 2등 점수 차가 이보다 작으면 '비슷함' (✏)
 GOOD_BRIGHT = 140   # 가장 보기 좋은 밝기 (0~255)
+DEFAULT_FEATURE = 'color'   # 기본 특징 (12/24 PC 실험: 옷 색 0.08 → 정답 짝 30/45 · 틀림 0 · CNN 은 비교용)
 W_COLOR = 0.5       # crop+color 에서 옷 색 거리 비율 (나머지는 CNN) (✏ 실험해서 고치기)
 # 자르는 범위 = (얼굴 위쪽에서 시작 위치, 얼굴 아래로 몇 배, 양옆 몇 배) · 얼굴 높이 · 너비 기준
 BODY_BOX = (-0.5, 4.0, 1.5)      # CNN 용 '아기 부분' (얼굴 위 0.5배부터 아래 4배 · 양옆 1.5배)
@@ -98,8 +99,9 @@ def make_features(img, face, kinds):
         out['full'] = embed(img)
     if 'crop' in need:
         out['crop'] = embed(baby_crop(img, face, BODY_BOX))
-    if 'color' in need:
-        out['color'] = color_feat(baby_crop(img, face, CLOTHES_BOX))
+    if 'color' in need:   # 얼굴이 없으면(뒷모습 등) 옷 위치를 모름 → 옷 색 안 씀 (사진 전체 색은 방 색이라 틀리게 묶임 · 12/24 실험)
+        out['color'] = color_feat(baby_crop(img, face, CLOTHES_BOX)) if face else None
+        # ※ crop+color 처럼 섞어 쓸 때도 얼굴 없는 사진은 2차 묶기에서 빠지고 dHash 로만 묶임 (의도)
     return out
 
 

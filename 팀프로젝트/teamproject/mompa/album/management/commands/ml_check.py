@@ -73,7 +73,7 @@ class Command(BaseCommand):
         parser.add_argument('--eps', type=float, default=B.EPS, help=f'dbscan 기준 (기본 {B.EPS})')
         parser.add_argument('--sweep', default='', help='기준값 여러 개를 쉼표로 (예: 0.1,0.2,0.3) → 한 줄씩 비교')
         parser.add_argument('--answer', default='', help='정답 묶음 파일 (예: album/ml/answers/bestcut_42.txt)')
-        parser.add_argument('--feature', default='full',
+        parser.add_argument('--feature', default=B.DEFAULT_FEATURE,
                             help='특징 종류 쉼표로: full(사진 전체 CNN) · crop(아기 부분 CNN) · color(옷 색) · crop+color')
         parser.add_argument('--wcolor', type=float, default=B.W_COLOR, help=f'crop+color 의 옷 색 비율 (기본 {B.W_COLOR})')
         parser.add_argument('--kmeans', type=int, default=0, help='비교용 KMeans 묶음 수 (0 = 안 함)')

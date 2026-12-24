@@ -28,6 +28,11 @@ W_SIZE, W_SHARP, W_CENTER = 0.4, 0.4, 0.2   # 점수 가중치 (✏ 실험해서
 SIZE_FULL = 0.12       # 얼굴이 사진 넓이의 12% 이상이면 크기 점수 만점
 SHARP_FULL = 300.0     # 얼굴 부분 선명도가 이 이상이면 선명도 만점
 
+try:   # OpenCV 5 가 사진마다 찍는 '[ WARN ] setPreferableTarget …' 줄 끄기 (동작과 상관없는 알림)
+    cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
+except Exception:
+    pass
+
 
 @lru_cache(maxsize=1)
 def _yunet_bytes():

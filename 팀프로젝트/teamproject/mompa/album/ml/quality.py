@@ -87,3 +87,20 @@ def quality(img):
     s, b = sharpness(img), brightness(img)
     return {'sharpness': round(s, 1), 'brightness': round(b, 1),
             'blurry': s < BLUR_LIMIT, 'dark': b < DARK_LIMIT, 'dhash': dhash(img)}
+
+
+def taken_at(src):
+    """사진 EXIF 의 찍은 시간 (datetime) · 없으면 None (AI 생성 사진 · 스크린샷 등)"""
+    from datetime import datetime
+    from PIL import Image
+    try:
+        if isinstance(src, (bytes, bytearray)):
+            src = io.BytesIO(src)
+        elif hasattr(src, 'read') and hasattr(src, 'seek'):
+            src.seek(0)
+        with Image.open(src) as im:
+            ex = im.getexif()
+            raw = ex.get_ifd(0x8769).get(36867) or ex.get(306)      # DateTimeOriginal → DateTime
+        return datetime.strptime(str(raw).strip(), '%Y:%m:%d %H:%M:%S') if raw else None
+    except Exception:
+        return None

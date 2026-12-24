@@ -1,0 +1,14 @@
+# '베스트컷 사진' 폴더(AI 생성 42장)의 정답 묶음 (12/24 · 사진을 눈으로 보고 정함 · 같은 아기 · 같은 옷 · 같은 장면)
+# 한 줄 = 한 묶음 · 쉼표로 구분 · 이름은 파일 이름에서 'Gemini_Generated_Image_' 와 확장자를 뺀 것
+# 여기에 없는 사진은 혼자인 사진 (1644d… 4장 · 2e8a4… 4장)
+# ✏ 다르게 보이면 직접 고치기 → ml_check --answer 로 점수가 바뀜
+0df898c520806925, 4cb621b4cc6434ca, 764a42bb340cba5e, 810921291f76dc1d
+31c2d5f7f64f8222, f9ebba897e9acd04, f9ebba897e9acd04 (1), f9ebba897e9acd04 (2)
+p7g9lwp7g9lwp7g9, p7g9lwp7g9lwp7g9 (1), p7g9lwp7g9lwp7g9 (2), p7g9lwp7g9lwp7g9 (3)
+2l3yq92l3yq92l3y, 2l3yq92l3yq92l3y (1), 2l3yq92l3yq92l3y (2), 2l3yq92l3yq92l3y (3)
+at8hioat8hioat8h, at8hioat8hioat8h (1), at8hioat8hioat8h (2), at8hioat8hioat8h (3)
+vsc3orvsc3orvsc3, vsc3orvsc3orvsc3 (1), vsc3orvsc3orvsc3 (2), vsc3orvsc3orvsc3 (3)
+z2rm44z2rm44z2rm, z2rm44z2rm44z2rm (1), z2rm44z2rm44z2rm (2), z2rm44z2rm44z2rm (3)
+4cb621b4cc6434ca (1), 764a42bb340cba5e (1)
+4cb621b4cc6434ca (2), 764a42bb340cba5e (2)
+4cb621b4cc6434ca (3), 764a42bb340cba5e (3)

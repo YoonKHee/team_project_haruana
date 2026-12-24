@@ -462,3 +462,40 @@ class MlBestCutTests(TestCase):
         weak = {'box': (0, 0, 60, 60), 'conf': 0.6}
         self.assertEqual(F.face_score(img, [weak, good]), F.face_score(img, [good]))   # 순서와 상관없이 가장 높은 얼굴
 
+
+    def test_average_has_no_chain(self):
+        # 12/24: 조금씩 이어진 사진 5장 → DBSCAN 은 사슬로 다 묶고, 평균 연결은 안 묶음
+        import numpy as np
+        from album.ml import bestcut as B
+        hashes = ['0000000000000000', 'ffffffffffffffff', '00000000ffffffff', 'ffffffff00000000', '0f0f0f0f0f0f0f0f']
+        items = [{'key': f'p{i}', 'dhash': hashes[i],
+                  'feat': np.array([np.cos(np.radians(10 * i)), np.sin(np.radians(10 * i)), 0])} for i in range(5)]
+        self.assertEqual(len(B.group_photos(items, method='dbscan', eps=0.02)), 1)
+        self.assertGreater(len(B.group_photos(items, method='average', thresh=0.02)), 1)
+
+    def test_time_split(self):
+        from datetime import datetime, timedelta
+        from album.ml import bestcut as B
+        t = datetime(2026, 12, 24, 10, 0)
+        items = [dict(i, taken_at=t + timedelta(minutes=m)) for i, m in zip(self._items()[3:], (0, 30))]
+        self.assertEqual(len(B.group_photos(items)), 2)          # 지문이 같아도 30분 떨어지면 다른 묶음
+        items[1]['taken_at'] = t + timedelta(minutes=2)
+        self.assertEqual(len(B.group_photos(items)), 1)
+
+    def test_pair_score(self):
+        from album.ml import bestcut as B
+        sc = B.pair_score([['a', 'b', 'c'], ['d']], [['a', 'b'], ['c', 'd']])
+        self.assertEqual(sc, {'right': 1, 'total': 2, 'wrong': 2})
+
+    def test_taken_at(self):
+        from io import BytesIO
+        from PIL import Image
+        from album.ml import quality as Q
+        buf = BytesIO()
+        Image.new('RGB', (8, 8)).save(buf, 'JPEG')
+        self.assertIsNone(Q.taken_at(buf.getvalue()))          # EXIF 없음
+        ex = Image.Exif()
+        ex[306] = '2026:12:24 10:05:00'
+        buf = BytesIO()
+        Image.new('RGB', (8, 8)).save(buf, 'JPEG', exif=ex)
+        self.assertEqual(Q.taken_at(buf.getvalue()).minute, 5)

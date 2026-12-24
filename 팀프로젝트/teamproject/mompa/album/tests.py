@@ -26,6 +26,7 @@
         같은 방식으로: 외가 가족 → 'maternal' 은 200 · 'private' 은 부모 말고 모두 404 · 휴지통 사진은 모두 404
 """
 import json
+from io import StringIO
 import re
 import uuid
 from datetime import date, timedelta
@@ -199,6 +200,29 @@ class PurgeTrashTests(TestCase):
         from django.core.management import call_command
         out = StringIO()
         call_command('purge_trash', stdout=out)                   # --yes 없으면 보기만
-        self.assertIn('아직 모델 없음', out.getvalue())             # 지금은 모델 전 → 건너뜀 (✍ 모델 연결 후 이 줄 대신 '실제로 지우려면 --yes')
+        self.assertIn('실제로 지우려면 --yes', out.getvalue())     # 12/24 모델 연결 → 세 표 모두 찾음
+        self.assertNotIn('아직 모델 없음', out.getvalue())
         self.assertEqual(views.TRASH_KEEP_DAYS, 30)               # 화면 안내 '30일 보관' 과 같은 값
-        # ✍ 모델 연결 후: purge_trash.py 맨 위 주석의 test_purge_trash 예시로 바꾸기 (31일 전 사진만 지워지는지)
+
+    def test_purge_trash(self):
+        # 12/24 모델 연결 뒤: 31일 지난 휴지통 사진만 지워지는지 (3일 된 것 · 휴지통 아닌 것은 남음)
+        import tempfile
+        from datetime import date, timedelta
+        from django.core.management import call_command
+        from django.test import override_settings
+        from django.utils import timezone
+        from album.models import Photo
+        from child.models import Child
+        from member.models import Member
+        with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            m = Member.objects.create(email='t@example.com', password='x', nickname='t', signup_type='mother')
+            c = Child.objects.create(member=m, name='예시', birth_date=date(2025, 5, 1), gender='unknown')
+            now = timezone.now()
+            old = Photo.objects.create(child=c, uploader=m, image='photo/old.jpg', deleted_at=now - timedelta(days=31))
+            new = Photo.objects.create(child=c, uploader=m, image='photo/new.jpg', deleted_at=now - timedelta(days=3))
+            keep = Photo.objects.create(child=c, uploader=m, image='photo/keep.jpg')
+            call_command('purge_trash', stdout=StringIO())                  # 보기만 → 그대로
+            self.assertTrue(Photo.objects.filter(pk=old.pk).exists())
+            call_command('purge_trash', '--yes', stdout=StringIO())         # 지우기 → 오래된 것만
+            self.assertFalse(Photo.objects.filter(pk=old.pk).exists())
+            self.assertTrue(Photo.objects.filter(pk__in=[new.pk, keep.pk]).count() == 2)

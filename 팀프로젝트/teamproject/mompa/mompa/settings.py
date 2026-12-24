@@ -42,6 +42,8 @@ INSTALLED_APPS = [
     'test1',
     'album',
     'allergy',
+    'member',    # 이소윤 님 회원 앱 (12/24 복사본 · album · allergy 표 연결용)
+    'child',     # 이소윤 님 아이 앱 (12/24 복사본)
 ]
 
 MIDDLEWARE = [

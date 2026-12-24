@@ -47,7 +47,7 @@ SCHEMA = {
 
 def rule_reason(best, second):
     """점수로 만든 문장 (로컬) · best/second: {'face_score', 'sharpness', 'brightness'(, 'detail')}
-    12/24: 둘 다 'detail'(세부 기준)이 있으면 가장 큰 차이로 (눈 뜸 · 정면 · 웃음 등 7종류)"""
+    12/24: 둘 다 'detail'(세부 기준)이 있으면 가장 큰 차이로 (눈 뜸 · 정면 · 웃음 · 안 울음 등 10종류)"""
     if best.get('detail') and second.get('detail'):
         from . import detail
         text = detail.reason(best['detail'], second['detail'])

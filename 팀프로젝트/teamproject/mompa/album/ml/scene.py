@@ -59,10 +59,17 @@ def _clip():
 
 # 얼굴 상태 (베스트 컷 세부 기준 · 12/24 · album/ml/detail.py) · 얼굴 부분만 잘라서 넣음
 TRAITS = {
-    'eyes_open': (['a close-up photo of a baby with eyes open', 'a baby looking at the camera with open eyes'],
+    'eyes_open': (['a close-up photo of a baby with eyes open', 'a baby with wide open eyes'],
                   ['a close-up photo of a baby with eyes closed', 'a baby blinking with eyes shut']),
     'smile': (['a close-up photo of a smiling baby', 'a happy laughing baby face'],
               ['a close-up photo of a crying baby', 'a baby with a neutral expression']),
+    # 12/24 추가 3개
+    'calm': (['a close-up photo of a calm baby', 'a baby with a relaxed neutral face'],          # 안 울음 (웃음과 안 겹치게 · reviewer 12/24)
+             ['a close-up photo of a crying baby', 'a baby crying with tears and an open mouth']),
+    'face_clear': (['a baby face fully visible and unobstructed', 'a close-up of the whole baby face with nothing in front of it'],
+                   ['a baby face partly covered by a hand', 'a baby face hidden behind a toy or a bottle']),
+    'look_cam': (['a baby looking straight at the camera', 'a baby making eye contact with the camera'],
+                 ['a baby looking away from the camera', 'a baby looking down or to the side']),
 }
 
 
@@ -89,7 +96,7 @@ def _trait_text():
 
 
 def traits(face_img):
-    """얼굴 부분(BGR) → {'eyes_open': 0~1, 'smile': 0~1} · CLIP 이 없으면 {}"""
+    """얼굴 부분(BGR) → {'eyes_open', 'smile', 'calm', 'face_clear', 'look_cam': 0~1} · CLIP 이 없으면 {}"""
     got, text = _clip(), _trait_text()
     if got is None or text is None:
         return {}

@@ -36,7 +36,8 @@ from album.ml import reason as RS
 from album.ml import detail as D
 
 WKEYS = {'sharp': 'face_sharp', 'eyes': 'eyes_open', 'smile': 'smile', 'frontal': 'frontal',
-         'bright': 'face_bright', 'size': 'face_size', 'cut': 'not_cut'}    # --wdetail 짧은 이름 → 기준
+         'bright': 'face_bright', 'size': 'face_size', 'cut': 'not_cut',
+         'calm': 'calm', 'clear': 'face_clear', 'look': 'look_cam'}    # --wdetail 짧은 이름 → 기준
 
 
 def parse_weights(text):
@@ -59,7 +60,8 @@ def parse_weights(text):
 
 
 SHORT = {'face_sharp': '얼굴선명', 'face_bright': '얼굴밝기', 'face_size': '얼굴크기', 'frontal': '정면',
-         'not_cut': '안잘림', 'eyes_open': '눈뜸', 'smile': '웃음'}   # 세부 기준 짧은 이름 (1등/2등)
+         'not_cut': '안잘림', 'eyes_open': '눈뜸', 'smile': '웃음',
+         'calm': '안울음', 'face_clear': '안가림', 'look_cam': '카메라'}   # 세부 기준 짧은 이름 (1등/2등)
 
 EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.bmp'}
 
@@ -110,7 +112,7 @@ class Command(BaseCommand):
                             help='특징 종류 쉼표로: full(사진 전체 CNN) · crop(아기 부분 CNN) · color(옷 색) · crop+color')
         parser.add_argument('--wcolor', type=float, default=B.W_COLOR, help=f'crop+color 의 옷 색 비율 (기본 {B.W_COLOR})')
         parser.add_argument('--wdetail', default='',
-                            help='세부 기준 가중치 바꿔 보기 (파일은 그대로) 예: "sharp=.15,eyes=.25,smile=.25,frontal=.15,bright=.1,size=.05,cut=.05"')
+                            help='세부 기준 가중치 바꿔 보기 (파일은 그대로) 예: "sharp=.15,eyes=.15,smile=.1,calm=.2,clear=.1,look=.05,frontal=.1,bright=.05,size=.05,cut=.05" (안 적은 기준은 detail.W 값 · 합은 1 이 아니어도 비율로 나눔)')
         parser.add_argument('--old-best', action='store_true', help='베스트 컷을 예전 3기준(얼굴 · 선명 · 밝기)으로 (비교용)')
         parser.add_argument('--reason', action='store_true', help='1 · 2등이 비슷한 묶음의 선정 이유 (7단계)')
         parser.add_argument('--ai', action='store_true', help='--reason 을 GPT 로 (AI 생성 · 동의한 사진만!)')
@@ -148,7 +150,7 @@ class Command(BaseCommand):
         if groups and not old_best:
             from album.ml import scene as SC
             use_clip = SC.available()
-            self.stdout.write('베스트 컷: 세부 기준 7개' + ('' if use_clip else ' 중 5개 (CLIP 없음 → 눈 뜸 · 웃음 빼고)')
+            self.stdout.write('베스트 컷: 세부 기준 10개' + ('' if use_clip else ' 중 5개 (CLIP 없음 → 눈 뜸 · 웃음 · 안 울음 · 안 가림 · 카메라 빼고)')
                               + '  (예전 3기준은 --old-best)')
         self.stdout.write(f'얼굴 검출기: {F.detector_name()}  (yunet 이 아니면 python manage.py ml_models)')
         if not brief:
@@ -167,7 +169,7 @@ class Command(BaseCommand):
             if groups:
                 info.append({'key': short(p.name), 'path': p, 'dhash': h, 'sharpness': s, 'brightness': b,
                              'face_score': fa['face_score'], 'feats': B.make_features(img, fa['best'], kinds), 'taken_at': Q.taken_at(p)})
-                if not old_best:      # 세부 기준 7개 (12/24 · album/ml/detail.py · 눈 뜸 · 웃음은 CLIP 있을 때만)
+                if not old_best:      # 세부 기준 10개 (12/24 · album/ml/detail.py · CLIP 기준 5개는 있을 때만)
                     info[-1]['detail'] = D.scores(img, fa['best'], use_clip=use_clip)
         if not brief:
             self._pairs(rows, similar)

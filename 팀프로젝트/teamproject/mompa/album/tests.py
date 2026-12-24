@@ -811,3 +811,12 @@ class MlDetailTests(TestCase):
         for bad in ('nose=.1', 'sharp=abc', 'sharp=-1', 'sharp=nan', 'eyes=inf'):
             with self.assertRaises(CommandError):
                 parse_weights(bad)
+
+    def test_every_criterion_has_text_and_name(self):
+        from album.management.commands.ml_check import SHORT, WKEYS
+        from album.ml import detail as D, scene as S
+        self.assertAlmostEqual(sum(D.W.values()), 1.0)
+        self.assertEqual(set(D.TEXT), set(D.W))                                    # 기준마다 이유 문장
+        self.assertEqual(set(WKEYS.values()), set(D.W))                            # --wdetail 이름
+        self.assertEqual(set(SHORT), set(D.W))
+        self.assertTrue(set(S.TRAITS) <= set(D.W))                                 # CLIP 기준도 가중치 있음

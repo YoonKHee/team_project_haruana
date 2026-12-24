@@ -194,6 +194,25 @@ class PagesOpenTests(TestCase):
         self.assertEqual(res.status_code, 200)
 
 
+class PhotoConsentTests(TestCase):
+    """12/24 A02 베스트 컷 이유 AI 동의 카드 (시안 5) · 지금은 세션 임시 저장"""
+
+    def test_card_once_then_hidden(self):
+        up = reverse('album:upload')
+        self.assertContains(self.client.get(up), 'class="ai-flow"')               # 처음엔 보임
+        self.client.post(reverse('album:photo_consent'), {'consent': 'yes'})
+        self.assertTrue(self.client.session['ai_photo_consent'])
+        self.assertNotContains(self.client.get(up), 'class="ai-flow"')            # 고른 뒤엔 안 보임
+
+    def test_no_and_wrong_value(self):
+        url = reverse('album:photo_consent')
+        self.assertRedirects(self.client.post(url, {'consent': 'no'}), reverse('album:upload'))
+        self.assertIs(self.client.session['ai_photo_consent'], False)
+        self.client.post(url, {'consent': 'maybe'})                                 # 이상한 값은 무시
+        self.assertIs(self.client.session['ai_photo_consent'], False)
+        self.client.get(url)                                                         # GET 은 저장 안 함
+        self.assertIs(self.client.session['ai_photo_consent'], False)
+
 # ── 6) 휴지통 자동 삭제 명령 (12/22 · 보관 30일) ─────
 class PurgeTrashTests(TestCase):
     def test_dry_run_by_default(self):

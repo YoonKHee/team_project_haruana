@@ -206,7 +206,7 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
 #                Photo.objects.filter(public_id__in=g['keys']).update(photo_group=pg)
 #                if g['close']:     # 1 · 2등이 비슷 → 선정 이유 (7단계 · album/ml/reason.py)
 #                    from album.ml import reason
-#                    consent = child.family_group.ai_photo_consent        # ← models.py 에 칸 추가 필요 (직접)
+#                    consent = child.family_group.ai_photo_consent        # 12/24 models.py 에 칸 있음
 #                    one = lambda k: dict(g['scores'][k], key=k, data=by_key[k].image.path,
 #                                         review_status=by_key[k].review_status,    # 꼭 넣기: 통과한 사진만 · 목욕(exposure)은
 #                                         review_reason=by_key[k].review_reason)    #   동의해도 밖으로 안 보냄 (reason.can_send)
@@ -214,8 +214,8 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
 #                    pg.best_photo = by_key[r['best']]; pg.best_reason = r['reason']; pg.save()
 #      뒤에서 돌리는 방법: 처음엔 threading.Thread(target=…, daemon=True).start() 로 간단히 (서버가 꺼지면 멈춤)
 #                         → 남은 'checking' 사진은 관리 명령으로 다시 돌리기 (설계 미정)
-#   5) need_consent: not child.family_group.ai_photo_consent (12/24: FamilyGroup.ai_photo_consent 칸 · models.py 직접 추가)
-#      동의 카드에서 켜면 → ai_photo_consent=True, ai_photo_consent_at=timezone.now() (그룹 주인 · 부모만)
+#   5) need_consent: child.family_group.ai_photo_consent_at is None  (한 번도 안 고른 부모만 · 거절도 다시 안 물음)
+#      저장은 photo_consent 의 ✍ (그룹 주인 · 부모만)
 #   6) 진행 상태(states)는 실제로는 브라우저 JS 가 올리면서 바꿈 (지금 예시 값)
 def photo_upload(request):
 
@@ -234,7 +234,8 @@ def photo_upload(request):
         'done_count': done_count,
         'fail_count': fail_count,
         'percent': done_count * 100 // total,   # 진행 막대 길이 (%)
-        'need_consent': True,    # 사진 검사 동의 전이면 True → 동의 카드가 보임
+        # 베스트 컷 이유 AI 동의를 아직 안 골랐으면 True → 동의 카드 (지금은 세션 임시 저장 · photo_consent)
+        'need_consent': 'ai_photo_consent' not in request.session,
         'is_parent': True,       # 부모만 공개 범위 칩이 보임 (가족은 자기 그룹으로 자동)
         'sides': SIDES,
         # 다 올린 뒤 갈 날짜별 보기 (예시: 사진 있는 가장 최근 날 → 실제는 오늘)
@@ -242,6 +243,25 @@ def photo_upload(request):
                         for d in days if date(y, m, d) <= date.today()).isoformat(),
     }
     return render_page(request, 'album/photo_upload.html', context)
+
+
+# ─────────────────────────────────────────────
+# A02 베스트 컷 이유 AI 동의 (주소: /album/upload/consent/ · POST 만)
+# 동의 카드의 '좋아요' / '괜찮아요' → 저장 → 사진 담기로 돌아감
+# ✍ 직접 쓸 부분 (모델 연결 후)
+#   1) 그룹 주인(부모)만: group = child.family_group · if group.owner != member: 403
+#   2) 세션 대신 DB 에 저장 (12/24 models.py 에 칸 넣음):
+#        group.ai_photo_consent = (choice == 'yes')
+#        group.ai_photo_consent_at = timezone.now()            # 동의 · 거절한 때 (거절도 '물어봤음' 기록)
+#        group.save(update_fields=['ai_photo_consent', 'ai_photo_consent_at'])
+#   3) photo_upload 의 need_consent → group.ai_photo_consent_at is None (한 번도 안 고름)
+#   4) 사진 올릴 때 reason.best_reason(..., consent=group.ai_photo_consent)
+def photo_consent(request):
+    if request.method == 'POST':
+        choice = request.POST.get('consent')
+        if choice in ('yes', 'no'):
+            request.session['ai_photo_consent'] = (choice == 'yes')     # 지금은 화면 확인용 임시 저장
+    return redirect('album:upload')
 
 
 # ─────────────────────────────────────────────

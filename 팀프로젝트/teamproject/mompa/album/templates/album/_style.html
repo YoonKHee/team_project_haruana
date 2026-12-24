@@ -223,24 +223,74 @@
    A02 사진 담기
    ───────────────────────────────────────────── */
 
-/* ⑥ 사진 검사 동의 (처음 한 번만) */
-.consent {
-  padding: 18px 20px;
-  background: var(--soft-green);
-  border: 1px solid var(--sage);
-  border-radius: 12px;
+/* ⑥ 베스트 컷 이유 AI 도움 동의 (12/24 시안 5 · 흐름형 · 앨범색 → 알레르기색 그라데이션) */
+.ai-flow {
+  padding: 22px 24px;
+  border: 2px solid transparent;
+  border-radius: 13px;
+  background-image: linear-gradient(#fff, #fff), linear-gradient(135deg, #A16E86, #507D99);
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  word-break: keep-all;              /* 단어 중간에서 줄이 바뀌지 않게 */
 }
-.consent .label {
-  margin: 0;
-  font-family: var(--font-title);
-  font-weight: 700;
-  font-size: 14px;
-  color: var(--deep-green);
+.ai-flow svg { width: 20px; height: 20px; flex: none; }
+.ai-flow-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ai-flow-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 12px; border-radius: 999px;
+  background: linear-gradient(135deg, #A16E86, #507D99);
+  color: #fff; font-size: 14px; font-weight: 700;
 }
-.consent h3 { margin: 4px 0 6px; font-family: var(--font-title); font-size: 18px; }
-.consent p { margin: 0; line-height: 1.6; }
-.consent .actions { display: flex; gap: 10px; margin: 12px 0 8px; }
-.consent small { color: var(--gray-green); font-size: 14px; }
+.ai-flow-badge svg { width: 18px; height: 18px; }
+.ai-flow-once { font-size: 13px; color: #60665E; }
+.ai-flow h3 { margin: 12px 0 16px; font-size: 21px; line-height: 1.4; color: #151715; }
+.ai-flow h3 em {
+  font-style: normal;
+  background: linear-gradient(90deg, #A16E86, #507D99);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.ai-flow-steps {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: 1fr 32px 1fr 32px 1fr;
+}
+.ai-flow-steps li:not(.ai-flow-arrow) {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 14px; border-radius: 12px;
+  background: #F7F7F1; border: 1px solid #E0E4DB;
+}
+.ai-flow-steps li.ai-flow-ai { background: linear-gradient(135deg, #F6E5EC, #E5EFF7); border-color: #E7D6DF; }
+.ai-flow-arrow { display: grid; place-items: center; color: #A16E86; }
+.ai-flow-ico {
+  width: 36px; height: 36px; margin-bottom: 4px;
+  display: grid; place-items: center;
+  border-radius: 10px; background: #fff; border: 1px solid #E7D6DF; color: #A16E86;
+}
+.ai-flow-steps b { font-size: 16px; color: #151715; }
+.ai-flow-steps small { font-size: 14px; color: #60665E; }
+.ai-flow-steps .ai-flow-quote { color: #855A6E; font-weight: 600; }   /* 앨범색을 조금 진하게 (글자 대비 4.5:1 이상) */
+.ai-flow-bottom {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  margin-top: 16px; padding-top: 14px; border-top: 1px dashed #E0E4DB;
+}
+.ai-flow-bottom p { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: 15px; color: #60665E; }
+.ai-flow-bottom p svg { width: 18px; height: 18px; margin-top: 3px; color: #507D99; }
+.ai-flow-btns { display: flex; gap: 8px; flex: none; }
+.ai-flow-btns button {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 44px; padding: 0 20px; border-radius: 8px;
+  font-size: 16px; font-weight: 700; cursor: pointer;
+}
+.ai-flow-yes { background: linear-gradient(135deg, #A16E86, #507D99); color: #fff; border: 0; }
+.ai-flow-yes svg { width: 18px; height: 18px; }
+.ai-flow-no { background: #fff; color: #60665E; border: 1px solid #E0E4DB; }
+.ai-flow-foot { display: block; margin-top: 8px; text-align: right; font-size: 14px; color: #60665E; }
+.ai-flow-foot a { color: inherit; text-decoration: underline; }
+@media (max-width: 900px) {              /* 좁으면 3단계를 세로로 · 화살표는 아래 방향 */
+  .ai-flow-steps { grid-template-columns: 1fr; gap: 0; }
+  .ai-flow-arrow { height: 28px; transform: rotate(90deg); }
+  .ai-flow-bottom { flex-direction: column; align-items: stretch; }
+  .ai-flow-btns button { flex: 1; justify-content: center; }
+}
 
 /* ① 사진 고르기 (끌어 놓는 칸, 점선 테두리) */
 .dropzone {

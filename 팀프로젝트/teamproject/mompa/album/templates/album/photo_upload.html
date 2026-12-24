@@ -5,7 +5,7 @@
   A02 사진 담기
   - 지금은 views.py의 예시 데이터로 모양만 확인
   - 실제 업로드(파일 보내기 · 진행 표시)는 모델 연결 후 자바스크립트로 추가
-  - 사진 검사 동의 전에는 외부 AI로 보내지 않음 (ALB-004)
+  - 베스트 컷 이유 AI 동의 전에는 외부 AI(OpenAI)로 보내지 않음 (ALB-004 · 12/24 시안 5)
 {% endcomment %}
 
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
@@ -26,21 +26,42 @@
     </div>
   </div>
 
-  <!-- ⑥ 사진 검사 동의: 처음 한 번만 (동의 전이면 보임) -->
-  {% if need_consent %}
-    <div class="consent">
-      <p class="label">처음 한 번만 물어봐요</p>
-      <h3>사진 검사 동의</h3>
-      <p>
-        더 정확한 검사와 베스트 컷 고르기를 위해 <strong>위치를 지운 작은 사본(512px)</strong>만
-        외부 AI로 보내요. 원본은 보내지 않아요.
-      </p>
-      <div class="actions">
-        <button type="button" class="btn btn-primary btn-small">동의해요</button>
-        <button type="button" class="btn btn-outline btn-small">안 할래요</button>
+  <!-- ⑥ 베스트 컷 이유 AI 도움 동의 (12/24 시안 5 · 처음 한 번만 · 부모만 · 동의 전이면 보임)
+       동의하면 비슷한 사진 2장의 512px · 위치 정보 지운 사본만 OpenAI 로 (album/ml/reason.py)
+       안 해도 검사 · 묶기 · 베스트 컷은 모두 됨 (이유는 규칙 문장) -->
+  {% if need_consent and is_parent %}
+    <form method="post" action="{% url 'album:photo_consent' %}" class="ai-flow">
+      {% csrf_token %}
+      <div class="ai-flow-top">
+        <span class="ai-flow-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>맘빠 AI 도움</span>
+        <span class="ai-flow-once">처음 한 번만 물어봐요</span>
       </div>
-      <small>안 하면 우리 서버 안에서 얼굴 확인만 해요. 내 정보에서 언제든 바꿀 수 있어요.</small>
-    </div>
+      <h3>비슷한 사진이 많을 때, AI가 <em>더 잘 나온 한 장</em>을 고르고 이유를 한 줄로 알려 드려요</h3>
+      <ol class="ai-flow-steps">
+        <li>
+          <span class="ai-flow-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="13" rx="2"/><path d="M8 3h11a2 2 0 012 2v11"/></svg></span>
+          <b>비슷한 사진 2장</b><small>512px 작은 사본 · 위치 정보 지움</small>
+        </li>
+        <li class="ai-flow-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></li>
+        <li class="ai-flow-ai">
+          <span class="ai-flow-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
+          <b>OpenAI가 비교해 한 장 고름</b><small>초점 · 밝기 · 얼굴 방향</small>
+        </li>
+        <li class="ai-flow-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></li>
+        <li>
+          <span class="ai-flow-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 01-11.5 7.2L4 20l1-4.5A8 8 0 1121 12z"/></svg></span>
+          <b>이유 한 줄</b><small class="ai-flow-quote">“초점이 얼굴에 또렷하게 맞았어요” (예시)</small>
+        </li>
+      </ol>
+      <div class="ai-flow-bottom">
+        <p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>원본 · 아이 이름 · 목욕 사진은 보내지 않아요. 안 해도 검사 · 묶기 · 베스트 컷은 모두 돼요.</p>
+        <div class="ai-flow-btns">
+          <button type="submit" name="consent" value="no" class="ai-flow-no">괜찮아요</button>
+          <button type="submit" name="consent" value="yes" class="ai-flow-yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>좋아요</button>
+        </div>
+      </div>
+      <small class="ai-flow-foot"><a href="#" data-placeholder="내 정보(마이페이지)는 추후 연결돼요.">내 정보</a>에서 언제든 바꿀 수 있어요</small>
+    </form>
   {% endif %}
 
   <!-- 공개 범위: 이번에 올리는 사진 전체에 적용 (부모만 보임 · 가족은 자기 그룹으로 자동)

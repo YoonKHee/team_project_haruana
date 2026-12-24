@@ -32,6 +32,7 @@ import uuid
 from datetime import date, timedelta
 from unittest import mock
 
+from unittest import skipUnless
 from django.test import TestCase
 from django.urls import reverse
 
@@ -644,7 +645,7 @@ class MlReasonTests(TestCase):
     def test_no_consent_never_calls_api(self):
         from unittest import mock
         from album.ml import reason as R
-        with mock.patch.object(R, 'ask_claude') as ask:
+        with mock.patch.object(R, 'ask_gpt') as ask:
             r = R.best_reason(*self._two(), consent=False)
         ask.assert_not_called()                                         # 동의 없으면 밖으로 안 보냄
         self.assertEqual((r['best'], r['by']), ('a', 'rule'))
@@ -652,12 +653,12 @@ class MlReasonTests(TestCase):
     def test_consent_uses_ai_and_checks_words(self):
         from unittest import mock
         from album.ml import reason as R
-        with mock.patch.object(R, 'ask_claude', return_value={'pick': 2, 'reason': '눈을 뜨고 웃는 순간이에요'}):
+        with mock.patch.object(R, 'ask_gpt', return_value={'pick': 2, 'reason': '눈을 뜨고 웃는 순간이에요'}):
             r = R.best_reason(*self._two(), consent=True)
         self.assertEqual((r['best'], r['reason'], r['by']), ('b', '눈을 뜨고 웃는 순간이에요', 'ai'))
-        with mock.patch.object(R, 'ask_claude', return_value={'pick': 1, 'reason': '가장 예쁘게 나왔어요'}):
+        with mock.patch.object(R, 'ask_gpt', return_value={'pick': 1, 'reason': '가장 예쁘게 나왔어요'}):
             self.assertEqual(R.best_reason(*self._two(), consent=True)['by'], 'rule')   # 외모 평가 말 → 규칙
-        with mock.patch.object(R, 'ask_claude', return_value=None):
+        with mock.patch.object(R, 'ask_gpt', return_value=None):
             self.assertEqual(R.best_reason(*self._two(), consent=True)['by'], 'rule')   # 실패 → 규칙
         for bad in ('예뻐요', '귀여운 표정이에요', '이쁜 순간'):
             self.assertIsNone(R._ok(bad))
@@ -670,7 +671,7 @@ class MlReasonTests(TestCase):
         for extra in ({'review_status': 'flagged', 'review_reason': 'exposure'},     # A08 목욕
                       {'review_status': 'pass', 'review_reason': 'exposure'},        # 부모가 공유한 목욕 사진도
                       {'review_status': 'checking', 'review_reason': ''}):           # 검사 중
-            with mock.patch.object(R, 'ask_claude') as ask:
+            with mock.patch.object(R, 'ask_gpt') as ask:
                 r = R.best_reason(dict(best, **extra), second, consent=True)
             ask.assert_not_called()
             self.assertEqual(r['by'], 'rule')
@@ -685,5 +686,57 @@ class MlReasonTests(TestCase):
         ex[0x8825] = {1: 'N', 2: (37.0, 33.0, 0.0)}
         Image.new('RGB', (2000, 1500), (200, 180, 160)).save(buf, 'JPEG', exif=ex)
         block = R._image_block(buf.getvalue())
-        with Image.open(BytesIO(base64.b64decode(block['source']['data']))) as im:
+        with Image.open(BytesIO(base64.b64decode(block['image_url']['url'].split(',', 1)[1]))) as im:
             self.assertEqual((max(im.size), len(im.getexif())), (512, 0))   # 512px · GPS 없음
+
+
+try:
+    import openai as _openai     # 선택 패키지 (requirements-ai.txt) · 없는 PC 에서는 아래 시험 건너뜀
+except ImportError:
+    _openai = None
+
+
+@skipUnless(_openai, 'openai 패키지 없음')
+class LlmTests(TestCase):
+    """12/24 외부 AI 를 GPT 로 (album/llm.py) · 진짜 OpenAI 는 부르지 않음 (가짜 클라이언트)"""
+
+    def _fake(self, content='{"pick": 2, "reason": "눈을 떴어요"}', finish='stop', refusal=None):
+        from types import SimpleNamespace as NS
+        sent = {}
+
+        class Fake:
+            def __init__(self, **kw):
+                self.chat = NS(completions=NS(create=self.create))
+
+            def create(self, **kw):
+                sent.update(kw)
+                return NS(choices=[NS(finish_reason=finish, message=NS(content=content, refusal=refusal))])
+        return Fake, sent
+
+    def test_ask_json_and_reason(self):
+        from unittest import mock
+        import openai
+        from album import llm
+        from album.ml import reason as R
+        Fake, sent = self._fake()
+        with mock.patch.object(openai, 'OpenAI', Fake):
+            self.assertIsNone(R.ask_gpt(b'x', b'y'))                  # 깨진 사진 → 보내지 않고 None
+            from PIL import Image
+            from io import BytesIO
+            buf = BytesIO()
+            Image.new('RGB', (900, 600), (100, 120, 140)).save(buf, 'JPEG')
+            got = R.ask_gpt(buf.getvalue(), buf.getvalue())
+        self.assertEqual(got, {'pick': 2, 'reason': '눈을 떴어요'})
+        self.assertEqual(sent['model'], llm.model_name())
+        parts = sent['messages'][1]['content']
+        self.assertEqual(sum(p['type'] == 'image_url' for p in parts), 2)          # 사진은 2장만
+        self.assertTrue(parts[1]['image_url']['url'].startswith('data:image/jpeg;base64,'))
+
+    def test_refusal_or_cut_gives_none(self):
+        from unittest import mock
+        import openai
+        from album import llm
+        for kw in ({'refusal': '못 해요'}, {'finish': 'length'}, {'content': '그냥 글'}):
+            Fake, _ = self._fake(**kw)
+            with mock.patch.object(openai, 'OpenAI', Fake):
+                self.assertIsNone(llm.ask_json('s', 'u', {}, 'n'))

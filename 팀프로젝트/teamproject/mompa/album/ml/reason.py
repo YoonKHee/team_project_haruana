@@ -2,8 +2,8 @@
 
 큰 그림
   1 · 2등 점수가 비슷한 묶음(close=True)만: 왜 이 사진인지 한 줄 → PhotoGroup.best_reason
-  - 동의한 가족 (FamilyGroup.ai_photo_consent=True): 1 · 2등 사진 2장의 512px · EXIF 없는 사본만 Claude 에 보냄
-    → Claude 가 둘 중 더 잘 나온 사진과 이유를 고름 (점수가 비슷하니 마지막 판단을 맡김)
+  - 동의한 가족 (FamilyGroup.ai_photo_consent=True): 1 · 2등 사진 2장의 512px · EXIF 없는 사본만 GPT(album/llm.py)에 보냄
+    → GPT 가 둘 중 더 잘 나온 사진과 이유를 고름 (점수가 비슷하니 마지막 판단을 맡김)
   - 동의 안 함 · 키 없음 · 패키지 없음 · 실패 · 거절 → 점수 차이로 규칙 문장 (로컬 · 밖으로 안 나감)
 
 보내는 것 / 안 보내는 것 (CLAUDE.md 보안 규칙)
@@ -19,7 +19,6 @@ from . import bestcut, pipeline
 
 logger = logging.getLogger(__name__)
 
-REASON_MODEL = 'claude-opus-5-5'
 REASON_MAX = 40             # 한 줄 (글자 수)
 SIDE = 512                  # 보내는 사본 크기 (규칙: 512px)
 BANNED = ('예쁘', '예뻐', '예쁜', '이쁘', '이뻐', '이쁜', '못생', '귀엽', '귀여', '잘생', '뚱뚱',
@@ -57,47 +56,25 @@ def rule_reason(best, second):
 
 
 def _image_block(data):
-    return {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg',
-                                        'data': base64.b64encode(pipeline.clean_copy(data, SIDE)).decode()}}
+    """사진 → 512px · EXIF 없는 사본 → GPT 메시지 칸"""
+    from album import llm
+    return llm.image_part(base64.b64encode(pipeline.clean_copy(data, SIDE)).decode())
 
 
-def ask_claude(best_data, second_data):
+def ask_gpt(best_data, second_data):
     """사진 2장(원본 bytes 또는 경로 → 여기서 512px · EXIF 없는 사본으로 바꿔 보냄) → {'pick': 1|2, 'reason'} 또는 None"""
-    try:
-        import anthropic
-    except ImportError:
-        logger.info('anthropic 패키지 없음 → 규칙 문장')
-        return None
+    from album import llm
     try:
         best_data, second_data = [d if isinstance(d, (bytes, bytearray)) else Path(d).read_bytes()
                                   for d in (best_data, second_data)]
-        client = anthropic.Anthropic(timeout=30.0, max_retries=1)
-        response = client.beta.messages.create(
-            model=REASON_MODEL,
-            max_tokens=1000,
-            system=SYSTEM_PROMPT,
-            messages=[{'role': 'user', 'content': [
-                {'type': 'text', 'text': '1번 사진'}, _image_block(best_data),
-                {'type': 'text', 'text': '2번 사진'}, _image_block(second_data),
-                {'type': 'text', 'text': '두 사진 중 더 잘 나온 사진의 번호와 이유를 알려 주세요.'},
-            ]}],
-            output_config={'effort': 'low', 'format': {'type': 'json_schema', 'schema': SCHEMA}},
-            betas=['server-side-fallback-2026-07-01'],
-            fallbacks='default',     # 정책상 거절되면 서버가 다른 모델로 한 번 더
-        )
-    except Exception as e:      # 연결 실패 · API 오류 · 키 없음 등
-        logger.warning('선정 이유: %s → 규칙 문장', type(e).__name__)
+        content = [{'type': 'text', 'text': '1번 사진'}, _image_block(best_data),
+                   {'type': 'text', 'text': '2번 사진'}, _image_block(second_data),
+                   {'type': 'text', 'text': '두 사진 중 더 잘 나온 사진의 번호와 이유를 알려 주세요.'}]
+    except Exception as e:
+        logger.warning('선정 이유: 사진 읽기 %s → 규칙 문장', type(e).__name__)
         return None
-    if response.stop_reason != 'end_turn':      # refusal(거절) · max_tokens(잘림)
-        logger.warning('선정 이유: stop_reason=%s → 규칙 문장', response.stop_reason)
-        return None
-    import json
-    text = next((b.text for b in response.content if b.type == 'text'), '')
-    try:
-        got = json.loads(text)
-    except ValueError:
-        return None
-    return got if got.get('pick') in (1, 2) and isinstance(got.get('reason'), str) else None
+    got = llm.ask_json(SYSTEM_PROMPT, content, SCHEMA, 'best_reason', tag='선정 이유')
+    return got if got and got.get('pick') in (1, 2) and isinstance(got.get('reason'), str) else None
 
 
 def _ok(text):
@@ -118,7 +95,7 @@ def best_reason(best, second, consent):
                      'review_status', 'review_reason'(DB 사진이면 꼭 넣기)}
     → {'best': key, 'reason': 문장, 'by': 'ai' | 'rule'} · 동의 + 두 장 모두 can_send 일 때만 밖으로 보냄"""
     if consent and can_send(best) and can_send(second):
-        got = ask_claude(best['data'], second['data'])
+        got = ask_gpt(best['data'], second['data'])
         if got and _ok(got['reason']):
             return {'best': (best if got['pick'] == 1 else second)['key'], 'reason': _ok(got['reason']), 'by': 'ai'}
     return {'best': best['key'], 'reason': rule_reason(best, second), 'by': 'rule'}

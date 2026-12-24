@@ -11,7 +11,7 @@
                                                                  ← 특징 종류별로 표 (방법 A 비교)
     python manage.py ml_check 사진폴더 --groups --brief --answer auto   ← 파일 이름으로 정답 읽기 (아래 규칙)
     python manage.py ml_check 사진폴더 --groups --brief --reason        ← 비슷한 묶음의 선정 이유 (규칙 문장)
-    python manage.py ml_check 사진폴더 --groups --brief --reason --ai   ← Claude 로 (AI 생성 사진만 · 512px 사본 2장씩 보냄)
+    python manage.py ml_check 사진폴더 --groups --brief --reason --ai   ← GPT 로 (AI 생성 사진만 · 512px 사본 2장씩 보냄)
 
 파일 이름 규칙 (--answer auto)
     묶음01_1.png  묶음01_2.png      ← 밑줄 앞이 같으면 같은 묶음
@@ -80,7 +80,7 @@ class Command(BaseCommand):
                             help='특징 종류 쉼표로: full(사진 전체 CNN) · crop(아기 부분 CNN) · color(옷 색) · crop+color')
         parser.add_argument('--wcolor', type=float, default=B.W_COLOR, help=f'crop+color 의 옷 색 비율 (기본 {B.W_COLOR})')
         parser.add_argument('--reason', action='store_true', help='1 · 2등이 비슷한 묶음의 선정 이유 (7단계)')
-        parser.add_argument('--ai', action='store_true', help='--reason 을 Claude 로 (AI 생성 · 동의한 사진만!)')
+        parser.add_argument('--ai', action='store_true', help='--reason 을 GPT 로 (AI 생성 · 동의한 사진만!)')
         parser.add_argument('--kmeans', type=int, default=0, help='비교용 KMeans 묶음 수 (0 = 안 함)')
 
     def handle(self, folder, blur, dark, similar, groups, brief, method, thresh, eps, sweep, answer, kmeans, feature, wcolor, reason, ai, **_):
@@ -186,7 +186,7 @@ class Command(BaseCommand):
 
     def _reasons(self, info, gs, ai):
         by = {m['key']: m for m in info}
-        self.stdout.write(f'\n선정 이유 (1 · 2등이 비슷한 묶음만 · {"Claude (512px 사본 2장)" if ai else "규칙 문장 (로컬)"})')
+        self.stdout.write(f'\n선정 이유 (1 · 2등이 비슷한 묶음만 · {"GPT (512px 사본 2장)" if ai else "규칙 문장 (로컬)"})')
         for n, g in enumerate(gs, 1):
             r = B.pick_best([by[k] for k in g])
             if not r['close']:

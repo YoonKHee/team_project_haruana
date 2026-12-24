@@ -1,7 +1,7 @@
 """오늘의 신문 AI 초안 (A06 '초안 만들기' 버튼)
 
 큰 그림
-  그날 기록(글자만) → 외부 AI(Claude API)가 헤드라인 · 본문 · 사진 설명을 씀 → 부모가 고친 뒤 저장
+  그날 기록(글자만) → 외부 AI(OpenAI GPT · album/llm.py)가 헤드라인 · 본문 · 사진 설명을 씀 → 부모가 고친 뒤 저장
   키가 없거나 · 패키지가 없거나 · 호출이 실패하면 → 문장 틀(template_draft)로 만듦 (화면은 늘 돌아감)
 
 보내는 것 / 안 보내는 것 (CLAUDE.md 보안 규칙)
@@ -10,14 +10,10 @@
 
 설치 · 키 (키는 채팅 · git 에 절대 넣지 않기)
   pip install -r requirements-ai.txt
-  ant auth login          # 또는 PC 환경 변수 ANTHROPIC_API_KEY (.env 는 .gitignore 에 있음)
+  PC 환경 변수 OPENAI_API_KEY (그 PowerShell 창에서만 · .env 는 .gitignore 에 있음)
 """
 import json
-import logging
 
-logger = logging.getLogger(__name__)
-
-DRAFT_MODEL = 'claude-opus-5-5'
 NAME_MARK = '○○'          # 아이 이름 대신 보내는 표시
 HEADLINE_MAX = 40         # A06 헤드라인 입력칸 maxlength 와 같게
 BODY_MAX_PARAS = 3
@@ -80,46 +76,11 @@ def clean(draft, child_name):
 
 
 def ai_draft(facts):
-    """Claude API 로 초안 만들기 → dict 또는 None (None 이면 문장 틀로)"""
-    try:
-        import anthropic      # 패키지가 없어도 사이트는 돌아가게 여기서 불러옴
-    except ImportError:
-        logger.info('anthropic 패키지 없음 → 문장 틀로 초안')
-        return None
-
-    try:
-        # 키: ANTHROPIC_API_KEY 환경 변수 또는 `ant auth login` 프로필을 SDK 가 알아서 찾음
-        client = anthropic.Anthropic(timeout=30.0, max_retries=1)   # 버튼 누르고 기다리는 화면이라 짧게
-        response = client.beta.messages.create(
-            model=DRAFT_MODEL,
-            max_tokens=2000,
-            system=SYSTEM_PROMPT,
-            messages=[{'role': 'user', 'content':
-                       '오늘의 기록입니다. 신문 초안을 써 주세요.\n'
-                       + json.dumps(facts, ensure_ascii=False, indent=1)}],
-            output_config={'effort': 'low',            # 짧은 글이라 낮게 (빠르고 저렴)
-                           'format': {'type': 'json_schema', 'schema': DRAFT_SCHEMA}},
-            betas=['server-side-fallback-2026-07-01'],
-            fallbacks='default',     # 정책상 거절되면 서버가 다른 모델로 한 번 더 씀
-        )
-    except anthropic.APIConnectionError:
-        logger.warning('AI 초안: 인터넷 연결 실패 → 문장 틀')
-        return None
-    except anthropic.APIStatusError as e:
-        logger.warning('AI 초안: API 오류 %s → 문장 틀', e.status_code)
-        return None
-    except Exception as e:   # 키 없음(인증 정보를 못 찾음) 등
-        logger.warning('AI 초안: %s → 문장 틀', type(e).__name__)
-        return None
-
-    if response.stop_reason != 'end_turn':      # refusal(거절) · max_tokens(잘림)
-        logger.warning('AI 초안: stop_reason=%s → 문장 틀', response.stop_reason)
-        return None
-    text = next((b.text for b in response.content if b.type == 'text'), '')
-    try:
-        return json.loads(text)
-    except ValueError:
-        return None
+    """GPT 로 초안 만들기 → dict 또는 None (None 이면 문장 틀로)"""
+    from . import llm
+    return llm.ask_json(SYSTEM_PROMPT,
+                        '오늘의 기록입니다. 신문 초안을 써 주세요.\n' + json.dumps(facts, ensure_ascii=False, indent=1),
+                        DRAFT_SCHEMA, 'news_draft', tag='AI 초안')
 
 
 def template_draft(facts):

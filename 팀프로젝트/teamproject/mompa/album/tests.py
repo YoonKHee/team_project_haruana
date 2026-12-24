@@ -499,3 +499,28 @@ class MlBestCutTests(TestCase):
         buf = BytesIO()
         Image.new('RGB', (8, 8)).save(buf, 'JPEG', exif=ex)
         self.assertEqual(Q.taken_at(buf.getvalue()).minute, 5)
+
+    def test_auto_answer(self):
+        from album.management.commands.ml_check import auto_answer
+        ans, bad = auto_answer(['묶음01_1', '묶음01_2', '묶음01_3_흐림', '묶음02_1', '혼자_거실', '4cb621b4cc6434ca', 'IMG_1', 'IMG_2'])
+        self.assertEqual(ans, [['묶음01_1', '묶음01_2', '묶음01_3_흐림']])   # 1장뿐인 묶음02 · 혼자 · 밑줄 없음은 빠짐
+        self.assertEqual(bad, {'묶음01_3_흐림'})
+
+    def test_crop_and_color(self):
+        # 12/24 방법 A: 얼굴 기준으로 자르기 · 옷 색이 같으면 거리 0 · 다르면 멂
+        import numpy as np
+        from album.ml import bestcut as B
+        img = np.zeros((400, 300, 3), np.uint8)
+        img[200:, :] = (0, 0, 255)                                    # 아래쪽 = 빨간 옷
+        face = {'box': (125, 100, 50, 50), 'conf': 0.9}
+        self.assertEqual(B.baby_crop(img, None).shape, img.shape)     # 얼굴 없으면 전체
+        clothes = B.baby_crop(img, face, B.CLOTHES_BOX)
+        self.assertEqual(clothes.shape[:2], (125, 125))               # 얼굴 1배 아래부터 2.5배 · 양옆 0.75배
+        red = B.color_feat(clothes)
+        blue = img.copy(); blue[200:, :] = (255, 0, 0)
+        self.assertAlmostEqual(float(red @ red), 1.0, places=5)
+        self.assertLess(float(red @ B.color_feat(B.baby_crop(blue, face, B.CLOTHES_BOX))), 0.5)
+        feats = B.make_features(img, face, ['color'])
+        self.assertEqual(set(feats), {'color'})                       # CNN 은 필요할 때만 계산
+        items = B.use_feature([{'key': 'a', 'dhash': '0' * 16, 'feats': feats}], 'color')
+        self.assertIsNone(items[0]['feat'])

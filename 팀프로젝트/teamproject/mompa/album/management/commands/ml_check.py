@@ -7,6 +7,14 @@
     python manage.py ml_check 사진폴더 --brief --sweep 0.1,0.15,0.2,0.25,0.3 --answer album/ml/answers/bestcut_42.txt
                                                                  ← 기준값별 묶음 수 · 정답과 비교 점수 한 줄씩
     python manage.py ml_check 사진폴더 --groups --method dbscan --eps 0.2 --kmeans 10   ← 비교 실험
+    python manage.py ml_check 사진폴더 --brief --sweep 0.1,0.15,0.2 --feature full,crop,color,crop+color --answer auto
+                                                                 ← 특징 종류별로 표 (방법 A 비교)
+    python manage.py ml_check 사진폴더 --groups --brief --answer auto   ← 파일 이름으로 정답 읽기 (아래 규칙)
+
+파일 이름 규칙 (--answer auto)
+    묶음01_1.png  묶음01_2.png      ← 밑줄 앞이 같으면 같은 묶음
+    묶음01_3_흐림.png               ← 세 번째 칸이 있으면 '못 나온 컷' (베스트로 고르면 알려 줌)
+    혼자_거실.png · 밑줄 없는 이름   ← 혼자인 사진
 
 - 결과를 보고 quality.py(BLUR_LIMIT · SIMILAR_LIMIT) · bestcut.py(THRESH) 를 직접 정하기
   (실험한 값 · 결과를 docs 에 표로 남기면 '직접 한 흔적')
@@ -26,6 +34,19 @@ EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.bmp'}
 def short(name):
     """화면 · 정답 파일용 짧은 이름 (AI 생성 파일 앞부분 · 확장자 뺌)"""
     return Path(name).stem.replace('Gemini_Generated_Image_', '')
+
+
+def auto_answer(keys):
+    """파일 이름 규칙으로 정답 묶음 · 못 나온 컷 → (묶음 목록, 못 나온 컷 set)"""
+    groups, bad = {}, set()
+    for k in keys:
+        parts = k.split('_')
+        if len(parts) < 2 or not parts[0].startswith('묶음'):    # IMG_1234 같은 이름은 혼자인 사진으로
+            continue
+        groups.setdefault(parts[0], []).append(k)
+        if len(parts) >= 3:
+            bad.add(k)
+    return [g for g in groups.values() if len(g) > 1], bad
 
 
 def read_answer(path):
@@ -52,16 +73,26 @@ class Command(BaseCommand):
         parser.add_argument('--eps', type=float, default=B.EPS, help=f'dbscan 기준 (기본 {B.EPS})')
         parser.add_argument('--sweep', default='', help='기준값 여러 개를 쉼표로 (예: 0.1,0.2,0.3) → 한 줄씩 비교')
         parser.add_argument('--answer', default='', help='정답 묶음 파일 (예: album/ml/answers/bestcut_42.txt)')
+        parser.add_argument('--feature', default='full',
+                            help='특징 종류 쉼표로: full(사진 전체 CNN) · crop(아기 부분 CNN) · color(옷 색) · crop+color')
+        parser.add_argument('--wcolor', type=float, default=B.W_COLOR, help=f'crop+color 의 옷 색 비율 (기본 {B.W_COLOR})')
         parser.add_argument('--kmeans', type=int, default=0, help='비교용 KMeans 묶음 수 (0 = 안 함)')
 
-    def handle(self, folder, blur, dark, similar, groups, brief, method, thresh, eps, sweep, answer, kmeans, **_):
+    def handle(self, folder, blur, dark, similar, groups, brief, method, thresh, eps, sweep, answer, kmeans, feature, wcolor, **_):
         files = sorted(p for p in Path(folder).iterdir() if p.suffix.lower() in EXTS) if Path(folder).is_dir() else []
         if not files:
             raise CommandError(f'사진이 없어요: {folder}')
         groups = groups or bool(sweep)
+        kinds = [k.strip() for k in feature.split(',') if k.strip()]
+        ok = {'full', 'crop', 'color', 'crop+color', 'full+color'}
+        if not kinds or set(kinds) - ok:
+            raise CommandError(f'--feature 는 {", ".join(sorted(ok))} 중에서 골라 주세요')
+        if not 0 <= wcolor <= 1:
+            raise CommandError('--wcolor 는 0~1 사이로 넣어 주세요')
+        B.W_COLOR = wcolor
         try:                                   # 입력 오류는 사진을 읽기 전에 알려 주기
             values = [float(x) for x in sweep.split(',') if x.strip()]
-            ans = read_answer(answer) if answer else None
+            ans = read_answer(answer) if answer and answer != 'auto' else None
         except (ValueError, OSError) as e:
             raise CommandError(f'--sweep 숫자나 --answer 파일을 확인해 주세요: {e}')
         rows, info = [], []
@@ -81,24 +112,31 @@ class Command(BaseCommand):
             rows.append((p.name, h))
             if groups:
                 info.append({'key': short(p.name), 'dhash': h, 'sharpness': s, 'brightness': b,
-                             'face_score': fa['face_score'], 'feat': B.embed(img), 'taken_at': Q.taken_at(p)})
+                             'face_score': fa['face_score'], 'feats': B.make_features(img, fa['best'], kinds), 'taken_at': Q.taken_at(p)})
         if not brief:
             self._pairs(rows, similar)
         if not groups:
             return
+        bad = set()
+        if answer == 'auto':
+            ans, bad = auto_answer([m['key'] for m in info])
+            self.stdout.write(f'정답 (파일 이름): 묶음 {len(ans)}개 · 못 나온 컷 {len(bad)}장')
         cnn = B.cnn_available()
         timed = sum(1 for m in info if m['taken_at'])
         self.stdout.write(f'CNN 특징: {"있음" if cnn else "없음 (torch · torchvision 설치하면 2차 묶기)"} · '
                           f'찍은 시간 있는 사진 {timed}/{len(info)}장 (없으면 시간 나누기 안 함)')
         if sweep:
-            self.stdout.write(f'\n기준값 비교 ({method})')
-            for v in values:
-                gs = B.group_photos(info, method=method, thresh=v, eps=v, similar=similar)
-                self.stdout.write(f'  {v:.2f} → 묶음 {len(gs):2d}개 (혼자 {sum(len(g) == 1 for g in gs):2d}) ' + self._score(gs, ans))
+            for kind in kinds:
+                data = B.use_feature(info, kind)
+                self.stdout.write(f'\n기준값 비교 ({method} · 특징 {kind}' + (f' · 옷 색 {wcolor}' if '+' in kind else '') + ')')
+                for v in values:
+                    gs = B.group_photos(data, method=method, thresh=v, eps=v, similar=similar)
+                    self.stdout.write(f'  {v:.2f} → 묶음 {len(gs):2d}개 (혼자 {sum(len(g) == 1 for g in gs):2d}) ' + self._score(gs, ans))
             return
+        info = B.use_feature(info, kinds[0])
         gs = B.group_photos(info, method=method, thresh=thresh, eps=eps, similar=similar)
-        self._groups(info, gs, method, thresh if method == 'average' else eps, ans)
-        if kmeans and cnn:
+        self._groups(info, gs, method, thresh if method == 'average' else eps, ans, bad)
+        if kmeans and cnn and any(m.get('feat') is not None for m in info):
             km = B.kmeans_groups(info, kmeans)
             self.stdout.write(f'\n비교: KMeans k={kmeans} (묶음 수를 미리 정함 · 혼자인 사진도 억지로 어딘가에 넣음) ' + self._score(km, ans))
             for n, g in enumerate(km, 1):
@@ -122,13 +160,19 @@ class Command(BaseCommand):
         if near:
             self.stdout.write('아깝게 빠진 짝 (기준을 올리면 묶임): ' + ' · '.join(f'{d} {a}↔{b}' for a, b, d in near))
 
-    def _groups(self, info, gs, method, value, ans):
+    def _groups(self, info, gs, method, value, ans, bad=()):
         self.stdout.write(f'\n묶음 · 베스트 컷 ({method} {value}) ' + self._score(gs, ans))
         by = {m['key']: m for m in info}
+        miss = 0
         for n, g in enumerate(gs, 1):
             r = B.pick_best([by[k] for k in g])
             mark = ' (1 · 2등 비슷 → 선정 이유 후보)' if r['close'] else ''
+            if r['best'] in bad and len(g) > 1:
+                miss += 1
+                mark += ' ⚠ 못 나온 컷을 고름'
             others = ', '.join(sorted((k for k in g if k != r['best']), key=lambda k: -r['scores'][k]))
             self.stdout.write(f'[{n}] {len(g)}장 · 베스트 {r["best"]} {r["scores"][r["best"]]:.2f}{mark}'
                               + (f'  / 다른 컷: {others}' if others else ''))
         self.stdout.write(f'→ {len(info)}장 → 묶음 {len(gs)}개 (혼자인 사진 {sum(len(g) == 1 for g in gs)}개)')
+        if bad:
+            self.stdout.write(f'→ 베스트 컷으로 못 나온 컷을 고른 묶음: {miss}개 (0 이 목표)')

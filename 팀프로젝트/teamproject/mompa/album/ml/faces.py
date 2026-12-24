@@ -105,9 +105,14 @@ def face_score(img, faces=None):
     return round(max(_one(img, f) for f in faces), 3)
 
 
+def best_face(img, faces):
+    """점수가 가장 높은 얼굴 (없으면 None) · 베스트 컷 · 아기 부분 자르기에 씀"""
+    return max(faces, key=lambda f: _one(img, f)) if faces else None
+
+
 def analyze(img):
-    """한 번에: {'detector', 'faces': 수, 'face_score', 'no_face'}"""
+    """한 번에: {'detector', 'faces': 수, 'face_score', 'no_face', 'best': 가장 좋은 얼굴 또는 None}"""
     faces = find_faces(img)
     use = detector_name()
-    return {'detector': use, 'faces': len(faces),
+    return {'detector': use, 'faces': len(faces), 'best': best_face(img, faces),
             'face_score': face_score(img, faces), 'no_face': use != 'none' and not faces}   # 검출기가 없으면 '얼굴 없음'으로 거르지 않음

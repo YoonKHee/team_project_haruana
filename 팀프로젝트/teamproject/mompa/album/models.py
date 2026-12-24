@@ -90,6 +90,10 @@ class FamilyGroup(models.Model):
         related_name= 'owner_groups',
     )
 
+        # 사진 AI 검사 동의 (베스트 컷 선정 이유 · 통과한 사진 2장 512px 사본을 Claude 로 · 12/24)
+    ai_photo_consent = models.BooleanField(default=False)
+    ai_photo_consent_at = models.DateTimeField(null=True, blank=True)
+
     # 그룹 이름 (A07 가족 참여 화면에 표시)
     name = models.CharField(max_length=50) # 예 : 하늘이네 가족
 

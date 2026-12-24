@@ -964,3 +964,11 @@ class BestMomentsTests(TestCase):
         r = self.client.get(reverse('album:best_moments') + '?order=eat')                     # GET 은 저장 안 함
         self.assertRedirects(r, reverse('album:calendar'), fetch_redirect_response=False)
         self.assertNotIn('best_moments', self.client.session)
+
+    def test_pick_best_passes_moments(self):
+        from album.ml import bestcut as B, detail as D
+        cry = {'face_sharp': 1.0, 'face_bright': .9, 'face_clear': 1, 'not_cut': 1, 'smile': 0, 'calm': .05, 'expressive': .95, 'eyes_open': .1, 'look_cam': .5, 'frontal': .8}
+        joy = {'face_sharp': .9, 'face_bright': .9, 'face_clear': 1, 'not_cut': 1, 'smile': .9, 'calm': 1, 'expressive': .3, 'eyes_open': .6, 'look_cam': .9, 'frontal': .9}
+        m = [dict(key='cry', detail=cry, face_score=1, sharpness=1, brightness=1), dict(key='joy', detail=joy, face_score=1, sharpness=1, brightness=1)]
+        self.assertEqual(B.pick_best(m)['best'], 'joy')
+        self.assertEqual(B.pick_best(m, D.weights_for(['feeling']))['best'], 'cry')      # 업로드 묶기에도 부모 선택이 넘어감

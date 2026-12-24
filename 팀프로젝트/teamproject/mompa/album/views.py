@@ -197,7 +197,11 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
 #        day = timezone.localtime(photo.shown_date()).date()            # DB 시간은 UTC → 한국 날짜로 (아니면 0~9시 사진이 전날로)
 #        ps = [p for p in Photo.objects.filter(child=child, deleted_at=None)
 #              if timezone.localtime(p.shown_date()).date() == day]
-#        groups = pipeline.group_day([{'key': str(p.public_id), 'data': p.image.path, 'taken_at': p.taken_at} for p in ps])
+#        from album.ml import detail
+#        w = detail.weights_for(child.family_group.bestcut_moments or None)   # 부모가 고른 순간 (A03-1 · 없으면 기본)
+#        groups = pipeline.group_day([{'key': str(p.public_id), 'data': p.image.path, 'taken_at': p.taken_at} for p in ps], weights=w)
+#        for k, s in ((k, s) for g in groups for k, s in g['scores'].items()):     # 세부 점수 저장 → 기준을 바꿔도 사진을 다시 안 읽음
+#            Photo.objects.filter(public_id=k).update(detail_scores=s['detail'])
 #        by_key = {str(p.public_id): p for p in ps}
 #        → 부모가 직접 고른 묶음(is_user_pick=True)은 그대로 둠: 그 묶음 사진은 다시 묶지 않고 빼기
 #          (새 사진이 그 묶음과 같은 묶음으로 나오면 → 그 PhotoGroup 에 photo_group 만 연결 · best_photo 는 그대로)
@@ -776,9 +780,11 @@ def best_moments(request):
             from album.ml import detail
             w = detail.weights_for(group.bestcut_moments or None)
             for g in PhotoGroup.objects.filter(child=child, is_user_pick=False):
-                members = [{'key': p.pk, 'detail': p.detail_scores or {}} for p in g.photos.all()]
+                members = [{'key': p.pk, 'detail': p.detail_scores or {}} for p in g.photos.filter(deleted_at=None)]
+                if len(members) < 2 or not any(m['detail'] for m in members): continue   # 세부 점수 없는 묶음(예전 사진 · 얼굴 없음)은 그대로 (reviewer)
                 r = detail.pick(members, w)
-                g.best_id = r['best']; g.save(update_fields=['best'])
+                g.best_photo_id = r['best']; g.save(update_fields=['best_photo'])
+                # 선정 이유도 새 가중치로: detail.reason(best, second, r['weights']) → g.best_reason
     """
     try:
         back = reverse('album:day', args=[date.fromisoformat(request.POST.get('day', '')).isoformat()])

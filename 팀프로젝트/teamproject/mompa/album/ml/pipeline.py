@@ -80,9 +80,10 @@ def inspect(data):
     return review.check(img)
 
 
-def group_day(items, gap=bestcut.TIME_GAP):
+def group_day(items, gap=bestcut.TIME_GAP, weights=None):
     """③ 하루 사진 묶기 · items: [{'key': public_id, 'data': 사진 bytes 또는 경로, 'taken_at': datetime 또는 None}]
-    → [{'keys': [key, …], 'best': key, 'close': bool}] (큰 묶음 먼저 · 혼자인 사진도 한 묶음)"""
+    → [{'keys': [key, …], 'best': key, 'close': bool}] (큰 묶음 먼저 · 혼자인 사진도 한 묶음)
+    weights: 부모가 고른 '보고 싶은 순간' 가중치 (detail.weights_for(...) · None 이면 기본 · 12/24)"""
     rows = []
     for it in items:
         img = quality.load(it['data'])
@@ -98,7 +99,7 @@ def group_day(items, gap=bestcut.TIME_GAP):
     by = {r['key']: r for r in rows}
     out = []
     for keys in bestcut.group_photos(rows, gap=gap):
-        r = bestcut.pick_best([by[k] for k in keys])
+        r = bestcut.pick_best([by[k] for k in keys], weights)
         order = sorted(keys, key=lambda k: -r['scores'][k])
         out.append({'keys': keys, 'best': r['best'], 'close': r['close'], 'weights': r.get('weights'),   # 선정 이유에 그대로 넘기기
                     'second': order[1] if len(order) > 1 else None,                  # 선정 이유(7단계)에 씀

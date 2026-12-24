@@ -525,3 +525,25 @@ class MlBestCutTests(TestCase):
         self.assertEqual(set(feats), {'color'})                       # CNN 은 필요할 때만 계산
         items = B.use_feature([{'key': 'a', 'dhash': '0' * 16, 'feats': feats}], 'color')
         self.assertIsNone(items[0]['feat'])
+
+
+class MlSceneTests(TestCase):
+    """12/24 ML 4단계 (album/ml/scene.py) · CLIP 모델 없이 규칙만"""
+
+    def test_folder_label(self):
+        from album.ml import scene as S
+        self.assertEqual([S.folder_label(n) for n in ('아기 목욕사진', '아기 식사사진', '아기 외출사진', '아기 자는사진', '베스트컷 사진')],
+                         ['bath', 'meal', 'out', 'sleep', None])
+
+    def test_evaluate(self):
+        from album.ml import scene as S
+        rows = [('meal', 'meal', 0.9), ('meal', 'out', 0.8), ('bath', 'bath', 0.3), ('sleep', 'sleep', 0.7)]
+        ev = S.evaluate(rows, 0.5)
+        self.assertEqual((ev['done'], ev['right'], ev['skip']), (3, 2, 0.25))   # 확신 0.3 은 '모름'
+        self.assertEqual(ev['matrix']['bath'], {'모름': 1})
+        self.assertEqual(S.evaluate([], 0.5)['acc'], 0.0)
+
+    def test_scenes_have_names_and_texts(self):
+        from album.ml import scene as S
+        self.assertEqual(len(S.SCENES), 6)
+        self.assertTrue(all(name and texts for name, texts in S.SCENES.values()))

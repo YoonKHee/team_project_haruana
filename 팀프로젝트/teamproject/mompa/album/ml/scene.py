@@ -1,0 +1,97 @@
+"""장면 분류 (ML 4단계 · 12/24 · 코드: Claude / 문장 · MIN_CONF: 직접 실험으로 정하기)
+
+CLIP 제로샷: 사진과 문장을 같은 공간(숫자 512개)에 놓는 딥러닝 모델 → 사진이 장면 문장 중 어디에 가장 가까운지
+- 학습 없음 (사진으로 모델을 고치지 않음 → '노출 사진으로 학습 금지' 규칙에 안 걸림 · 목욕 사진은 시험에만)
+- 사진이 없는 장면(놀이 · 집 안)도 문장만 쓰면 됨
+- 모델: open_clip ViT-B-32 (laion2b_s34b_b79k · 약 600MB · 처음 쓸 때 PC 에 자동으로 받음 · git 에 안 들어감)
+  라이선스: open_clip 코드 MIT · 가중치 MIT (LAION 모델 카드에 '연구용 · 실제 서비스 전 충분히 시험' 주의가 있음 → 발표 · 시연용, 판단은 참고용)
+- 모두 로컬 계산 (사진은 밖으로 안 나감)
+- open_clip_torch 가 없거나 모델을 못 받으면 available() = False → 장면 없이 사이트는 그대로 돌아감
+"""
+import logging
+from functools import lru_cache
+
+import numpy as np
+
+MODEL_NAME, PRETRAINED = 'ViT-B-32', 'laion2b_s34b_b79k'
+MIN_CONF = 0.4      # 가장 높은 확률이 이보다 낮으면 '분류 안 함' (✏ ml_scene --conf 로 정하기)
+
+# 장면 → (화면 이름, 문장들) · 문장 여러 개의 평균을 씀 (한 문장보다 안정적) · ✏ 문장을 바꿔 가며 실험
+SCENES = {
+    'bath':  ('목욕', ['a photo of a baby taking a bath', 'a baby in a bathtub with water and bubbles']),
+    'meal':  ('식사', ['a photo of a baby eating food', 'a baby sitting in a high chair with a bowl and spoon']),
+    'out':   ('외출', ['a photo of a baby outdoors', 'a baby in a stroller or car seat outside the house']),
+    'sleep': ('잠',   ['a photo of a sleeping baby', 'a baby asleep in bed with eyes closed']),
+    'play':  ('놀이', ['a photo of a baby playing with toys', 'a baby holding a toy on a play mat']),
+    'home':  ('집 안', ['a photo of a baby at home', 'a baby sitting in the living room']),
+}
+# 폴더 이름 속 낱말 → 정답 장면 (ml_scene 시험용)
+FOLDER_WORDS = {'목욕': 'bath', '식사': 'meal', '외출': 'out', '자는': 'sleep', '잠': 'sleep', '놀이': 'play', '집': 'home'}
+
+
+def folder_label(name):
+    """'아기 식사사진' → 'meal' · 모르는 폴더(베스트컷 등) → None"""
+    return next((v for k, v in FOLDER_WORDS.items() if k in name), None)
+
+
+@lru_cache(maxsize=1)
+def _clip():
+    """(torch, 모델, 전처리, 장면 문장 특징[장면 수 × 512]) · 못 쓰면 None"""
+    try:
+        import open_clip
+        import torch
+        model, _, preprocess = open_clip.create_model_and_transforms(MODEL_NAME, pretrained=PRETRAINED)
+        model.eval()
+        tok = open_clip.get_tokenizer(MODEL_NAME)
+        rows = []
+        with torch.no_grad():
+            for _, texts in SCENES.values():
+                t = model.encode_text(tok(texts)).float()
+                t = t / t.norm(dim=-1, keepdim=True)
+                m = t.mean(0)
+                rows.append(m / m.norm())
+        return torch, model, preprocess, torch.stack(rows)
+    except Exception as e:      # 없음 · 다운로드 실패 등 → 장면 없이 진행 (이유는 로그에)
+        logging.getLogger(__name__).warning('CLIP 을 못 불러옴: %s', e)
+        return None
+
+
+def available():
+    return _clip() is not None
+
+
+def classify(img, min_conf=None):
+    """사진(BGR) → {'scene': 'meal' 또는 None, 'conf': 0~1, 'probs': {장면: 확률}} · 모델이 없으면 None"""
+    got = _clip()
+    if got is None:
+        return None
+    import cv2
+    from PIL import Image
+    torch, model, preprocess, text = got
+    x = preprocess(Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))).unsqueeze(0)
+    with torch.no_grad():
+        v = model.encode_image(x).float()
+        v = v / v.norm(dim=-1, keepdim=True)
+        probs = (100.0 * v @ text.T).softmax(dim=-1)[0].numpy()
+    keys = list(SCENES)
+    best = int(np.argmax(probs))
+    conf = float(probs[best])
+    limit = MIN_CONF if min_conf is None else min_conf
+    return {'scene': keys[best] if conf >= limit else None, 'conf': round(conf, 3),
+            'probs': {k: round(float(p), 3) for k, p in zip(keys, probs)}}
+
+
+def evaluate(rows, min_conf):
+    """rows: [(정답, 1등 장면, 확신도)] → 정확도 · 분류 안 함 비율 · 혼동 행렬 {정답: {예측: 수}}
+    정확도 = 분류한 사진 중 맞은 비율 · 분류 안 한 사진은 '모름'으로 따로 셈"""
+    conf_m, done, right = {}, 0, 0
+    for truth, pred, conf in rows:
+        p = pred if conf >= min_conf else '모름'
+        conf_m.setdefault(truth, {}).setdefault(p, 0)
+        conf_m[truth][p] += 1
+        if p != '모름':
+            done += 1
+            right += p == truth
+    n = len(rows)
+    return {'n': n, 'done': done, 'right': right,
+            'acc': right / done if done else 0.0, 'skip': (n - done) / n if n else 0.0, 'matrix': conf_m}

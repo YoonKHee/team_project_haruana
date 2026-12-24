@@ -1033,3 +1033,26 @@ class NewsFilterTests(TestCase):
         self.assertTrue(N._ok_sentence('병원에 다녀왔다.', '오늘 병원 다녀옴'))      # 부모가 적은 사실은 그대로
         self.assertFalse(N._ok_sentence('병원에 다녀왔다.', known))
         self.assertEqual(N.photo_moments([{'with_family': 1.0}]), ['가족과 함께한 모습'])
+
+    def test_guess_and_caption(self):
+        from album import news_draft as N
+        facts = {'수유 횟수': '6회', '사진 장수': '2장'}
+        d = {'headline': '○○의 하루', 'caption': '수유 중인 ○○의 모습',
+             'body': ['○○는 오늘 6번 수유를 했다. 바쁜 하루였겠지만, 맛있는 시간을 보냈다.']}
+        got = N.clean(d, '서아', facts)
+        self.assertEqual(got['body'], ['서아는 오늘 6번 수유를 했다.'])          # 추측하는 말 빠짐
+        self.assertEqual(got['caption'], '오늘의 서아 (2장 중 한 장)')           # 사진 분석 없으면 사진 설명은 코드가
+        facts2 = dict(facts, **{'사진 속 모습': '노는 모습'})
+        self.assertEqual(N.clean(dict(d, caption='노는 ○○'), '서아', facts2)['caption'], '노는 서아')
+        self.assertFalse(N._ok_sentence('큰 즐거움이 되었을 것 같다.', ''))
+
+    def test_guess_more_and_scene_only_caption(self):
+        from album import news_draft as N
+        for bad in ('정말 즐거웠겠다.', '신났겠다.', '즐거울 것이다.', '좋은 하루가 될 것이다.', '기뻤던 것 같아요.', '웃는 듯하다.'):
+            self.assertFalse(N._ok_sentence(bad, ''), bad)
+        for ok in ('똑같다고 했다.', '같이 놀았다.', '블록을 쌓았다.'):
+            self.assertTrue(N._ok_sentence(ok, ''), ok)
+        self.assertTrue(N._ok_sentence('졸린 것 같다고 적었다.', '졸린 것 같다'))      # 부모가 적은 말은 그대로
+        facts = {'사진 속 장면': '거실', '사진 장수': '3장', '수면': '12시간'}             # 장면만 있음 → AI 사진 설명 안 씀
+        got = N.clean({'headline': '거실의 하루', 'caption': '웃는 ○○', 'body': ['○○는 12시간 잤다.']}, '서아', facts)
+        self.assertEqual(got['caption'], '오늘의 서아 (3장 중 한 장)')

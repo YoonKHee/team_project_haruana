@@ -29,6 +29,8 @@ PEOPLE_RE = re.compile(r'(?<![가-힣])(외?할머니|외?할아버지|엄마|�
 HEALTH_RE = re.compile(r'건강|발달|정상 ?(범위|체중|발달)|진단|아파|아프[다고지]|열이 ?(나|났|있|올)|성장이 ?(빠르|늦)')
 HEALTH_FACT = ('병원', '키가', '몸무게')
 HEALTH = ('건강', '발달', '진단') + HEALTH_FACT     # news_check 에서 '남은 말' 확인용
+# 추측하는 말 (2차 시험 12/24 · reviewer) · 부모 기록에 같은 말이 있으면 그대로 둠
+GUESS_RE = re.compile(r'것 ?같[다았아은고]|듯하다|듯했다|겠다|겠지|[았었였했됐웠났]겠|[될할울릴길질일을] 것이다')
 
 # 사진 속 모습 (우리 서버 분석 → 글자) · detail.scores 값이 이 이상이면 '그런 사진이 있음' · ✏ 직접 실험으로 정하기
 MOMENT_MIN = 0.7
@@ -47,6 +49,8 @@ SYSTEM_PROMPT = f"""당신은 가족끼리만 돌려 보는 아기 신문의 기
 - 기록에 없는 사람(엄마 · 아빠 · 가족 모두 등) · 감정 · 반응 · 표정은 쓰지 않습니다.
   나쁜 예: "가족 모두가 기뻐했다", "밝은 표정으로", "엄마와 아빠는 ~ 보며 기뻐했다"
 - 사진 이야기는 '사진 속 모습'에 적힌 것만 씁니다. 없으면 사진 이야기를 쓰지 않습니다.
+- '사진 속 모습' 같은 칸 이름은 문장에 쓰지 않고 자연스럽게 녹입니다 (예: '사진 속 모습'에 웃는 얼굴이 있을 때만 → 사진 속 {NAME_MARK}는 웃는 얼굴이었다).
+- 추측하는 말(~것 같다, ~였겠지만)은 쓰지 않습니다. 기록에 있는 사실만 씁니다.
 - 문체는 '~했다' 한 가지로만 씁니다 ('~했어요', '~답니다' 섞지 않기).
 - headline: {HEADLINE_MAX}자 이내 한 줄. body: 문단 수는 기록 끝에 적힌 수까지, 문단마다 1~3문장. caption: 사진 설명 한 줄(20자 안팎)."""
 
@@ -92,6 +96,11 @@ def photo_moments(details):
     return [word for key, word in MOMENT_WORDS if any(d.get(key, 0) >= MOMENT_MIN for d in details)]
 
 
+def _plain_caption(facts):
+    """사진 내용을 모를 때 쓰는 사진 설명"""
+    return f'오늘의 {NAME_MARK}' + (f" ({facts['사진 장수']} 중 한 장)" if facts.get('사진 장수') else '')
+
+
 def para_limit(facts):
     """기록이 적으면 1문단 · 아니면 BODY_MAX_PARAS"""
     return 1 if len(facts) <= FEW_FACTS else BODY_MAX_PARAS
@@ -99,7 +108,8 @@ def para_limit(facts):
 
 def _ok_sentence(text, known):
     """기록에 없는 사람 · 건강 판단 말이 없는 문장인지"""
-    if HEALTH_RE.search(text) or any(w in text and w not in known for w in HEALTH_FACT):
+    if HEALTH_RE.search(text) or any(m.group(0) not in known for m in GUESS_RE.finditer(text)) \
+            or any(w in text and w not in known for w in HEALTH_FACT):
         return False
     return not any(m.group(1) not in known for m in PEOPLE_RE.finditer(text))
 
@@ -122,8 +132,8 @@ def clean(draft, child_name, facts=None):
         paras = [q for q in (_filter(p, known) for p in paras) if q]
         if not _ok_sentence(str(draft.get('headline', '')), known):
             return None                          # 제목이 지어낸 말이면 문장 틀로
-        if not _ok_sentence(str(draft.get('caption', '')), known):
-            draft = dict(draft, caption='')
+        if not facts.get('사진 속 모습') or not _ok_sentence(str(draft.get('caption', '')), known):   # 장면(장소)만으론 표정 · 동작을 모름
+            draft = dict(draft, caption=_plain_caption(facts))     # 사진 분석이 없으면 사진 내용을 지어낼 수 없게 (2차 시험)
         limit = para_limit(facts)
     headline = back(draft.get('headline', ''))[:HEADLINE_MAX]
     body = [back(p) for p in paras][:limit]
@@ -172,8 +182,7 @@ def template_draft(facts):
     if not body:
         body.append(f'오늘도 {NAME_MARK}는 하루를 보냈다.')
 
-    caption = f'오늘의 {NAME_MARK}' + (f" ({facts['사진 장수']} 중 한 장)" if facts.get('사진 장수') else '')
-    return {'headline': headline, 'body': body, 'caption': caption}
+    return {'headline': headline, 'body': body, 'caption': _plain_caption(facts)}
 
 
 def make_draft(records, child_name):

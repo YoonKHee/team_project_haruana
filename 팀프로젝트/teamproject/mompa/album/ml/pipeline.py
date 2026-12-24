@@ -92,7 +92,7 @@ def group_day(items, gap=bestcut.TIME_GAP):
         rows.append({'key': it['key'], 'dhash': quality.dhash(img), 'taken_at': it.get('taken_at'),
                      'sharpness': quality.sharpness(img), 'brightness': quality.brightness(img),
                      'face_score': fa['face_score'],
-                     'detail': detail.scores(img, fa['best'], use_clip=scene.available()),   # 세부 기준 10개 (12/24)
+                     'detail': detail.scores(img, fa['best'], use_clip=scene.available(), n_faces=fa['faces']),   # 세부 기준 + 순간 (12/24)
                      'feats': bestcut.make_features(img, fa['best'], [bestcut.DEFAULT_FEATURE])})
     rows = bestcut.use_feature(rows, bestcut.DEFAULT_FEATURE)
     by = {r['key']: r for r in rows}

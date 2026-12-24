@@ -779,7 +779,7 @@ class MlDetailTests(TestCase):
         self.assertLess(D._frontal(side), 0.2)                                     # 코가 한쪽 눈 쪽 → 옆모습
         img = np.random.default_rng(0).integers(0, 255, (200, 200, 3), dtype=np.uint8)
         d = D.scores(img, front, use_clip=False)
-        self.assertEqual(set(d), {'face_sharp', 'face_bright', 'face_size', 'not_cut', 'frontal'})
+        self.assertEqual(set(d), {'face_sharp', 'face_bright', 'face_size', 'not_cut', 'frontal', 'wide_shot'})
         self.assertEqual(d['not_cut'], 1.0)
         self.assertEqual(D.scores(img, dict(front, box=(0, 40, 80, 80)), use_clip=False)['not_cut'], 0.0)   # 가장자리 → 잘림
         self.assertEqual(D.scores(img, None), {})
@@ -820,3 +820,36 @@ class MlDetailTests(TestCase):
         self.assertEqual(set(WKEYS.values()), set(D.W))                            # --wdetail 이름
         self.assertEqual(set(SHORT), set(D.W))
         self.assertTrue(set(S.TRAITS) <= set(D.W))                                 # CLIP 기준도 가중치 있음
+
+    def test_moments_weights(self):
+        from album.ml import detail as D
+        self.assertIs(D.weights_for(None), D.W)                                   # 안 고름 → 기본
+        w = D.weights_for(['feeling'])
+        self.assertAlmostEqual(sum(w.values()), 1.0)
+        self.assertEqual((w['smile'], w['calm']), (0, 0))                          # 웃음 기준은 빠지고
+        self.assertGreater(w['expressive'], 0.5)                                   # 생생한 표정이 큼
+        self.assertGreater(w['face_sharp'], 0)                                     # 기본 품질은 항상
+        self.assertEqual(D.weights_for([]), D.weights_for(list(D.DEFAULT_MOMENTS)))
+        for bad in (['nope'], ['smile', 'eye', 'play', 'sleep']):
+            with self.assertRaises(ValueError):
+                D.weights_for(bad)
+
+    def test_crying_photo_wins_when_feeling_picked(self):
+        from album.ml import detail as D
+        cry = {'face_sharp': 1.0, 'face_bright': .9, 'face_clear': 1, 'not_cut': 1, 'smile': 0, 'calm': .05, 'expressive': .95, 'eyes_open': .1, 'look_cam': .5, 'frontal': .8}
+        joy = {'face_sharp': .9, 'face_bright': .9, 'face_clear': 1, 'not_cut': 1, 'smile': .9, 'calm': 1, 'expressive': .3, 'eyes_open': .6, 'look_cam': .9, 'frontal': .9}
+        m = [{'key': 'cry', 'detail': cry}, {'key': 'joy', 'detail': joy}]
+        self.assertEqual(D.pick(m)['best'], 'joy')                                 # 기본: 웃는 사진
+        w = D.weights_for(['feeling'])
+        self.assertEqual(D.pick(m, w)['best'], 'cry')                              # 생생한 표정: 우는 사진
+        self.assertEqual(D.reason(cry, joy, w), D.TEXT['expressive'])
+
+    def test_family_and_wide_scores(self):
+        import numpy as np
+        from album.ml import detail as D
+        img = np.full((400, 400, 3), 120, np.uint8)
+        face = {'box': (150, 150, 40, 40), 'marks': None}
+        d = D.scores(img, face, use_clip=False, n_faces=2)
+        self.assertEqual(d['with_family'], 1.0)
+        self.assertAlmostEqual(d['wide_shot'], round(1 - d['face_size'], 3))
+        self.assertNotIn('with_family', D.scores(img, face, use_clip=False))

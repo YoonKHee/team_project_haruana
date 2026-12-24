@@ -12,6 +12,7 @@
     python manage.py ml_check 사진폴더 --groups --brief --answer auto   ← 파일 이름으로 정답 읽기 (아래 규칙)
     python manage.py ml_check 사진폴더 --groups --brief --reason        ← 비슷한 묶음의 선정 이유 (규칙 문장)
     python manage.py ml_check 사진폴더 --groups --brief --reason --wdetail "sharp=.15,smile=.25"   ← 세부 기준 가중치 바꿔 보기
+    python manage.py ml_check 사진폴더 --groups --brief --reason --moments "feeling,family"   ← 부모가 고르는 순간으로 (12/24)
     python manage.py ml_check 사진폴더 --groups --brief --reason --ai   ← GPT 로 (AI 생성 사진만 · 512px 사본 2장씩 보냄)
 
 파일 이름 규칙 (--answer auto)
@@ -37,7 +38,9 @@ from album.ml import detail as D
 
 WKEYS = {'sharp': 'face_sharp', 'eyes': 'eyes_open', 'smile': 'smile', 'frontal': 'frontal',
          'bright': 'face_bright', 'size': 'face_size', 'cut': 'not_cut',
-         'calm': 'calm', 'clear': 'face_clear', 'look': 'look_cam'}    # --wdetail 짧은 이름 → 기준
+         'calm': 'calm', 'clear': 'face_clear', 'look': 'look_cam',
+         'feeling': 'expressive', 'family': 'with_family', 'body': 'full_body', 'play': 'playing',
+         'place': 'wide_shot', 'sleep': 'sleeping'}    # --wdetail 짧은 이름 → 기준
 
 
 def parse_weights(text):
@@ -61,7 +64,9 @@ def parse_weights(text):
 
 SHORT = {'face_sharp': '얼굴선명', 'face_bright': '얼굴밝기', 'face_size': '얼굴크기', 'frontal': '정면',
          'not_cut': '안잘림', 'eyes_open': '눈뜸', 'smile': '웃음',
-         'calm': '안울음', 'face_clear': '안가림', 'look_cam': '카메라'}   # 세부 기준 짧은 이름 (1등/2등)
+         'calm': '안울음', 'face_clear': '안가림', 'look_cam': '카메라',
+         'expressive': '생생표정', 'with_family': '가족', 'full_body': '전신', 'playing': '놀이',
+         'wide_shot': '장소', 'sleeping': '잠'}   # 세부 기준 짧은 이름 (1등/2등)
 
 EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.bmp'}
 
@@ -111,6 +116,8 @@ class Command(BaseCommand):
         parser.add_argument('--feature', default=B.DEFAULT_FEATURE,
                             help='특징 종류 쉼표로: full(사진 전체 CNN) · crop(아기 부분 CNN) · color(옷 색) · crop+color')
         parser.add_argument('--wcolor', type=float, default=B.W_COLOR, help=f'crop+color 의 옷 색 비율 (기본 {B.W_COLOR})')
+        parser.add_argument('--moments', default=None,
+                            help='부모가 고르는 "보고 싶은 순간" (최대 3개) 예: "feeling,family" · 쓸 수 있는 것: ' + ', '.join(D.MOMENTS))
         parser.add_argument('--wdetail', default='',
                             help='세부 기준 가중치 바꿔 보기 (파일은 그대로) 예: "sharp=.15,eyes=.15,smile=.1,calm=.2,clear=.1,look=.05,frontal=.1,bright=.05,size=.05,cut=.05" (안 적은 기준은 detail.W 값 · 합은 1 이 아니어도 비율로 나눔)')
         parser.add_argument('--old-best', action='store_true', help='베스트 컷을 예전 3기준(얼굴 · 선명 · 밝기)으로 (비교용)')
@@ -125,7 +132,7 @@ class Command(BaseCommand):
         finally:
             D.W = old       # --wdetail 은 이 명령 안에서만 (같은 프로세스의 다른 실행 · 시험으로 새지 않게)
 
-    def _run(self, folder, blur, dark, similar, groups, brief, method, thresh, eps, sweep, answer, kmeans, feature, wcolor, reason, ai, old_best, wdetail='', **_):
+    def _run(self, folder, blur, dark, similar, groups, brief, method, thresh, eps, sweep, answer, kmeans, feature, wcolor, reason, ai, old_best, wdetail='', moments=None, **_):
         files = sorted(p for p in Path(folder).iterdir() if p.suffix.lower() in EXTS) if Path(folder).is_dir() else []
         if not files:
             raise CommandError(f'사진이 없어요: {folder}')
@@ -142,15 +149,23 @@ class Command(BaseCommand):
             ans = read_answer(answer) if answer and answer != 'auto' else None
         except (ValueError, OSError) as e:
             raise CommandError(f'--sweep 숫자나 --answer 파일을 확인해 주세요: {e}')
+        if moments is not None:     # 부모가 고른 순간 → 가중치 (--wdetail 이 있으면 그 위에 덮어씀)
+            names = [m.strip() for m in moments.split(',') if m.strip()]
+            try:
+                D.W = D.weights_for(names)
+            except ValueError as e:
+                raise CommandError(f'--moments: {e}')
+            self.stdout.write('보고 싶은 순간 (--moments): ' + ' · '.join(D.MOMENTS[m][0] for m in (names or D.DEFAULT_MOMENTS)))
         if wdetail:     # 이 명령 안에서만 D.W 를 바꿈 (detail.py 파일은 그대로 · 마음에 들면 직접 적기)
             D.W = parse_weights(wdetail)
-            self.stdout.write('세부 기준 가중치 (--wdetail): ' + ' · '.join(f'{SHORT[k]} {v:.2f}' for k, v in D.W.items()))
+        if moments is not None or wdetail:
+            self.stdout.write('가중치: ' + ' · '.join(f'{SHORT[k]} {v:.2f}' for k, v in D.W.items() if v))
         rows, info = [], []
         use_clip = False
         if groups and not old_best:
             from album.ml import scene as SC
             use_clip = SC.available()
-            self.stdout.write('베스트 컷: 세부 기준 10개' + ('' if use_clip else ' 중 5개 (CLIP 없음 → 눈 뜸 · 웃음 · 안 울음 · 안 가림 · 카메라 빼고)')
+            self.stdout.write('베스트 컷: 세부 기준' + ('' if use_clip else ' (CLIP 없음 → 눈 뜸 · 웃음 · 안 울음 · 안 가림 · 카메라 · 생생표정 · 전신 · 놀이 · 잠 빼고)')
                               + '  (예전 3기준은 --old-best)')
         self.stdout.write(f'얼굴 검출기: {F.detector_name()}  (yunet 이 아니면 python manage.py ml_models)')
         if not brief:
@@ -170,7 +185,7 @@ class Command(BaseCommand):
                 info.append({'key': short(p.name), 'path': p, 'dhash': h, 'sharpness': s, 'brightness': b,
                              'face_score': fa['face_score'], 'feats': B.make_features(img, fa['best'], kinds), 'taken_at': Q.taken_at(p)})
                 if not old_best:      # 세부 기준 10개 (12/24 · album/ml/detail.py · CLIP 기준 5개는 있을 때만)
-                    info[-1]['detail'] = D.scores(img, fa['best'], use_clip=use_clip)
+                    info[-1]['detail'] = D.scores(img, fa['best'], use_clip=use_clip, n_faces=fa['faces'])
         if not brief:
             self._pairs(rows, similar)
         if not groups:
@@ -255,5 +270,5 @@ class Command(BaseCommand):
             self.stdout.write(f'[{n}] {got["by"]:<4} {got["reason"]}{change}')
             if by[first].get('detail') is not None:      # 세부 기준 1등 / 2등 (차이가 큰 것 먼저)
                 d1, d2 = by[first]['detail'], by[second].get('detail') or {}
-                ks = sorted(d1, key=lambda k: -abs(d1[k] - d2.get(k, 0)))
+                ks = sorted((k for k in d1 if D.W.get(k)), key=lambda k: -abs(d1[k] - d2.get(k, 0)))   # 가중치 0 인 기준은 안 보임
                 self.stdout.write('     ' + ' · '.join(f'{SHORT.get(k, k)} {d1[k]:.2f}/{d2.get(k, 0):.2f}' for k in ks))

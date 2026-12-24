@@ -70,12 +70,25 @@ TRAITS = {
                    ['a baby face partly covered by a hand', 'a baby face hidden behind a toy or a bottle']),
     'look_cam': (['a baby looking straight at the camera', 'a baby making eye contact with the camera'],
                  ['a baby looking away from the camera', 'a baby looking down or to the side']),
+    # 12/24 '보고 싶은 순간' · 생생한 표정 (울음 · 놀람 · 찡그림도 높게)
+    'expressive': (['a baby with a strong emotional expression', 'a baby crying or looking very surprised'],
+                   ['a baby with a calm blank expression', 'a baby with an expressionless face']),
+}
+
+# 사진 전체를 보는 기준 (12/24 '보고 싶은 순간' · 얼굴 부분이 아니라 사진 전체를 넣음)
+IMAGE_TRAITS = {
+    'full_body': (['a photo showing the whole body of a baby from head to toe', 'a full-length photo of a baby'],
+                  ['a close-up photo of a baby face', 'a photo of a baby cropped at the chest']),
+    'playing': (['a baby playing with a toy', 'a baby reaching for and grabbing a toy'],
+                ['a baby sitting still and doing nothing', 'a baby resting quietly']),
+    'sleeping': (['a photo of a sleeping baby with eyes closed', 'a baby asleep'],
+                 ['a photo of an awake baby', 'a baby with open eyes looking around']),
 }
 
 
-@lru_cache(maxsize=1)
-def _trait_text():
-    """{기준: (예 문장 특징, 아니오 문장 특징)} · CLIP 이 없으면 None"""
+@lru_cache(maxsize=2)
+def _trait_text(kind='face'):
+    """{기준: (예 문장 특징, 아니오 문장 특징)} · kind: 'face'(TRAITS) · 'image'(IMAGE_TRAITS) · CLIP 이 없으면 None"""
     got = _clip()
     if got is None:
         return None
@@ -84,7 +97,7 @@ def _trait_text():
     tok = open_clip.get_tokenizer(MODEL_NAME)
     out = {}
     with torch.no_grad():
-        for k, (yes, no) in TRAITS.items():
+        for k, (yes, no) in (TRAITS if kind == 'face' else IMAGE_TRAITS).items():
             pair = []
             for texts in (yes, no):
                 t = model.encode_text(tok(texts)).float()
@@ -95,15 +108,15 @@ def _trait_text():
     return out
 
 
-def traits(face_img):
-    """얼굴 부분(BGR) → {'eyes_open', 'smile', 'calm', 'face_clear', 'look_cam': 0~1} · CLIP 이 없으면 {}"""
-    got, text = _clip(), _trait_text()
+def traits(img, kind='face'):
+    """kind='face': 얼굴 부분(BGR) → TRAITS 점수 / 'image': 사진 전체 → IMAGE_TRAITS 점수 (0~1 · CLIP 이 없으면 {})"""
+    got, text = _clip(), _trait_text(kind)
     if got is None or text is None:
         return {}
     import cv2
     from PIL import Image
     torch, model, preprocess, _ = got
-    x = preprocess(Image.fromarray(cv2.cvtColor(face_img, cv2.COLOR_BGR2RGB))).unsqueeze(0)
+    x = preprocess(Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))).unsqueeze(0)
     with torch.no_grad():
         v = model.encode_image(x).float()
         v = v / v.norm(dim=-1, keepdim=True)

@@ -46,6 +46,9 @@ INSTALLED_APPS = [
     'child',     # 이소윤 님 아이 앱 (12/24 복사본)
 ]
 
+# 가족 초대 연결부 (12/24 · 이소윤 님 member/invitations.py 가 회원가입 초대 코드 칸에서 부름)
+FAMILY_INVITE_BACKEND = 'album.invite_backend.FamilyInviteBackend'
+
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',

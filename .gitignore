@@ -13,3 +13,9 @@ media/
 *.keras
 *.npy
 data/
+# ML 모델 파일 (12/24 · python manage.py ml_models 로 PC 마다 받음)
+**/album/ml/models/
+*.onnx
+*.caffemodel
+*.pt
+*.pth

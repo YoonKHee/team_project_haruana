@@ -19,10 +19,15 @@ from .news_draft import make_draft    # A06 신문 AI 초안 (외부 AI → 실�
 # - 'is_parent': True 같은 고정값 = 로그인 · 가족 권한이 붙으면 실제 값으로 바꿈
 # - 함수마다 위 '✍ 직접 쓸 부분' = 모델 연결 때 할 일 (순서대로) + 예시 코드
 #
-# 모든 화면 공통으로 먼저 만들 함수 3개 (예: album/permissions.py · 다른 팀 화면에서도 import)
-#   get_child(request)            → 지금 고른 아이 (이소윤님 children 앱 · 아이가 여럿이면 세션에 고른 아이 id)
-#   is_parent(user, child)        → 부모인지: FamilyGroup.objects.filter(child=child, owner=user).exists()
-#   visible_photos(user, child)   → 볼 수 있는 사진만 (지운 사진 · 검사 중 사진 · 공개 범위 거름)
+# 모든 화면 공통으로 먼저 만들 함수 4개 (예: album/permissions.py · 다른 팀 화면에서도 import)
+#   me = current_member(request)  → 로그인한 회원 (12/24 이소윤 님 방식 · 모든 ✍ 의 me 는 이것)
+#       로그인 때 request.session['session_id'] = str(member.member_id) 를 넣어 둠 (member/views.py login)
+#       mid = request.session.get('session_id') → Member.objects.filter(pk=mid, is_active=True).first() · 없으면 None
+#       None 이면 redirect('member:login') (이소윤 님 child/views.py _get_active_member_id 와 같은 방식)
+#       ※ Member 는 Django 로그인 사용자가 아님 → request.user 쓰지 않기
+#   get_child(request)            → 지금 고른 아이 (이소윤님 child 앱 · 아이가 여럿이면 세션에 고른 아이 id)
+#   is_parent(me, child)          → 부모인지: FamilyGroup.objects.filter(child=child, owner=me).exists()
+#   visible_photos(me, child)     → 볼 수 있는 사진만 (지운 사진 · 검사 중 사진 · 공개 범위 거름)
 #       qs = Photo.objects.filter(child=child, deleted_at=None)
 #       부모면 qs 전부 · 가족이면 qs.filter(review_status='pass', visibility__in=['family', 내 side])
 #       + 가족은 FamilyMember(status='ok', perm_album_view=True) 일 때만
@@ -58,7 +63,7 @@ def render_page(request, template, context, **base):
 #   1) child = get_child(request) · today = timezone.localdate()  (지금 today 는 예시로 12/7 고정)
 #   2) 오늘 베스트 컷: pg = PhotoGroup.objects.filter(child=child, group_date=today)
 #          .annotate(n=Count('photos')).order_by('-n').select_related('best_photo').first()  ← 사진이 가장 많은 묶음
-#      group = pg.photos.filter(deleted_at=None)   (※ models.py related_name 'photos,' 쉼표 오타를 먼저 고치기)
+#      group = pg.photos.filter(deleted_at=None) 
 #   3) 다른 컷 POST (부모만 · is_parent 아니면 403)
 #      바꾸기:   chosen = group.get(public_id=request.POST['photo']) → pg.best_photo = chosen
 #               pg.is_user_pick = True → pg.save(update_fields=['best_photo', 'is_user_pick'])
@@ -159,7 +164,7 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
 #   3) 사진마다
 #      - file_hash(SHA-256) 가 이미 있으면 건너뛰고 '이미 있는 사진이에요' (12/21 중복 사진 규칙)
 #      - EXIF 촬영일 → taken_at (없으면 None) · GPS 지운 사본만 저장 · 512px thumbnail
-#      - Photo.objects.create(child=child, uploader=request.user, image=…, visibility=고른 범위,
+#      - Photo.objects.create(child=child, uploader=me, image=…, visibility=고른 범위,
 #                             review_status='checking', file_hash=…, dhash=…)
 #        가족이 올리면 visibility = 그 가족의 side (paternal / maternal) 로 자동
 #   4) 뒤에서 (백그라운드): 얼굴 검출 · 모더레이션 → review_status 'pass' / 'flagged'
@@ -217,7 +222,7 @@ REVIEW_REASONS = {
 #   3) 버튼 POST (사진 public_id 로 찾기)
 #      공유하기  → review_status='pass'
 #      나만 보기 → visibility='private', review_status='pass'
-#      지우기    → deleted_at=timezone.now(), deleted_by=request.user  (휴지통 30일)
+#      지우기    → deleted_at=timezone.now(), deleted_by=me  (휴지통 30일)
 #   4) '나중에'(later) 칸은 지금 모델에 없음 → 필요하면 Photo 에 칸 추가 (설계 미정)
 def photo_review(request):
     # 걸린 사진 예시 3장 (later=True: 전에 '나중에'를 누른 사진)
@@ -252,7 +257,7 @@ def photo_review(request):
 # - 달력 칸은 파이썬 기본 모듈 calendar 로 만듦 (라이브러리 필요 없음)
 # - 개월 라벨은 아이 생년월일 기준
 # 지금은 예시 데이터로 화면 모양만 확인
-# (모델 연결 후: 내 아이 사진만 → child__member=request.user,
+# (모델 연결 후: 내 아이 사진만 → child__member=me,
 #  날짜별 장수는 TruncDate + Count 로 한 번에 가져옴)
 # ─────────────────────────────────────────────
 # 예시: 아이 생년월일
@@ -301,7 +306,7 @@ def next_month(y, m):
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   1) birth = child.birth_date (children 앱 칸 이름 확인)  ← EXAMPLE_BIRTH 자리
 #   2) 날짜별 장수 (EXAMPLE_PHOTOS 자리, 모양 {(연, 월): {일: 장수}} 그대로 만들면 아래 코드는 안 바꿔도 됨)
-#      rows = visible_photos(request.user, child)
+#      rows = visible_photos(me, child)
 #             .annotate(d=TruncDate(Coalesce('taken_at', 'uploaded_at')))
 #             .values('d').annotate(n=Count('photo_id'))
 #      for r in rows: photos.setdefault((r['d'].year, r['d'].month), {})[r['d'].day] = r['n']
@@ -397,7 +402,7 @@ def album_calendar(request):
 # ③ 확인 필요 메모  ④ 장소 · 활동 분류 칩  ⑤ 그날 베스트 컷
 # ⑥ 그날 사진 전체 (시간순, 가족이 올린 사진엔 이름)  ⑦ 사진 정보 · 태그 고치기
 # 지금은 예시 데이터로 화면 모양만 확인
-# (모델 연결 후: get_object_or_404 대신 내 아이 사진만 → child__member=request.user)
+# (모델 연결 후: get_object_or_404 대신 내 아이 사진만 → child__member=me)
 # ─────────────────────────────────────────────
 
 # 태그 종류 (DB에는 코드, 화면에는 이름)
@@ -538,7 +543,7 @@ def hidden_ids(request):
 
 
 def trash_add(request, day, photos, by='엄마'):
-    """사진을 휴지통으로 (by: 지운 사람 이름 자리 · 실제는 request.user) → 넣은 장수"""
+    """사진을 휴지통으로 (by: 지운 사람 이름 자리 · 실제는 me) → 넣은 장수"""
     rows = trash_rows(request)
     have = {r['id'] for r in rows}
     today = date.today().isoformat()
@@ -563,13 +568,13 @@ def best_group(photos):
 #   2) photos = 그날 사진 시간순 (example_day_photos 자리 · 위 키 모양 그대로 dict 로 만들거나 템플릿을 모델 칸에 맞춤)
 #   3) 이전 · 다음 날: 사진 있는 날만 → .dates('taken_at', 'day') 로 날짜 목록
 #   4) 하루 메모 (ALB-008): DayMemo(child, day, text) 표 (12/22 확정) · 부모만 저장 (can_edit_memo = is_parent)
-#      DayMemo.objects.update_or_create(child=child, day=day, defaults={'text': text, 'written_by': request.user})
+#      DayMemo.objects.update_or_create(child=child, day=day, defaults={'text': text, 'written_by': me})
 #      빈 글자로 저장하면 지우기: DayMemo.objects.filter(child=child, day=day).delete()
 #   5) 확인 필요 수: Photo.objects.filter(child=child, review_status='flagged', taken_at__date=day).count() (부모만)
 #   6) 여러 장 고르기 POST (공개 범위 · 휴지통): 부모만 · 고른 public_id 목록으로 update()
 #      휴지통: Photo.objects.filter(child=child, taken_at__date=day, public_id__in=request.POST.getlist('photos'),
-#                                   deleted_at=None).update(deleted_at=timezone.now(), deleted_by=request.user)
-#      (가족이 고르면 자기가 올린 사진만: .filter(uploader=request.user) 더 붙이기)
+#                                   deleted_at=None).update(deleted_at=timezone.now(), deleted_by=me)
+#      (가족이 고르면 자기가 올린 사진만: .filter(uploader=me) 더 붙이기)
 def album_day(request, day):
     # 주소의 날짜 읽기 (잘못된 날짜면 404)
     try:
@@ -674,7 +679,7 @@ SCENE_COLORS = {
 }
 
 
-# ✍ 모델 연결 후 이 함수는 지움 → visible_photos(request.user, child) 를 그대로 씀
+# ✍ 모델 연결 후 이 함수는 지움 → visible_photos(me, child) 를 그대로 씀
 #   날짜 · 시간이 필요하면 .annotate(shown=Coalesce('taken_at', 'uploaded_at')).order_by('-shown')
 def example_all_photos(request):
     """예시: 사진 있는 날 전체를 최근 날짜부터 (그날 안에서는 시간순) — 오늘 이후 날짜는 뺌"""
@@ -700,7 +705,7 @@ def scene_choice(value, choices):
 
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   0) models.py 에 PhotoTag 먼저 (작업현황 메모: photo · kind(place/activity/first) · code · is_auto · confidence · edited)
-#   1) child = get_child(request) · photos = visible_photos(request.user, child)
+#   1) child = get_child(request) · photos = visible_photos(me, child)
 #   2) 거르기:  if place != 'all': photos = photos.filter(tags__kind='place', tags__code=place)
 #              if act != 'all':   photos = photos.filter(tags__kind='activity', tags__code=act)
 #      (두 번 filter 하면 '외출이면서 식사' 인 사진만 남음 · .distinct() 붙이기)
@@ -873,14 +878,14 @@ def check_first(post, birth, today):
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   0) models.py: 사진 없는 첫 순간도 남기려면 PhotoTag(사진에 붙는 태그) 로는 안 됨 → FirstMoment 표 따로
 #        public_id(UUID) · child(FK) · photo(FK, null=True, on_delete=SET_NULL) · name(20) · day(DateField)
-#        · memo(100, blank) · created_by(FK accounts.Member) · created_at
+#        · memo(100, blank) · created_by(FK member.Member) · created_at
 #      (PhotoTag 의 kind 'first' 는 빼거나, 장면 태그만 쓰기)
 #   1) child = get_child(request) · birth = child.birth_date · today = timezone.localdate()
 #   2) 목록: firsts = FirstMoment.objects.filter(child=child).select_related('photo', 'created_by').order_by('day')
 #      사진이 휴지통에 가면 카드엔 사진 없이 보이게: photo.deleted_at 이 있으면 photo 없음으로
 #   3) 남기기 · 고치기 · 지우기 POST: 부모만 (가족은 보기만 · is_parent 아니면 403)
 #      남기기: photo = visible_photos(...).filter(public_id=request.POST.get('photo')).first()  ← 없으면 None
-#              FirstMoment.objects.create(child=child, photo=photo, created_by=request.user, **값)
+#              FirstMoment.objects.create(child=child, photo=photo, created_by=me, **값)
 #      고치기: fm = get_object_or_404(FirstMoment, public_id=..., child=child) → 값 넣고 save()
 #      지우기: fm.delete()  (사진은 그대로 · 첫 순간 표시만 없어짐)
 #   4) 신문 호외: 첫 순간이 있는 날의 신문(Newspaper.day == fm.day) 이 있으면 링크
@@ -981,7 +986,7 @@ def album_firsts(request):
 # ─────────────────────────────────────────────
 # ✍ 직접 쓸 부분 (모델 연결 후)
 #   0) models.py Photo 의 deleted_at · deleted_by 칸 그대로 씀 (이미 있음 · 주석 풀 때 같이)
-#   1) 권한: 부모는 휴지통 전체 · 가족은 자기가 지운 사진만 (deleted_by=request.user) · 아니면 403
+#   1) 권한: 부모는 휴지통 전체 · 가족은 자기가 지운 사진만 (deleted_by=me) · 아니면 403
 #   2) 목록: Photo.objects.filter(child=child, deleted_at__isnull=False).order_by('deleted_at', 'taken_at')
 #      남은 날 = TRASH_KEEP_DAYS - (timezone.localdate() - photo.deleted_at.date()).days
 #   3) 되살리기: qs.filter(public_id__in=ids).update(deleted_at=None, deleted_by=None)
@@ -1056,7 +1061,7 @@ def album_trash(request):
 # ⑤ 같이 묶인 사진 (부모가 대표 바꾸기)  ⑥ 사진 도구 (저장 · 공개 범위 · 태그 · 휴지통)
 # 주소는 숫자 번호 대신 UUID → 다른 사진 번호를 짐작할 수 없음
 # 지금은 예시 데이터로 화면 모양만 확인
-# (모델 연결 후: get_object_or_404(Photo, public_id=public_id, child__member=request.user))
+# (모델 연결 후: get_object_or_404(Photo, public_id=public_id, child__member=me))
 # ─────────────────────────────────────────────
 
 # 예시 성장 기록 (실제는 팀 공통 growth_measurement 테이블)
@@ -1070,7 +1075,7 @@ EXAMPLE_GROWTH = [
 SIDES = [{'code': 'paternal', 'name': '친가'}, {'code': 'maternal', 'name': '외가'}]
 
 
-# ✍ 모델 연결 후 이 함수는 지움 → get_object_or_404(visible_photos(request.user, child), public_id=public_id)
+# ✍ 모델 연결 후 이 함수는 지움 → get_object_or_404(visible_photos(me, child), public_id=public_id)
 def find_example_photo(request, public_id):
     """UUID 로 예시 사진 찾기 → (날짜, 그날 사진 목록, 그 사진). 없으면 None"""
     for (y, m), days in EXAMPLE_PHOTOS.items():
@@ -1086,7 +1091,7 @@ def find_example_photo(request, public_id):
 
 
 # ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) photo = get_object_or_404(visible_photos(request.user, child), public_id=public_id)  ← 볼 수 없는 사진도 404
+#   1) photo = get_object_or_404(visible_photos(me, child), public_id=public_id)  ← 볼 수 없는 사진도 404
 #   2) '이 사진을 대표로' POST (부모만): pg = photo.photo_group
 #      pg.best_photo = photo · pg.is_user_pick = True → pg.save(update_fields=['best_photo', 'is_user_pick'])
 #   3) 같은 날 앞뒤: 그날 사진을 시간순 list 로 → index 로 prev · next
@@ -1094,11 +1099,11 @@ def find_example_photo(request, public_id):
 #   5) best_reason: PhotoGroup.best_reason (점수 차가 작을 때 비전 API 가 채운 쉬운 말, 없으면 기본 문구)
 #   6) 성장: 팀 공통 성장 기록 표 (나은철님) 에서 사진 날짜와 가까운 1개 (30일 넘으면 None)
 #   7) 공개 범위 POST (부모만): photo.visibility = 'family' | 'paternal' | 'maternal' | 'private'
-#      휴지통 POST (올린 본인 · 부모만): deleted_at=timezone.now(), deleted_by=request.user
-#        예) photo.deleted_at = timezone.now(); photo.deleted_by = request.user
+#      휴지통 POST (올린 본인 · 부모만): deleted_at=timezone.now(), deleted_by=me
+#        예) photo.deleted_at = timezone.now(); photo.deleted_by = me
 #            photo.save(update_fields=['deleted_at', 'deleted_by'])
 #        그 사진이 묶음 대표(best_photo)였으면 → 대표 다시 계산 (is_user_pick=False)
-#   8) can_download · can_trash = (photo.uploader == request.user) or is_parent
+#   8) can_download · can_trash = (photo.uploader == me) or is_parent
 def photo_detail(request, public_id):
     found = find_example_photo(request, public_id)
     if found is None:
@@ -1165,9 +1170,9 @@ def photo_detail(request, public_id):
 # - 지금은 실제 사진이 없어서 '예시 사진' 그림(static/album/example_download.jpg)을 내려줌
 # ─────────────────────────────────────────────
 # ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) photo = get_object_or_404(visible_photos(request.user, child), public_id=public_id, deleted_at=None)
+#   1) photo = get_object_or_404(visible_photos(me, child), public_id=public_id, deleted_at=None)
 #      ← 볼 수 없는 사진 · 휴지통 사진은 404
-#   2) 권한: can_download = (photo.uploader == request.user) or is_parent(request.user, child)
+#   2) 권한: can_download = (photo.uploader == me) or is_parent(me, child)
 #      (가족 권한에 '사진 저장' 스위치를 따로 둘 거면 FamilyMember.perm_ 칸 추가 · 지금은 설계 미정)
 #      아니면 → raise PermissionDenied (403)
 #   3) 원본(위치 정보 지운 사진) 내려주기:
@@ -1227,7 +1232,7 @@ EXAMPLE_GROUP_NAME = '서아네 가족'   # 예시 (실제는 FamilyGroup 이름
 
 
 # ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) 부모(그룹 owner)만: group = get_object_or_404(FamilyGroup, child=child, owner=request.user)
+#   1) 부모(그룹 owner)만: group = get_object_or_404(FamilyGroup, child=child, owner=me)
 #   2) members = group.members.filter(status='ok').select_related('member')
 #      pending = group.members.filter(status='wait')
 #   3) 승인 POST: status='ok', approved_at=timezone.now() · 거절: status='no' (→ 가족은 A09 에서 거절 안내)
@@ -1235,7 +1240,7 @@ EXAMPLE_GROUP_NAME = '서아네 가족'   # 예시 (실제는 FamilyGroup 이름
 #      → fm.save(update_fields=[칸이름])  (아무 칸이나 못 바꾸게 PERMS 로 거름)
 #   5) 친가 · 외가 칩 POST: fm.side = 'paternal' | 'maternal' | 'other'
 #   6) 새 초대 코드: raw = 'HARU-' + secrets.token_urlsafe(...) 모양으로 → group.invite_codes.update(is_active=False)
-#      → InviteCode.objects.create(group=group, code_hash=sha256(raw), expires_at=now + 고른 시간)
+#      → InviteCode.objects.create(group=group, code_hash=hash_code(raw)  ← album/invite_backend.py (12/24), expires_at=now + 고른 시간)
 #      raw 는 이번 화면에서 한 번만 보여 줌 (DB 에는 해시만)
 #   7) 내보내기 POST: status='out' (기록은 남김)
 def family_manage(request):
@@ -1299,9 +1304,9 @@ def family_manage(request):
 #  → 코드 해시로 InviteCode 찾기 → is_usable() 확인
 #  → FamilyMember(status='wait', side=RELATION_SIDE.get(관계, 'other')) → 부모 알림)
 # ─────────────────────────────────────────────
-# 팀 공통 회원가입 · 로그인 주소 (이소윤님 accounts 앱 주소가 정해지면 바꿈)
-SIGNUP_URL = '/accounts/signup/'
-LOGIN_URL = '/accounts/login/'
+# 팀 공통 회원가입 · 로그인 주소 (12/24 이소윤 님 member 앱 주소 · member/urls.py)
+SIGNUP_URL = '/member/signup/'
+LOGIN_URL = '/member/login/'
 # ③ 자주 쓰는 관계 8개 (나머지는 직접 입력)
 RELATION_CHIPS = ['외할머니', '외할아버지', '친할머니', '친할아버지', '이모', '고모', '삼촌', '외삼촌']
 # 코드 틀림 제한: 5번 틀리면 10분 동안 막음
@@ -1311,14 +1316,12 @@ EXAMPLE_VALID_CODE = 'HARU-7K2P-Q9'
 
 
 # ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) 코드 확인: ic = InviteCode.objects.filter(code_hash=sha256(code)).select_related('group').first()
-#      → ic and ic.is_usable() 이면 'ok' (invite 의 from · group_name · until 도 ic 에서)
+#   1) 코드 확인: ic = FamilyInviteBackend()._usable(code)  ← album/invite_backend.py (12/24 · 해시 · 만료 확인까지)
+#      → ic 가 있으면 'ok' (invite 의 from · group_name · until 도 ic 에서)
 #   2) 틀린 횟수: cache 에 사용자(또는 IP)별 숫자 저장 → 5번이면 10분 막기 (CODE_MAX_TRIES)
-#   3) logged_in = request.user.is_authenticated  (지금 ?login=1 예시 자리)
+#   3) logged_in = me is not None  (지금 ?login=1 예시 자리)
 #   4) 승인 요청 POST: 로그인 · 코드 다시 확인 →
-#      FamilyMember.objects.update_or_create(group=ic.group, member=request.user,
-#          defaults={'relation': 관계, 'side': RELATION_SIDE.get(관계, 'other'), 'status': 'wait'})
-#      (거절됐던 줄도 이걸로 다시 'wait') → 부모 알림 (이소윤님 알림 앱)
+#      FamilyInviteBackend().create_pending(me, code, 관계)  ← 회원가입 화면과 같은 함수 (12/24 · 거절 · 내보냄 → 다시 'wait' · 승인된 사람은 그대로) → 부모 알림 (이소윤님 알림 앱)
 def family_join(request):
     # 가입 · 로그인 화면에 다녀오는 동안 코드 · 관계를 세션에 맡겨 둠
     saved = request.session.get('album_join', {})
@@ -1338,7 +1341,7 @@ def family_join(request):
     # 링크로 맞는 코드가 왔으면 코드 칸은 접고 바로 관계 고르기부터
     from_link = code_state == 'ok' and request.GET.get('typed') != '1'
 
-    # 예시: ?login=1 이면 로그인(또는 가입)을 마치고 돌아온 상태 (실제는 request.user.is_authenticated)
+    # 예시: ?login=1 이면 로그인(또는 가입)을 마치고 돌아온 상태 (실제는 me is not None)
     logged_in = request.GET.get('login') == '1'
 
     # ④ 가입 · 로그인 뒤 돌아올 주소 (next) — 코드를 붙여서 돌아오면 다시 채워짐
@@ -1396,11 +1399,11 @@ def family_join(request):
 # ④ 다시 확인하기 · 요청 취소 (확인 창)  — 권한 안내는 부모만 보는 A05 에만 둠
 # 거절되면 같은 화면에서 안내 (이유는 보여주지 않음) → 새 코드 받아서 A07 로
 # 지금은 예시 데이터 (?state=no 이면 거절된 화면)
-# (모델 연결 후: FamilyMember.objects.filter(member=request.user).exclude(status='out') 의 가장 최근 줄
+# (모델 연결 후: FamilyMember.objects.filter(member=me).exclude(status='out') 의 가장 최근 줄
 #  → 'ok' 면 앨범 홈으로 · 없으면 A07 로 · 'wait' 동안 다른 앨범 화면은 이 화면으로 보냄)
 # ─────────────────────────────────────────────
 # ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) fm = FamilyMember.objects.filter(member=request.user).exclude(status='out').order_by('-joined_at').first()
+#   1) fm = FamilyMember.objects.filter(member=me).exclude(status='out').order_by('-joined_at').first()
 #      없으면 A07 로 · status='ok' 면 앨범 홈으로 · 'no' 면 거절 화면 (state = fm.status)
 #   2) 요청 취소 POST: status='wait' 인 내 줄만 delete()
 def family_wait(request):
@@ -1525,7 +1528,7 @@ def news_latest(request):
 # - 서버에서 PDF 를 만들지 않고 브라우저 인쇄로 저장 → 설치할 것 없음 · 한글 글꼴 그대로
 # ─────────────────────────────────────────────
 # ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) 권한: 부모만 (is_parent(request.user, child) 아니면 403) · 가족은 A06-1 받은 신문 목록만
+#   1) 권한: 부모만 (is_parent(me, child) 아니면 403) · 가족은 A06-1 받은 신문 목록만
 #   2) 신문: Newspaper.objects.filter(child=child, day__year=y, day__month=m).order_by('day')
 #      (Newspaper 칸: public_id, child, day, headline, body(문단은 \n), photo, caption, draft_source, sent_at · 12/22 확정)
 #   3) 사진: paper.photo 가 비었거나 휴지통(deleted_at 있음)이면 사진 없이 (photo-empty 칸)
@@ -1621,9 +1624,9 @@ def news_records(request, day, news):
 
 # ✍ 직접 쓸 부분 (다음 버전 · 선택 기능이라 마지막에)
 #   1) 신문 찾기: news = get_object_or_404(Newspaper, public_id=public_id, child=child)   (12/22 칸 확정)
-#      만들기('신문 만들기'): Newspaper.objects.get_or_create(child=child, day=day, defaults={'created_by': request.user})
+#      만들기('신문 만들기'): Newspaper.objects.get_or_create(child=child, day=day, defaults={'created_by': me})
 #      잠 · 수유 · 식단은 저장 안 함 → 볼 때마다 생활기록에서 계산 (news_records 와 같은 자리)
-#   2) 부모 · 가족 구분: is_family = not is_parent(request.user, child) (지금 ?as=family 예시)
+#   2) 부모 · 가족 구분: is_family = not is_parent(me, child) (지금 ?as=family 예시)
 #      가족은 sent_at 있는 신문만 · 식단은 perm_allergy_view=True 일 때만
 #   3) 사진 바꾸기: visibility='family' 인 사진만 받기 · 보내기: perm_album_view=True 가족에게 알림
 #   4) AI 초안(go=draft): news_records 를 DB 조회로 바꾸고, 세션 대신 Newspaper 에 저장

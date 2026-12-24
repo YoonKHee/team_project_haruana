@@ -13,3 +13,6 @@ media/
 *.keras
 *.npy
 data/
+
+아기사진/
+*아기사진

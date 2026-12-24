@@ -11,6 +11,7 @@
                                                                  ← 특징 종류별로 표 (방법 A 비교)
     python manage.py ml_check 사진폴더 --groups --brief --answer auto   ← 파일 이름으로 정답 읽기 (아래 규칙)
     python manage.py ml_check 사진폴더 --groups --brief --reason        ← 비슷한 묶음의 선정 이유 (규칙 문장)
+    python manage.py ml_check 사진폴더 --groups --brief --reason --wdetail "sharp=.15,smile=.25"   ← 세부 기준 가중치 바꿔 보기
     python manage.py ml_check 사진폴더 --groups --brief --reason --ai   ← GPT 로 (AI 생성 사진만 · 512px 사본 2장씩 보냄)
 
 파일 이름 규칙 (--answer auto)
@@ -26,11 +27,36 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
+import math
+
 from album.ml import bestcut as B
 from album.ml import faces as F
 from album.ml import quality as Q
 from album.ml import reason as RS
 from album.ml import detail as D
+
+WKEYS = {'sharp': 'face_sharp', 'eyes': 'eyes_open', 'smile': 'smile', 'frontal': 'frontal',
+         'bright': 'face_bright', 'size': 'face_size', 'cut': 'not_cut'}    # --wdetail 짧은 이름 → 기준
+
+
+def parse_weights(text):
+    """'sharp=.15,eyes=.25,…' → {기준: 가중치} · 안 적은 기준은 detail.W 값 그대로"""
+    w = dict(D.W)
+    for part in filter(None, (p.strip() for p in text.split(','))):
+        name, _, val = part.partition('=')
+        key = WKEYS.get(name.strip())
+        if key is None:
+            raise CommandError(f'--wdetail 이름 "{name}" 을 모르겠어요 (쓸 수 있는 이름: {", ".join(WKEYS)})')
+        try:
+            w[key] = float(val)
+        except ValueError:
+            raise CommandError(f'--wdetail "{part}" 의 숫자를 확인해 주세요')
+        if not math.isfinite(w[key]) or w[key] < 0:
+            raise CommandError(f'--wdetail "{part}": 0 이상의 보통 숫자여야 해요')
+    if sum(w.values()) <= 0:
+        raise CommandError('--wdetail 가중치 합이 0 보다 커야 해요')
+    return w
+
 
 SHORT = {'face_sharp': '얼굴선명', 'face_bright': '얼굴밝기', 'face_size': '얼굴크기', 'frontal': '정면',
          'not_cut': '안잘림', 'eyes_open': '눈뜸', 'smile': '웃음'}   # 세부 기준 짧은 이름 (1등/2등)
@@ -83,12 +109,21 @@ class Command(BaseCommand):
         parser.add_argument('--feature', default=B.DEFAULT_FEATURE,
                             help='특징 종류 쉼표로: full(사진 전체 CNN) · crop(아기 부분 CNN) · color(옷 색) · crop+color')
         parser.add_argument('--wcolor', type=float, default=B.W_COLOR, help=f'crop+color 의 옷 색 비율 (기본 {B.W_COLOR})')
+        parser.add_argument('--wdetail', default='',
+                            help='세부 기준 가중치 바꿔 보기 (파일은 그대로) 예: "sharp=.15,eyes=.25,smile=.25,frontal=.15,bright=.1,size=.05,cut=.05"')
         parser.add_argument('--old-best', action='store_true', help='베스트 컷을 예전 3기준(얼굴 · 선명 · 밝기)으로 (비교용)')
         parser.add_argument('--reason', action='store_true', help='1 · 2등이 비슷한 묶음의 선정 이유 (7단계)')
         parser.add_argument('--ai', action='store_true', help='--reason 을 GPT 로 (AI 생성 · 동의한 사진만!)')
         parser.add_argument('--kmeans', type=int, default=0, help='비교용 KMeans 묶음 수 (0 = 안 함)')
 
-    def handle(self, folder, blur, dark, similar, groups, brief, method, thresh, eps, sweep, answer, kmeans, feature, wcolor, reason, ai, old_best, **_):
+    def handle(self, *args, **opts):
+        old = D.W
+        try:
+            return self._run(*args, **opts)
+        finally:
+            D.W = old       # --wdetail 은 이 명령 안에서만 (같은 프로세스의 다른 실행 · 시험으로 새지 않게)
+
+    def _run(self, folder, blur, dark, similar, groups, brief, method, thresh, eps, sweep, answer, kmeans, feature, wcolor, reason, ai, old_best, wdetail='', **_):
         files = sorted(p for p in Path(folder).iterdir() if p.suffix.lower() in EXTS) if Path(folder).is_dir() else []
         if not files:
             raise CommandError(f'사진이 없어요: {folder}')
@@ -105,6 +140,9 @@ class Command(BaseCommand):
             ans = read_answer(answer) if answer and answer != 'auto' else None
         except (ValueError, OSError) as e:
             raise CommandError(f'--sweep 숫자나 --answer 파일을 확인해 주세요: {e}')
+        if wdetail:     # 이 명령 안에서만 D.W 를 바꿈 (detail.py 파일은 그대로 · 마음에 들면 직접 적기)
+            D.W = parse_weights(wdetail)
+            self.stdout.write('세부 기준 가중치 (--wdetail): ' + ' · '.join(f'{SHORT[k]} {v:.2f}' for k, v in D.W.items()))
         rows, info = [], []
         use_clip = False
         if groups and not old_best:

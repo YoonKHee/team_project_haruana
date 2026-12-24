@@ -801,3 +801,13 @@ class MlDetailTests(TestCase):
         second = {'key': 'b', 'face_score': .5, 'sharpness': 1, 'brightness': 140, 'detail': b}
         got = R.best_reason(best, second, consent=True)                            # GPT 꺼짐(기본) → 동의해도 로컬
         self.assertEqual((got['by'], got['reason']), ('rule', '정면을 보고 있어요'))
+
+    def test_wdetail_parse(self):
+        from django.core.management.base import CommandError
+        from album.management.commands.ml_check import parse_weights
+        from album.ml import detail as D
+        w = parse_weights('sharp=.15, smile=.25')
+        self.assertEqual((w['face_sharp'], w['smile'], w['frontal']), (0.15, 0.25, D.W['frontal']))   # 안 적은 건 그대로
+        for bad in ('nose=.1', 'sharp=abc', 'sharp=-1', 'sharp=nan', 'eyes=inf'):
+            with self.assertRaises(CommandError):
+                parse_weights(bad)

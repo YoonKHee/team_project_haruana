@@ -211,7 +211,7 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
 #                    one = lambda k: dict(g['scores'][k], key=k, data=by_key[k].image.path,
 #                                         review_status=by_key[k].review_status,    # 꼭 넣기: 통과한 사진만 · 목욕(exposure)은
 #                                         review_reason=by_key[k].review_reason)    #   동의해도 밖으로 안 보냄 (reason.can_send)
-#                    r = reason.best_reason(one(g['best']), one(g['second']), consent=consent)   # 동의 없으면 밖으로 안 보냄
+#                    r = reason.best_reason(one(g['best']), one(g['second']), consent=consent, weights=g['weights'])   # 동의 없으면 밖으로 안 보냄
 #                    pg.best_photo = by_key[r['best']]; pg.best_reason = r['reason']; pg.save()
 #      뒤에서 돌리는 방법: 처음엔 threading.Thread(target=…, daemon=True).start() 로 간단히 (서버가 꺼지면 멈춤)
 #                         → 남은 'checking' 사진은 관리 명령으로 다시 돌리기 (설계 미정)

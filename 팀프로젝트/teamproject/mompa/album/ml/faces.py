@@ -114,8 +114,8 @@ def best_face(img, faces):
 
 
 def analyze(img):
-    """한 번에: {'detector', 'faces': 수, 'face_score', 'no_face', 'best': 가장 좋은 얼굴 또는 None}"""
+    """한 번에: {'detector', 'faces': 수, 'face_score', 'no_face', 'best': 가장 좋은 얼굴 또는 None, 'list': 얼굴 목록}"""
     faces = find_faces(img)
     use = detector_name()
-    return {'detector': use, 'faces': len(faces), 'best': best_face(img, faces),
+    return {'detector': use, 'faces': len(faces), 'best': best_face(img, faces), 'list': faces,
             'face_score': face_score(img, faces), 'no_face': use != 'none' and not faces}   # 검출기가 없으면 '얼굴 없음'으로 거르지 않음

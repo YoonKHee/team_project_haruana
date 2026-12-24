@@ -853,3 +853,48 @@ class MlDetailTests(TestCase):
         self.assertEqual(d['with_family'], 1.0)
         self.assertAlmostEqual(d['wide_shot'], round(1 - d['face_size'], 3))
         self.assertNotIn('with_family', D.scores(img, face, use_clip=False))
+
+    def test_moment_rows_cover_all(self):
+        from album.ml import detail as D
+        shown = [m for _, ms in D.MOMENT_ROWS for m in ms]
+        self.assertEqual(sorted(shown), sorted(D.MOMENTS))                       # 13개 모두 화면 두 줄 안에
+        for m in ('grow', 'eat', 'held', 'outing', 'special'):
+            self.assertAlmostEqual(sum(D.weights_for([m]).values()), 1.0)
+
+    def test_auto_nap_group(self):
+        from album.ml import detail as D
+        nap1 = {'face_sharp': 1.0, 'face_bright': .9, 'face_clear': 1, 'not_cut': 1, 'sleeping': .95, 'eyes_open': .3, 'smile': .2}
+        nap2 = {'face_sharp': .7, 'face_bright': .9, 'face_clear': 1, 'not_cut': 1, 'sleeping': .80, 'eyes_open': .9, 'smile': .6}
+        r = D.pick([{'key': 'a', 'detail': nap1}, {'key': 'b', 'detail': nap2}])
+        self.assertEqual((r['best'], r['auto']), ('a', ['낮잠']))                 # 눈 뜸 · 웃음은 안 보고 더 곤히 자는 사진
+        self.assertNotEqual(D.reason(nap1, nap2), D.TEXT['eyes_open'])
+        awake = dict(nap2, sleeping=.1)
+        self.assertEqual(D.auto_weights([nap1, awake])[1], [])                   # 반만 자면 낮잠 묶음 아님
+
+    def test_auto_family_mixed(self):
+        from album.ml import detail as D
+        _, tags = D.auto_weights([{'with_family': 1.0, 'face_sharp': 1}, {'with_family': 0.0, 'face_sharp': 1}])
+        self.assertEqual(tags, ['가족'])
+        _, tags = D.auto_weights([{'with_family': 1.0}, {'with_family': 1.0}])
+        self.assertEqual(tags, [])                                                # 모두 가족 사진이면 비교 안 함
+
+    def test_family_all_faces_not_cut(self):
+        import numpy as np
+        from album.ml import detail as D
+        img = np.full((400, 400, 3), 120, np.uint8)
+        baby = {'box': (150, 150, 60, 60), 'marks': None}
+        mom_cut = {'box': (0, 100, 60, 60), 'marks': None}                       # 왼쪽 끝에 잘린 엄마 얼굴
+        tiny = {'box': (300, 300, 10, 10), 'marks': None}                        # 너무 작은 얼굴은 셈에서 빠짐
+        d = D.scores(img, baby, use_clip=False, n_faces=3, all_faces=[baby, mom_cut, tiny])
+        self.assertEqual((d['not_cut'], d['with_family']), (0.0, 1.0))
+        d = D.scores(img, baby, use_clip=False, n_faces=2, all_faces=[baby, tiny])
+        self.assertEqual((d['not_cut'], d['with_family']), (1.0, 0.0))
+
+    def test_reason_uses_group_weights(self):
+        from album.ml import detail as D
+        nap = lambda s, e: {'face_sharp': 1.0, 'face_bright': .9, 'face_clear': 1, 'not_cut': 1, 'sleeping': s, 'eyes_open': e, 'smile': .3}
+        ms = [{'key': k, 'detail': d} for k, d in (('a', nap(.95, .1)), ('b', nap(.9, .1)), ('c', nap(.2, .9)))]
+        r = D.pick(ms)
+        self.assertEqual(r['auto'], ['낮잠'])                                      # 3장 중 2장 → 낮잠 묶음
+        a, c = ms[0]['detail'], ms[2]['detail']
+        self.assertNotEqual(D.reason(a, c, r['weights']), D.TEXT['eyes_open'])     # 묶음 가중치를 받으면 눈 뜸으로 비교 안 함

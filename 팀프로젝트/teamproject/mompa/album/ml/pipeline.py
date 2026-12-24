@@ -92,7 +92,7 @@ def group_day(items, gap=bestcut.TIME_GAP):
         rows.append({'key': it['key'], 'dhash': quality.dhash(img), 'taken_at': it.get('taken_at'),
                      'sharpness': quality.sharpness(img), 'brightness': quality.brightness(img),
                      'face_score': fa['face_score'],
-                     'detail': detail.scores(img, fa['best'], use_clip=scene.available(), n_faces=fa['faces']),   # 세부 기준 + 순간 (12/24)
+                     'detail': detail.scores(img, fa['best'], use_clip=scene.available(), n_faces=fa['faces'], all_faces=fa['list']),   # 세부 기준 + 순간 (12/24)
                      'feats': bestcut.make_features(img, fa['best'], [bestcut.DEFAULT_FEATURE])})
     rows = bestcut.use_feature(rows, bestcut.DEFAULT_FEATURE)
     by = {r['key']: r for r in rows}
@@ -100,7 +100,7 @@ def group_day(items, gap=bestcut.TIME_GAP):
     for keys in bestcut.group_photos(rows, gap=gap):
         r = bestcut.pick_best([by[k] for k in keys])
         order = sorted(keys, key=lambda k: -r['scores'][k])
-        out.append({'keys': keys, 'best': r['best'], 'close': r['close'],
+        out.append({'keys': keys, 'best': r['best'], 'close': r['close'], 'weights': r.get('weights'),   # 선정 이유에 그대로 넘기기
                     'second': order[1] if len(order) > 1 else None,                  # 선정 이유(7단계)에 씀
                     'scores': {k: {f: by[k][f] for f in ('face_score', 'sharpness', 'brightness', 'detail')} for k in keys}})
     return out

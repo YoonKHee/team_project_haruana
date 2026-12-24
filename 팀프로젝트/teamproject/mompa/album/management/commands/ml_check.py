@@ -11,7 +11,7 @@
                                                                  ← 특징 종류별로 표 (방법 A 비교)
     python manage.py ml_check 사진폴더 --groups --brief --answer auto   ← 파일 이름으로 정답 읽기 (아래 규칙)
     python manage.py ml_check 사진폴더 --groups --brief --reason        ← 비슷한 묶음의 선정 이유 (규칙 문장)
-    python manage.py ml_check 사진폴더 --groups --brief --reason --wdetail "sharp=.15,smile=.25"   ← 세부 기준 가중치 바꿔 보기
+    python manage.py ml_check 사진폴더 --groups --brief --reason --wdetail "sharp=.15,smile=.25"   ← 세부 기준 선호도 바꿔 보기
     python manage.py ml_check 사진폴더 --groups --brief --reason --moments "feeling,family"   ← 부모가 고르는 순간으로 (12/24)
     python manage.py ml_check 사진폴더 --groups --brief --reason --ai   ← GPT 로 (AI 생성 사진만 · 512px 사본 2장씩 보냄)
 
@@ -40,7 +40,8 @@ WKEYS = {'sharp': 'face_sharp', 'eyes': 'eyes_open', 'smile': 'smile', 'frontal'
          'bright': 'face_bright', 'size': 'face_size', 'cut': 'not_cut',
          'calm': 'calm', 'clear': 'face_clear', 'look': 'look_cam',
          'feeling': 'expressive', 'family': 'with_family', 'body': 'full_body', 'play': 'playing',
-         'place': 'wide_shot', 'sleep': 'sleeping'}    # --wdetail 짧은 이름 → 기준
+         'place': 'wide_shot', 'sleep': 'sleeping',
+         'grow': 'growing', 'outing': 'outdoor', 'special': 'special_day', 'eat': 'eating', 'held': 'held'}    # --wdetail 짧은 이름 → 기준
 
 
 def parse_weights(text):
@@ -58,7 +59,7 @@ def parse_weights(text):
         if not math.isfinite(w[key]) or w[key] < 0:
             raise CommandError(f'--wdetail "{part}": 0 이상의 보통 숫자여야 해요')
     if sum(w.values()) <= 0:
-        raise CommandError('--wdetail 가중치 합이 0 보다 커야 해요')
+        raise CommandError('--wdetail 선호도 합이 0 보다 커야 해요')
     return w
 
 
@@ -66,7 +67,8 @@ SHORT = {'face_sharp': '얼굴선명', 'face_bright': '얼굴밝기', 'face_size
          'not_cut': '안잘림', 'eyes_open': '눈뜸', 'smile': '웃음',
          'calm': '안울음', 'face_clear': '안가림', 'look_cam': '카메라',
          'expressive': '생생표정', 'with_family': '가족', 'full_body': '전신', 'playing': '놀이',
-         'wide_shot': '장소', 'sleeping': '잠'}   # 세부 기준 짧은 이름 (1등/2등)
+         'wide_shot': '장소', 'sleeping': '잠',
+         'growing': '성장', 'outdoor': '나들이', 'special_day': '특별한날', 'eating': '먹기', 'held': '안김'}   # 세부 기준 짧은 이름 (1등/2등)
 
 EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.bmp'}
 
@@ -119,7 +121,7 @@ class Command(BaseCommand):
         parser.add_argument('--moments', default=None,
                             help='부모가 고르는 "보고 싶은 순간" (최대 3개) 예: "feeling,family" · 쓸 수 있는 것: ' + ', '.join(D.MOMENTS))
         parser.add_argument('--wdetail', default='',
-                            help='세부 기준 가중치 바꿔 보기 (파일은 그대로) 예: "sharp=.15,eyes=.15,smile=.1,calm=.2,clear=.1,look=.05,frontal=.1,bright=.05,size=.05,cut=.05" (안 적은 기준은 detail.W 값 · 합은 1 이 아니어도 비율로 나눔)')
+                            help='세부 기준 선호도 바꿔 보기 (파일은 그대로) 예: "sharp=.15,eyes=.15,smile=.1,calm=.2,clear=.1,look=.05,frontal=.1,bright=.05,size=.05,cut=.05" (안 적은 기준은 detail.W 값 · 합은 1 이 아니어도 비율로 나눔)')
         parser.add_argument('--old-best', action='store_true', help='베스트 컷을 예전 3기준(얼굴 · 선명 · 밝기)으로 (비교용)')
         parser.add_argument('--reason', action='store_true', help='1 · 2등이 비슷한 묶음의 선정 이유 (7단계)')
         parser.add_argument('--ai', action='store_true', help='--reason 을 GPT 로 (AI 생성 · 동의한 사진만!)')
@@ -159,7 +161,8 @@ class Command(BaseCommand):
         if wdetail:     # 이 명령 안에서만 D.W 를 바꿈 (detail.py 파일은 그대로 · 마음에 들면 직접 적기)
             D.W = parse_weights(wdetail)
         if moments is not None or wdetail:
-            self.stdout.write('가중치: ' + ' · '.join(f'{SHORT[k]} {v:.2f}' for k, v in D.W.items() if v))
+            tot = sum(D.W.values()) or 1      # 선호도 = 이 기준이 전체 점수에서 차지하는 몫 (%)
+            self.stdout.write('선호도: ' + ' · '.join(f'{SHORT[k]} {v / tot:.0%}' for k, v in sorted(D.W.items(), key=lambda x: -x[1]) if v))
         rows, info = [], []
         use_clip = False
         if groups and not old_best:
@@ -185,7 +188,7 @@ class Command(BaseCommand):
                 info.append({'key': short(p.name), 'path': p, 'dhash': h, 'sharpness': s, 'brightness': b,
                              'face_score': fa['face_score'], 'feats': B.make_features(img, fa['best'], kinds), 'taken_at': Q.taken_at(p)})
                 if not old_best:      # 세부 기준 10개 (12/24 · album/ml/detail.py · CLIP 기준 5개는 있을 때만)
-                    info[-1]['detail'] = D.scores(img, fa['best'], use_clip=use_clip, n_faces=fa['faces'])
+                    info[-1]['detail'] = D.scores(img, fa['best'], use_clip=use_clip, n_faces=fa['faces'], all_faces=fa['list'])
         if not brief:
             self._pairs(rows, similar)
         if not groups:
@@ -241,7 +244,7 @@ class Command(BaseCommand):
         miss = 0
         for n, g in enumerate(gs, 1):
             r = B.pick_best([by[k] for k in g])
-            mark = ' (1 · 2등 비슷 → 선정 이유 후보)' if r['close'] else ''
+            mark = (' (1 · 2등 비슷 → 선정 이유 후보)' if r['close'] else '') + (f' (자동: {" · ".join(r["auto"])})' if r.get('auto') else '')
             if r['best'] in bad and len(g) > 1:
                 miss += 1
                 mark += ' ⚠ 못 나온 컷을 고름'
@@ -265,10 +268,11 @@ class Command(BaseCommand):
             if not r['close']:
                 continue
             first, second = sorted(g, key=lambda k: -r['scores'][k])[:2]
-            got = RS.best_reason(dict(by[first], data=by[first]['path']), dict(by[second], data=by[second]['path']), consent=ai)
+            got = RS.best_reason(dict(by[first], data=by[first]['path']), dict(by[second], data=by[second]['path']), consent=ai, weights=r.get('weights'))
             change = '' if got['best'] == first else f' (베스트를 {got["best"]} 로 바꿈)'
             self.stdout.write(f'[{n}] {got["by"]:<4} {got["reason"]}{change}')
             if by[first].get('detail') is not None:      # 세부 기준 1등 / 2등 (차이가 큰 것 먼저)
                 d1, d2 = by[first]['detail'], by[second].get('detail') or {}
-                ks = sorted((k for k in d1 if D.W.get(k)), key=lambda k: -abs(d1[k] - d2.get(k, 0)))   # 가중치 0 인 기준은 안 보임
+                w = r.get('weights') or D.W     # 묶음에서 쓴 가중치 (낮잠 · 가족 자동 포함 · reviewer)
+                ks = sorted((k for k in d1 if w.get(k)), key=lambda k: -abs(d1[k] - d2.get(k, 0)))   # 가중치 0 인 기준은 안 보임
                 self.stdout.write('     ' + ' · '.join(f'{SHORT.get(k, k)} {d1[k]:.2f}/{d2.get(k, 0):.2f}' for k in ks))

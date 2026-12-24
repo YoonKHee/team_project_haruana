@@ -45,12 +45,12 @@ SCHEMA = {
 }
 
 
-def rule_reason(best, second):
+def rule_reason(best, second, weights=None):
     """점수로 만든 문장 (로컬) · best/second: {'face_score', 'sharpness', 'brightness'(, 'detail')}
     12/24: 둘 다 'detail'(세부 기준)이 있으면 가장 큰 차이로 (눈 뜸 · 정면 · 웃음 · 안 울음 등 10종류)"""
     if best.get('detail') and second.get('detail'):
         from . import detail
-        text = detail.reason(best['detail'], second['detail'])
+        text = detail.reason(best['detail'], second['detail'], weights)   # weights: 묶음에서 정한 가중치 (pick 의 'weights')
         if text:
             return text
     gaps = {
@@ -107,7 +107,7 @@ def can_send(photo):
     return photo.get('review_reason') != 'exposure'
 
 
-def best_reason(best, second, consent):
+def best_reason(best, second, consent, weights=None):
     """best/second: {'key', 'data'(bytes 또는 경로), 'face_score', 'sharpness', 'brightness',
                      'review_status', 'review_reason'(DB 사진이면 꼭 넣기)}
     → {'best': key, 'reason': 문장, 'by': 'ai' | 'rule'} · 동의 + 두 장 모두 can_send 일 때만 밖으로 보냄"""
@@ -115,4 +115,4 @@ def best_reason(best, second, consent):
         got = ask_gpt(best['data'], second['data'])
         if got and _ok(got['reason']):
             return {'best': (best if got['pick'] == 1 else second)['key'], 'reason': _ok(got['reason']), 'by': 'ai'}
-    return {'best': best['key'], 'reason': rule_reason(best, second), 'by': 'rule'}
+    return {'best': best['key'], 'reason': rule_reason(best, second, weights), 'by': 'rule'}

@@ -13,6 +13,7 @@ from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 
 from album.ml import quality as Q
+from album.ml import review as R
 from album.ml import scene as S
 
 EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.bmp'}
@@ -39,7 +40,7 @@ class Command(BaseCommand):
         if not S.available():
             raise CommandError('CLIP 을 못 불러왔어요: pip install -r requirements-ai.txt (처음엔 모델 약 600MB 를 받음)')
         names = {k: v[0] for k, v in S.SCENES.items()}
-        rows, wrongs, unread = [], [], []
+        rows, wrongs, unread, flags = [], [], [], []
         for d, lab in subs:
             files = sorted(p for p in d.iterdir() if p.suffix.lower() in EXTS)
             self.stdout.write(f'{d.name}: {len(files)}장 (정답 {names[lab]})')
@@ -49,8 +50,9 @@ class Command(BaseCommand):
                     unread.append(f'{d.name}/{p.name}')
                     continue
                 r = S.classify(img, min_conf=0)
-                pred = max(r['probs'], key=r['probs'].get)
+                pred = r['top']                          # 잠 우선 규칙까지 적용한 1등
                 rows.append((lab, pred, r['conf']))
+                flags.append((lab, R.decide(r, 1e9, None)[1] == 'exposure'))   # 목욕 → A08 로 갈지 (흐림 · 얼굴은 빼고)
                 if pred != lab:
                     wrongs.append((d.name, p.name, names[pred], r['conf']))
         if unread:
@@ -59,6 +61,10 @@ class Command(BaseCommand):
         for c in confs:
             ev = S.evaluate(rows, c)
             self.stdout.write(f'  {c:.2f} → 정확도 {ev["acc"]:.1%} ({ev["right"]}/{ev["done"]}) · 분류 안 함 {ev["skip"]:.1%}')
+        bath = [f for lab, f in flags if lab == 'bath']
+        other = [f for lab, f in flags if lab != 'bath']
+        self.stdout.write(f'\nA08 확인 필요로 보낼 사진 (목욕 확률 ≥ {R.BATH_FLAG} 또는 1등): '
+                          f'목욕 {sum(bath)}/{len(bath)}장 · 다른 장면 {sum(other)}/{len(other)}장 (목욕은 전부, 다른 장면은 적을수록 좋음)')
         ev = S.evaluate(rows, confs[0])
         cols = [k for k in S.SCENES] + ['모름']
         self.stdout.write(f'\n혼동 행렬 (MIN_CONF {confs[0]} · 줄 = 정답, 칸 = 예측)')

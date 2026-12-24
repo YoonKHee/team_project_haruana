@@ -547,3 +547,31 @@ class MlSceneTests(TestCase):
         from album.ml import scene as S
         self.assertEqual(len(S.SCENES), 6)
         self.assertTrue(all(name and texts for name, texts in S.SCENES.values()))
+
+    def test_sleep_first(self):
+        from album.ml import scene as S
+        self.assertEqual(S.pick({'out': 0.6, 'sleep': 0.35, 'meal': 0.05}), 'sleep')   # 카시트에서 자는 사진
+        self.assertEqual(S.pick({'out': 0.75, 'sleep': 0.2, 'meal': 0.05}), 'out')     # 잠 확률이 낮으면 그대로
+        self.assertEqual(S.pick({'out': 0.4, 'meal': 0.3, 'sleep': 0.3}), 'out')       # 3등이면 그대로
+        r = S.finish({'out': 0.6, 'sleep': 0.35, 'meal': 0.05}, 0.4)
+        self.assertEqual((r['scene'], r['conf']), ('sleep', 0.6))                    # 잠으로 골라도 '분류 안 함' 아님
+        self.assertIsNone(S.finish({'out': 0.35, 'sleep': 0.33, 'meal': 0.32}, 0.4)['scene'])
+
+
+class MlReviewTests(TestCase):
+    """12/24 업로드 검사 (album/ml/review.py) · 목욕 장면 → A08 에서 부모가 고르기"""
+
+    def test_decide(self):
+        from album.ml import review as R
+        from album.views import REVIEW_REASONS
+        bath = {'top': 'bath', 'probs': {'bath': 0.9}}
+        near = {'top': 'home', 'probs': {'home': 0.5, 'bath': 0.35}}
+        home = {'top': 'home', 'probs': {'home': 0.9, 'bath': 0.05}}
+        face = {'no_face': False}
+        self.assertEqual(R.decide(bath, 500, face), ('flagged', 'exposure'))
+        self.assertEqual(R.decide(near, 500, face), ('flagged', 'exposure'))       # 1등이 아니어도 놓치지 않게
+        self.assertEqual(R.decide(home, 500, face), ('pass', ''))
+        self.assertEqual(R.decide(home, 5, face), ('flagged', 'blurry'))
+        self.assertEqual(R.decide(None, 500, {'no_face': True}), ('flagged', 'no_face'))   # 장면 모델 없어도 돌아감
+        for reason in ('exposure', 'blurry', 'no_face'):
+            self.assertIn(reason, REVIEW_REASONS)                                   # 화면 문구가 있는 코드만

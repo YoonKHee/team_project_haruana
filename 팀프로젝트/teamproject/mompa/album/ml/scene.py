@@ -15,6 +15,7 @@ import numpy as np
 
 MODEL_NAME, PRETRAINED = 'ViT-B-32', 'laion2b_s34b_b79k'
 MIN_CONF = 0.4      # 가장 높은 확률이 이보다 낮으면 '분류 안 함' (✏ ml_scene --conf 로 정하기)
+SLEEP_FIRST = 0.3   # 잠 확률이 2등 안 + 이 이상이면 '잠' (카시트 · 식탁 의자에서 자는 사진 · 12/24 PC 실험) (✏)
 
 # 장면 → (화면 이름, 문장들) · 문장 여러 개의 평균을 씀 (한 문장보다 안정적) · ✏ 문장을 바꿔 가며 실험
 SCENES = {
@@ -73,12 +74,24 @@ def classify(img, min_conf=None):
         v = model.encode_image(x).float()
         v = v / v.norm(dim=-1, keepdim=True)
         probs = (100.0 * v @ text.T).softmax(dim=-1)[0].numpy()
-    keys = list(SCENES)
-    best = int(np.argmax(probs))
-    conf = float(probs[best])
+    return finish({k: round(float(v), 3) for k, v in zip(SCENES, probs)}, min_conf)
+
+
+def finish(p, min_conf=None):
+    """확률 → 결과 · 확신도는 가장 높은 확률 (잠 우선으로 2등을 골라도 '분류 안 함'이 되지 않게 · reviewer 12/24)"""
+    top = pick(p)
+    conf = max(p.values())
     limit = MIN_CONF if min_conf is None else min_conf
-    return {'scene': keys[best] if conf >= limit else None, 'conf': round(conf, 3),
-            'probs': {k: round(float(p), 3) for k, p in zip(keys, probs)}}
+    return {'scene': top if conf >= limit else None, 'top': top, 'conf': conf, 'probs': p}
+
+
+def pick(probs):
+    """확률 {장면: 값} → 고른 장면 · 1등이 기본, 잠이 2등 안 + SLEEP_FIRST 이상이면 잠
+    (아기 상태(잠)가 장소(외출 · 집 안)보다 부모에게 중요한 정보 · 12/24 결정)"""
+    order = sorted(probs, key=probs.get, reverse=True)
+    if 'sleep' in order[:2] and probs['sleep'] >= SLEEP_FIRST:
+        return 'sleep'
+    return order[0]
 
 
 def evaluate(rows, min_conf):

@@ -29,6 +29,9 @@ PEOPLE_RE = re.compile(r'(?<![가-힣])(외?할머니|외?할아버지|엄마|�
 HEALTH_RE = re.compile(r'건강|발달|정상 ?(범위|체중|발달)|진단|아파|아프[다고지]|열이 ?(나|났|있|올)|성장이 ?(빠르|늦)')
 HEALTH_FACT = ('병원', '키가', '몸무게')
 HEALTH = ('건강', '발달', '진단') + HEALTH_FACT     # news_check 에서 '남은 말' 확인용
+# 감정 · 꾸밈 말 (3차 시험 12/24) · 근거가 있을 때만: 사진 속 모습에 EMOTION_OK 가 있거나 부모 기록에 같은 말
+EMOTION_RE = re.compile(r'즐거|즐겁|밝은|밝게|행복|신나|신난|신났|푹 빠|기뻐|기쁜|기뻤|재미있|재밌|활짝')
+EMOTION_OK = ('웃는 얼굴', '노는 모습')
 # 추측하는 말 (2차 시험 12/24 · reviewer) · 부모 기록에 같은 말이 있으면 그대로 둠
 GUESS_RE = re.compile(r'것 ?같[다았아은고]|듯하다|듯했다|겠다|겠지|[았었였했됐웠났]겠|[될할울릴길질일을] 것이다')
 
@@ -51,7 +54,10 @@ SYSTEM_PROMPT = f"""당신은 가족끼리만 돌려 보는 아기 신문의 기
 - 사진 이야기는 '사진 속 모습'에 적힌 것만 씁니다. 없으면 사진 이야기를 쓰지 않습니다.
 - '사진 속 모습' 같은 칸 이름은 문장에 쓰지 않고 자연스럽게 녹입니다 (예: '사진 속 모습'에 웃는 얼굴이 있을 때만 → 사진 속 {NAME_MARK}는 웃는 얼굴이었다).
 - 추측하는 말(~것 같다, ~였겠지만)은 쓰지 않습니다. 기록에 있는 사실만 씁니다.
-- 문체는 '~했다' 한 가지로만 씁니다 ('~했어요', '~답니다' 섞지 않기).
+- 본문 문체는 '~했다' 한 가지로만 씁니다 ('~했어요', '~답니다' 섞지 않기).
+- 즐겁다 · 밝다 · 행복하다 같은 감정 말은 '사진 속 모습'에 웃는 얼굴이나 노는 모습이 있을 때만 씁니다.
+- headline 은 15자 안팎의 신문 제목입니다. 명사나 '!'로 끝내고 '~했다'로 끝내지 않습니다. 본문 첫 문장을 그대로 쓰지 않습니다.
+  좋은 예: '하루 여섯 번, 꼬박꼬박 수유' · '{NAME_MARK}, 드디어 첫 뒤집기!' · '비 오는 날의 블록 놀이'
 - headline: {HEADLINE_MAX}자 이내 한 줄. body: 문단 수는 기록 끝에 적힌 수까지, 문단마다 1~3문장. caption: 사진 설명 한 줄(20자 안팎)."""
 
 DRAFT_SCHEMA = {
@@ -106,18 +112,30 @@ def para_limit(facts):
     return 1 if len(facts) <= FEW_FACTS else BODY_MAX_PARAS
 
 
-def _ok_sentence(text, known):
-    """기록에 없는 사람 · 건강 판단 말이 없는 문장인지"""
+def _ok_sentence(text, known, feel=True):
+    """기록에 없는 사람 · 건강 판단 · 추측 · (feel=False 면) 근거 없는 감정 말이 없는 문장인지"""
+    if not feel and any(m.group(0) not in known for m in EMOTION_RE.finditer(text)):
+        return False
     if HEALTH_RE.search(text) or any(m.group(0) not in known for m in GUESS_RE.finditer(text)) \
             or any(w in text and w not in known for w in HEALTH_FACT):
         return False
     return not any(m.group(1) not in known for m in PEOPLE_RE.finditer(text))
 
 
-def _filter(paragraph, known):
+def _sentences(paragraph):
+    return [s for s in re.split(r'(?<=[.!?。])\s+', paragraph.strip()) if s]
+
+
+def _filter(paragraph, known, feel=True):
     """문단에서 안 되는 문장만 빼기"""
-    sents = re.split(r'(?<=[.!?。])\s+', paragraph.strip())
-    return ' '.join(s for s in sents if s and _ok_sentence(s, known))
+    return ' '.join(s for s in _sentences(paragraph) if _ok_sentence(s, known, feel))
+
+
+def _same(a, b):
+    """띄어쓰기 · 문장부호를 빼고 같은 말인지 (제목이 본문 첫 문장을 베꼈는지)"""
+    norm = lambda t: re.sub(r'[\s.!?,·]', '', t)
+    a, b = norm(a), norm(b)
+    return bool(a) and (a == b or (a in b and len(a) >= 0.8 * len(b)))   # 짧은 제목('첫 뒤집기!')이 본문에 들어 있는 건 괜찮음
 
 
 def clean(draft, child_name, facts=None):
@@ -129,10 +147,13 @@ def clean(draft, child_name, facts=None):
     limit = BODY_MAX_PARAS
     if facts is not None:
         known = ' '.join(str(v) for v in facts.values())
-        paras = [q for q in (_filter(p, known) for p in paras) if q]
-        if not _ok_sentence(str(draft.get('headline', '')), known):
+        feel = any(w in facts.get('사진 속 모습', '') for w in EMOTION_OK)     # 감정 말의 근거 (3차 시험)
+        paras = [q for q in (_filter(p, known, feel) for p in paras) if q]
+        if not _ok_sentence(str(draft.get('headline', '')), known, feel):
             return None                          # 제목이 지어낸 말이면 문장 틀로
-        if not facts.get('사진 속 모습') or not _ok_sentence(str(draft.get('caption', '')), known):   # 장면(장소)만으론 표정 · 동작을 모름
+        if paras and _same(str(draft.get('headline', '')), _sentences(paras[0])[0]):
+            draft = dict(draft, headline=template_draft(facts)['headline'])   # 본문 첫 문장을 베낀 제목 → 문장 틀 제목
+        if not facts.get('사진 속 모습') or not _ok_sentence(str(draft.get('caption', '')), known, feel):   # 장면(장소)만으론 표정 · 동작을 모름
             draft = dict(draft, caption=_plain_caption(facts))     # 사진 분석이 없으면 사진 내용을 지어낼 수 없게 (2차 시험)
         limit = para_limit(facts)
     headline = back(draft.get('headline', ''))[:HEADLINE_MAX]

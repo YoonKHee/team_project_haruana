@@ -1056,3 +1056,26 @@ class NewsFilterTests(TestCase):
         facts = {'사진 속 장면': '거실', '사진 장수': '3장', '수면': '12시간'}             # 장면만 있음 → AI 사진 설명 안 씀
         got = N.clean({'headline': '거실의 하루', 'caption': '웃는 ○○', 'body': ['○○는 12시간 잤다.']}, '서아', facts)
         self.assertEqual(got['caption'], '오늘의 서아 (3장 중 한 장)')
+
+    def test_emotion_needs_evidence_and_headline_not_copy(self):
+        from album import news_draft as N
+        facts = {'수유 횟수': '6회', '사진 장수': '2장'}
+        d = {'headline': '○○는 오늘 6번 수유를 했다', 'caption': '',
+             'body': ['○○는 오늘 6번 수유를 했다. 즐거운 시간을 보냈다.']}
+        got = N.clean(d, '서아', facts)
+        self.assertEqual(got['body'], ['서아는 오늘 6번 수유를 했다.'])           # 근거 없는 감정 → 빠짐
+        self.assertNotEqual(got['headline'], '서아는 오늘 6번 수유를 했다')       # 본문을 베낀 제목 → 문장 틀 제목
+        facts2 = dict(facts, **{'사진 속 모습': '웃는 얼굴'})
+        got2 = N.clean(dict(d, headline='꼬박꼬박 수유!'), '서아', facts2)
+        self.assertEqual(got2['body'], ['서아는 오늘 6번 수유를 했다. 즐거운 시간을 보냈다.'])   # 웃는 얼굴 → 감정 말 그대로
+        self.assertEqual(got2['headline'], '꼬박꼬박 수유!')
+        self.assertTrue(N._ok_sentence('즐겁게 놀았다.', '즐겁게 놀았다고 메모', feel=False))   # 부모가 쓴 말은 그대로
+
+    def test_short_headline_ok_and_caption_feel(self):
+        from album import news_draft as N
+        facts = {'첫 순간': '첫 뒤집기', '수면': '13시간', '수유 횟수': '7회', '사진 속 모습': '곤히 자는 모습'}
+        d = {'headline': '○○, 드디어 첫 뒤집기!', 'caption': '즐거운 순간',
+             'body': ['○○는 오늘 드디어 첫 뒤집기를 했다.']}
+        got = N.clean(d, '서아', facts)
+        self.assertEqual(got['headline'], '서아, 드디어 첫 뒤집기!')              # 짧은 제목은 그대로
+        self.assertEqual(got['caption'], '오늘의 서아')                           # 자는 모습뿐 → '즐거운' 사진 설명 안 씀

@@ -188,7 +188,7 @@ def parse(img):
     for gi,gw in enumerate(groups):
         gx=cut-2 if cut is not None and gi==0 else None   # 12/28: 왼쪽 단은 나누는 선까지만 Class 칸을 읽음
         # 높이가 비슷한 글자끼리 한 줄로 묶음 (줄 안은 왼쪽 → 오른쪽 순서)
-        for r in (seg for row in rows_of(gw) for seg in split_items(row)):   # B (12/28): 한 줄에 항목이 여럿(가로표)이면 나눠서
+        for r in (seg for row in rows_of(gw) for seg in split_items(join_pieces(row))):   # F1 (12/28): 끊긴 수치 조각 잇기 · B (12/28): 한 줄에 항목이 여럿(가로표)이면 나눠서
             toks=r['w']; code=None; cx=None; code_unsure=False; by_ko=False   # cx: 코드 글자의 오른쪽 끝 x
             # 이 줄에서 처음 나오는 수치의 x (코드는 이 수치보다 왼쪽에 있어야 함)
             v_first=next((t['x'] for t in toks if VAL.match(t['t'])),None)
@@ -235,6 +235,13 @@ def parse(img):
                     lx=max(cx+2,t0['x']-40)
                     tv0=re.sub(r'^[\(〈《]','<',tess_val(P,r['y'],lx,t0['x']+t0['w']-lx))
                     if VAL.match(tv0): vals=[dict(t0,t=tv0)]; refill=True
+                    else:
+                        # F2 (12/28): Tesseract 도 못 읽음 → 그 칸만 3배 확대(+ 굵게)해서 EasyOCR 로 한 번 더 (고정폭 글꼴의 점 있는 0 · a3)
+                        ev=easy_reread(g,r['y'],max(cx+2,t0['x']-60),t0['x']+t0['w']+6)
+                        # 다시 읽은 값이 원래 조각 숫자로 끝날 때만 ('28' → '0.28') · '<' 조각인데 '<' 가 없으면 버림 (reviewer 12/28)
+                        dig=lambda x: re.sub(r'\D','',x)
+                        if ev and dig(ev).endswith(dig(t0['t'])) and (not t0['t'].startswith('<') or ev.startswith('<')):
+                            vals=[dict(t0,t=ev)]; refill='확대해 다시 읽어 채움'
             if not vals: out.setdefault(code,dict(val=None,cls=None,check=True,why='수치 없음')); continue
             # 첫 수치를 결과로 · 쉼표를 점으로 · '(' '〈' '《' 로 읽힌 '<' 를 되돌림
             v=vals[0]; val=re.sub(r'^[\(〈《]','<',v['t'].replace(',','.'))
@@ -242,7 +249,8 @@ def parse(img):
             why=[]   # 확인 필요 이유 모으기
             if code_unsure: why.append('코드 확실하지 않음')   # 12/22 · 고쳐 읽은 코드 후보가 여럿
             if by_ko: why.append('코드를 한글 이름으로 찾음')   # 12/28 C · 코드 글자를 못 읽음 → 부모가 결과지와 비교
-            if refill: why.append('소수점을 다시 읽어 채움')     # 12/23 H2 · 아래 F 규칙으로도 지워지지 않게 n_why 앞에 둠
+            if refill: why.append(refill if isinstance(refill,str) else '소수점을 다시 읽어 채움')
+            elif v.get('joined'): why.append('끊긴 수치 조각을 이어 붙임')   # F1 (12/28) · H2 · F1 · F2 이유는 아래 F 규칙으로도 지워지지 않게 n_why 앞에 둠
             # 1) 수치 재확인 (Tesseract)
             tv=tess_val(P,r['y'],v['x'],v['w'])
             num_ok=False   # Tesseract 도 같은 Class 의 수치로 읽었나 (= 수치 재확인 통과 · bar_form 이 씀)
@@ -437,6 +445,47 @@ def split_items(row):
 _KO={}
 for _i in ocr2.ITEMS:
     if _i['code'] and _i.get('name_ko'): _KO.setdefault(re.sub(r'[^가-힣]','',_i['name_ko']),[]).append(_i['code'])
+
+
+# ─────────────────────────────────────────────
+# 12/28 F1 · F2 — 가짜 결과지 a3(고정폭 글꼴 · 0 가운데 점): EasyOCR 가 '<0.10' 을 '<0' + '10' 으로 끊고
+#   '0.28' 은 '28' 만 읽음 (33줄 중 11줄 수치 없음) · 추측으로 소수점을 넣지 않음 → 다시 읽거나 이어 붙인 값은 항상 확인 필요
+#   못 읽으면 지금처럼 '수치 없음' → 부모가 B03 에서 직접 입력
+# ─────────────────────────────────────────────
+PIECE_A=re.compile(r'^[<\(〈《]?\d{1,3}$')   # 앞 조각: '<0' · '142'
+PIECE_B=re.compile(r'^\d{2}$')               # 뒤 조각: '10' · '16' (두 자리만 · 한 자리면 Class 숫자 '66 1' → '66.1' 처럼 잘못 이음 · reviewer 12/28)
+
+
+def join_pieces(row):
+    """F1: 같은 줄에서 바짝 붙은 숫자 조각 둘('<0' '10' · '142' '16')을 '<0.10' · '142.16' 으로 이음
+    붙음 = 두 조각 사이가 앞 조각 글자 폭 1.5개 이하 · 이어서 수치 모양일 때만 · 이은 낱말엔 joined=True"""
+    toks=row['w']; out=[]; i=0
+    while i<len(toks):
+        a=toks[i]
+        if i+1<len(toks):
+            b=toks[i+1]; cw=a['w']/max(len(a['t']),1)
+            if (PIECE_A.match(a['t']) and PIECE_B.match(b['t']) and not code_opts(a['t'],True)
+                    and b['x']-(a['x']+a['w'])<=1.5*cw and VAL.match(a['t']+'.'+b['t'])):
+                out.append(dict(a,t=a['t']+'.'+b['t'],w=b['x']+b['w']-a['x'],joined=True)); i+=2; continue
+        out.append(a); i+=1
+    return row if len(out)==len(toks) else dict(row,w=out)
+
+
+def easy_reread(g,y,x0,x1):
+    """F2: 수치 칸만 잘라 3배 확대해서 EasyOCR 로 다시 읽기 (그대로 · 굵게 두 번) → 수치 모양 글자 또는 None"""
+    H,W=g.shape[:2]; x0=max(0,int(x0)); x1=min(W,int(x1)); y0=max(0,int(y-20)); y1=min(H,int(y+20))
+    if x1-x0<8 or y1-y0<8: return None
+    c=cv2.resize(g[y0:y1,x0:x1],None,fx=3,fy=3,interpolation=cv2.INTER_CUBIC)
+    c=cv2.copyMakeBorder(c,20,20,20,20,cv2.BORDER_CONSTANT,value=255)
+    for im in (c,cv2.erode(c,np.ones((3,3),np.uint8))):   # 굵게: 어두운 글자 획을 넓힘
+        try:
+            res=ocr_easy.R.readtext(im,detail=0,paragraph=False,allowlist='0123456789.,<')
+        except Exception:
+            return None
+        if len(res)!=1: continue   # 여러 덩어리면 이어 붙이지 않음 ('0.2' + Class '3' → '0.23' 이 되지 않게)
+        t=re.sub(r'\s','',res[0]).replace(',','.')
+        if VAL.match(t): return t
+    return None
 
 
 _KO_STOP={'참고치','참고','결과','항목','항원명','구분','코드','단위','검사명','검사항목','판정','양성','음성'}   # 머리 · 설명 낱말

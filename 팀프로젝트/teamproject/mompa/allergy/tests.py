@@ -85,6 +85,11 @@ class SmallRuleTests(TestCase):
     def test_positive_from_class_2(self):
         self.assertEqual(views.POSITIVE_FROM, 2)          # Class 2 이상 = 양성 (CLAUDE.md 용어)
 
+    def test_new_reasons_have_text(self):
+        # 12/28 새 확인 필요 이유도 B03 말풍선 문장이 있음 (빈칸이 되지 않게)
+        why = '확대해 다시 읽어 채움;끊긴 수치 조각을 이어 붙임;코드를 한글 이름으로 찾음;하한이 다른 줄과 다름(<0.35)'
+        self.assertEqual(ocr_reader._reason(why), '수치를 다시 읽어 채웠어요 · 수치를 이어 읽었어요 · 재료 이름을 확인해 주세요 · 수치가 흐릿해요')
+
     def test_clean_reason_keeps_known_only(self):
         known = ocr_reader.REASON_TEXT['두 엔진 수치 다름']
         self.assertEqual(views.clean_reason(f'{known} · <script>alert(1)</script>'), known)
@@ -283,6 +288,14 @@ class OcrRuleTests(TestCase):
             self.assertIsNone(ocr2.read_cls(30, 100))
         finally:
             ocr2.XMAX = None
+        # F1 끊긴 수치 조각 잇기 (고정폭 글꼴 a3: '<0' '10' · '142' '16') · 떨어진 Class 숫자 · 코드는 안 이음
+        row = lambda ps: dict(y=10, w=[dict(x=x, y=10, w=w, t=t) for t, x, w in ps])
+        got = h.join_pieces(row([('d72', 306, 40), ('<0', 1359, 28), ('10', 1393, 28)]))['w']
+        self.assertEqual([(t['t'], t.get('joined', False)) for t in got], [('d72', False), ('<0.10', True)])
+        self.assertEqual(h.join_pieces(row([('f338', 298, 50), ('142', 1353, 40), ('16', 1399, 26)]))['w'][1]['t'], '142.16')
+        self.assertEqual(len(h.join_pieces(row([('f1', 300, 30), ('0.35', 1300, 60), ('3', 1450, 14)]))['w']), 3)
+        self.assertEqual(len(h.join_pieces(row([('i3', 300, 30), ('13', 340, 26)]))['w']), 2)
+        self.assertEqual(len(h.join_pieces(row([('f1', 300, 30), ('66', 1300, 28), ('1', 1342, 14)]))['w']), 3)   # 바짝 붙은 Class 한 자리
         segs = h.split_items(dict(y=10, w=mk('d1 a 1.20 3 d2 b 0.35 1')))
         self.assertEqual(segs[0]['xmax'], segs[1]['w'][0]['x'] - 2)
 

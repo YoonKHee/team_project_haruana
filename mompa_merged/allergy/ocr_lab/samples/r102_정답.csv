@@ -1,0 +1,47 @@
+﻿code,name_en,name_ko,allergen_id,value,cls
+m229,"rAlt a 1, (Alternaria)",알터나리아 성분,,0.22,0
+e5,Dog dander,개,,0.24,0
+e101,"rCan f 1, (Dog dander)",개 성분,,0.26,0
+ex713,Mouse/Rat,생쥐/쥐,,0.31,0
+e82,Rabbit,토끼,,0.19,0
+t215,"rBet v 1, (Birch)",자작나무 성분,,0.53,1
+t4,Hazel,개암나무,,0.32,0
+t8,Elm,느릅나무,,<0.15,0
+t12,Willow,버드나무,,0.29,0
+t19,Acacia,아카시아,,<0.15,0
+g5,Ryegrass,호밀풀,,0.24,0
+g212,"rPhl p 12, (Timothy)",큰조아재비 성분,,<0.15,0
+g3,Orchard grass,오리새,,0.23,0
+g9,Bent grass,외겨이삭,,<0.15,0
+w6,Mugwort,쑥 꽃가루,,0.17,0
+w9,Plantain,창질경이,,<0.15,0
+w13,Cocklebur,도꼬마리,,<0.15,0
+c7,Cefaclor,세파클러,,<0.15,0
+k77,Isocyanate HDI,이소시아네이트 HDI,,<0.15,0
+f26,Pork,돼지고기,10,<0.15,0
+f77,"nBos d 5, (Milk)",우유 성분,2,<0.15,0
+f1,Egg white,계란흰자,1,0.26,0
+f426,"rGad c 1, (Cod)",대구 성분,,0.16,0
+f264,Eel,장어,,0.28,0
+f23,Crab,게,8,0.29,0
+f24,Shrimp,새우,9,6.68,3
+f80,Lobster,랍스터,,<0.15,0
+f37,Blue mussel,홍합,21,<0.15,0
+f79,"nGluten, (Wheat)",밀가루 성분,6,17.04,3
+f6,Barley,보리,,0.16,0
+f10,Sesame,참깨,23,<0.15,0
+f583,"rFag e 3, (Buckwheat)",메밀 성분,3,0.22,0
+f428,"rCor a 1, (Hazelnut)",헤이즐넛 성분,,0.31,0
+f36,Coconut,코코넛,,0.33,0
+f202,Cashew nut,캐슈넛,26,0.17,0
+f256,Walnut,호두,14,<0.15,0
+f20,Almond,아몬드,25,0.25,0
+f423,"rAra h 2, (Peanut)",땅콩 성분,4,<0.15,0
+f14,Soy bean,콩,5,0.32,0
+f25,Tomato,토마토,12,0.16,0
+f35,Potato,감자,,0.17,0
+f421,"rPru p 4, (Peach)",복숭아 성분,11,0.33,0
+f244,Cucumber,오이,,<0.15,0
+f48,Onion,양파,,0.16,0
+f84,Kiwi,키위,,<0.15,0
+f91,Mango,망고,,0.20,0

@@ -1,0 +1,509 @@
+[
+  {
+    "model": "allergy.allergen",
+    "pk": 1,
+    "fields": {
+      "name_ko": "알류",
+      "name_en": "Egg (poultry)",
+      "synonyms": "달걀|계란|난류|메추리알",
+      "category": "동물",
+      "is_label_target": true,
+      "sort_order": 1
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 2,
+    "fields": {
+      "name_ko": "우유",
+      "name_en": "Milk",
+      "synonyms": "유제품|분유",
+      "category": "동물",
+      "is_label_target": true,
+      "sort_order": 2
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 3,
+    "fields": {
+      "name_ko": "메밀",
+      "name_en": "Buckwheat",
+      "synonyms": "메밀가루",
+      "category": "식물",
+      "is_label_target": true,
+      "sort_order": 3
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 4,
+    "fields": {
+      "name_ko": "땅콩",
+      "name_en": "Peanut",
+      "synonyms": "낙화생",
+      "category": "식물",
+      "is_label_target": true,
+      "sort_order": 4
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 5,
+    "fields": {
+      "name_ko": "대두",
+      "name_en": "Soybean",
+      "synonyms": "콩|메주콩|두부",
+      "category": "식물",
+      "is_label_target": true,
+      "sort_order": 5
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 6,
+    "fields": {
+      "name_ko": "밀",
+      "name_en": "Wheat",
+      "synonyms": "소맥|밀가루",
+      "category": "식물",
+      "is_label_target": true,
+      "sort_order": 6
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 7,
+    "fields": {
+      "name_ko": "고등어",
+      "name_en": "Mackerel",
+      "synonyms": "",
+      "category": "동물",
+      "is_label_target": true,
+      "sort_order": 7
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 8,
+    "fields": {
+      "name_ko": "게",
+      "name_en": "Crab",
+      "synonyms": "꽃게",
+      "category": "동물",
+      "is_label_target": true,
+      "sort_order": 8
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 9,
+    "fields": {
+      "name_ko": "새우",
+      "name_en": "Shrimp",
+      "synonyms": "대하",
+      "category": "동물",
+      "is_label_target": true,
+      "sort_order": 9
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 10,
+    "fields": {
+      "name_ko": "돼지고기",
+      "name_en": "Pork",
+      "synonyms": "돈육",
+      "category": "동물",
+      "is_label_target": true,
+      "sort_order": 10
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 11,
+    "fields": {
+      "name_ko": "복숭아",
+      "name_en": "Peach",
+      "synonyms": "",
+      "category": "식물",
+      "is_label_target": true,
+      "sort_order": 11
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 12,
+    "fields": {
+      "name_ko": "토마토",
+      "name_en": "Tomato",
+      "synonyms": "",
+      "category": "식물",
+      "is_label_target": true,
+      "sort_order": 12
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 13,
+    "fields": {
+      "name_ko": "아황산류",
+      "name_en": "Sulfites",
+      "synonyms": "이산화황|아황산나트륨",
+      "category": "첨가물",
+      "is_label_target": true,
+      "sort_order": 13
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 14,
+    "fields": {
+      "name_ko": "호두",
+      "name_en": "Walnut",
+      "synonyms": "",
+      "category": "식물",
+      "is_label_target": true,
+      "sort_order": 14
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 15,
+    "fields": {
+      "name_ko": "닭고기",
+      "name_en": "Chicken",
+      "synonyms": "계육",
+      "category": "동물",
+      "is_label_target": true,
+      "sort_order": 15
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 16,
+    "fields": {
+      "name_ko": "쇠고기",
+      "name_en": "Beef",
+      "synonyms": "소고기|우육",
+      "category": "동물",
+      "is_label_target": true,
+      "sort_order": 16
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 17,
+    "fields": {
+      "name_ko": "오징어",
+      "name_en": "Squid",
+      "synonyms": "",
+      "category": "동물",
+      "is_label_target": true,
+      "sort_order": 17
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 18,
+    "fields": {
+      "name_ko": "조개류",
+      "name_en": "Shellfish",
+      "synonyms": "조개|바지락",
+      "category": "동물",
+      "is_label_target": true,
+      "sort_order": 18
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 19,
+    "fields": {
+      "name_ko": "굴",
+      "name_en": "Oyster",
+      "synonyms": "",
+      "category": "동물",
+      "is_label_target": true,
+      "sort_order": 19
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 20,
+    "fields": {
+      "name_ko": "전복",
+      "name_en": "Abalone",
+      "synonyms": "",
+      "category": "동물",
+      "is_label_target": true,
+      "sort_order": 20
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 21,
+    "fields": {
+      "name_ko": "홍합",
+      "name_en": "Mussel",
+      "synonyms": "",
+      "category": "동물",
+      "is_label_target": true,
+      "sort_order": 21
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 22,
+    "fields": {
+      "name_ko": "잣",
+      "name_en": "Pine nut",
+      "synonyms": "",
+      "category": "식물",
+      "is_label_target": true,
+      "sort_order": 22
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 23,
+    "fields": {
+      "name_ko": "참깨",
+      "name_en": "Sesame",
+      "synonyms": "깨|참기름",
+      "category": "식물",
+      "is_label_target": false,
+      "sort_order": 23
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 24,
+    "fields": {
+      "name_ko": "들깨",
+      "name_en": "Perilla seed",
+      "synonyms": "들기름",
+      "category": "식물",
+      "is_label_target": false,
+      "sort_order": 24
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 25,
+    "fields": {
+      "name_ko": "아몬드",
+      "name_en": "Almond",
+      "synonyms": "",
+      "category": "식물",
+      "is_label_target": false,
+      "sort_order": 25
+    }
+  },
+  {
+    "model": "allergy.allergen",
+    "pk": 26,
+    "fields": {
+      "name_ko": "캐슈너트",
+      "name_en": "Cashew nut",
+      "synonyms": "캐슈넛",
+      "category": "식물",
+      "is_label_target": false,
+      "sort_order": 26
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 1,
+    "fields": {
+      "code": "breath",
+      "group": "resp",
+      "group_name": "호흡기",
+      "official": "호흡곤란",
+      "label": "숨쉬기 힘들어해요",
+      "is_emergency": true,
+      "sort_order": 1
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 2,
+    "fields": {
+      "code": "wheeze",
+      "group": "resp",
+      "group_name": "호흡기",
+      "official": "쌕쌕거림",
+      "label": "쌕쌕거리거나 목이 쉰 소리를 내요",
+      "is_emergency": true,
+      "sort_order": 2
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 3,
+    "fields": {
+      "code": "cyan",
+      "group": "circ",
+      "group_name": "심혈관 · 신경",
+      "official": "청색증",
+      "label": "입술 · 얼굴이 파래져요",
+      "is_emergency": true,
+      "sort_order": 3
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 4,
+    "fields": {
+      "code": "limp",
+      "group": "circ",
+      "group_name": "심혈관 · 신경",
+      "official": "실신",
+      "label": "축 처지거나 깨워도 잘 안 깨요",
+      "is_emergency": true,
+      "sort_order": 4
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 5,
+    "fields": {
+      "code": "hives",
+      "group": "skin",
+      "group_name": "피부 · 점막",
+      "official": "두드러기",
+      "label": "두드러기",
+      "is_emergency": false,
+      "sort_order": 10
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 6,
+    "fields": {
+      "code": "rash",
+      "group": "skin",
+      "group_name": "피부 · 점막",
+      "official": "발진",
+      "label": "발진 · 피부가 붉어져요",
+      "is_emergency": false,
+      "sort_order": 11
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 7,
+    "fields": {
+      "code": "itch",
+      "group": "skin",
+      "group_name": "피부 · 점막",
+      "official": "가려움증",
+      "label": "몸을 긁거나 비벼요",
+      "is_emergency": false,
+      "sort_order": 12
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 8,
+    "fields": {
+      "code": "swell",
+      "group": "skin",
+      "group_name": "피부 · 점막",
+      "official": "눈 · 입 부종",
+      "label": "입술 · 눈 · 얼굴이 부어요",
+      "is_emergency": false,
+      "sort_order": 13
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 9,
+    "fields": {
+      "code": "cough",
+      "group": "resp",
+      "group_name": "호흡기",
+      "official": "기침",
+      "label": "기침 · 콧물 · 재채기",
+      "is_emergency": false,
+      "sort_order": 20
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 10,
+    "fields": {
+      "code": "pain",
+      "group": "gut",
+      "group_name": "소화기",
+      "official": "복통",
+      "label": "배를 아파해요 (다리를 웅크리고 울어요)",
+      "is_emergency": false,
+      "sort_order": 30
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 11,
+    "fields": {
+      "code": "vomit",
+      "group": "gut",
+      "group_name": "소화기",
+      "official": "구토",
+      "label": "토했어요",
+      "is_emergency": false,
+      "sort_order": 31
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 12,
+    "fields": {
+      "code": "diarrhea",
+      "group": "gut",
+      "group_name": "소화기",
+      "official": "설사",
+      "label": "설사",
+      "is_emergency": false,
+      "sort_order": 32
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 13,
+    "fields": {
+      "code": "fussy",
+      "group": "baby",
+      "group_name": "아기 행동 (참고)",
+      "official": "보챔 · 달래지지 않음",
+      "label": "심하게 보채고 달래지지 않아요",
+      "is_emergency": false,
+      "sort_order": 40
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 14,
+    "fields": {
+      "code": "spit",
+      "group": "baby",
+      "group_name": "아기 행동 (참고)",
+      "official": "게움 · 침 흘림",
+      "label": "게워요 · 침을 많이 흘려요",
+      "is_emergency": false,
+      "sort_order": 41
+    }
+  },
+  {
+    "model": "allergy.symptom",
+    "pk": 15,
+    "fields": {
+      "code": "etc",
+      "group": "etc",
+      "group_name": "기타",
+      "official": "기타",
+      "label": "기타",
+      "is_emergency": false,
+      "sort_order": 99
+    }
+  }
+]

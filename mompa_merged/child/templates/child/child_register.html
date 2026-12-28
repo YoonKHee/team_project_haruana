@@ -1,0 +1,150 @@
+{% extends "home/base.html" %}
+
+{% block title %}아이 프로필 등록 | 맘빠{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* 아이 정보 선택과 오류 안내 */
+    .child-form select { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px; font: inherit; }
+    .child-form .errorlist { color: #a33c32; padding-left: 18px; }
+
+    /* 아이 정보 링크와 입력 안내 */
+    .child-form .child-link { display: block; padding: 10px 0; color: var(--deep); border-top: 1px solid var(--line); }
+    .child-form h2 { margin: 24px 0 8px; font-size: 18px; }
+    .child-form .hint { color: var(--muted); font-size: 14px; line-height: 1.6; }
+
+    /* 입력 양식 배치 */
+    .child-form { overflow-wrap: anywhere; }
+
+    /* 프로필 사진 선택과 미리보기 */
+    .child-form .photo-area { text-align: center; margin: 20px 0; }
+    .child-form .photo-picker { position: relative; width: 112px; height: 112px; margin: 0 auto 10px; }
+    .photo-picker:focus-within { outline: 3px solid var(--deep); outline-offset: 4px; }
+    .photo-picker .portrait { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+
+    /* 카메라 아이콘과 파일 입력 */
+    .photo-picker .camera { position: absolute; bottom: 0; right: 0; display: grid; place-items: center; width: 34px; height: 34px; border: 3px solid white; border-radius: 50%; background: var(--deep); color: white; }
+    .photo-picker .camera svg { width: 18px; height: 18px; }
+    .child-form .photo-picker input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; border-radius: 50%; }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="auth-wrap panel auth-card child-form">
+    <h1>아이 프로필 등록</h1>
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+
+        <!-- 1. 프로필 사진 -->
+        <div class="photo-area">
+            <div class="bubble baby photo-picker">
+                <svg id="photo-default" viewBox="0 0 100 100" aria-hidden="true" style="width:100%;height:100%;border-radius:50%;">
+                    <g fill="currentColor" stroke="none" opacity=".55">
+                        <circle cx="50" cy="37" r="19"></circle>
+                        <path d="M12 103a38 38 0 0 1 76 0Z"></path>
+                    </g>
+                </svg>
+                <img class="portrait" id="photo-preview" alt="아이 프로필 사진" hidden>
+                <span class="camera" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M3 7h4l2-3h6l2 3h4v13H3Z"></path>
+                        <circle cx="12" cy="13" r="4"></circle>
+                    </svg>
+                </span>
+                <input type="file" id="{{ form.photo.id_for_label }}" name="{{ form.photo.html_name }}" accept="image/*" aria-label="아이 프로필 사진 선택" aria-describedby="photo-hint">
+            </div>
+            <p class="hint" id="photo-hint" aria-live="polite">원 안을 눌러 사진을 선택하세요. (선택 사항)</p>
+            {{ form.photo.errors }}
+        </div>
+
+        <!-- 2. 아이 기본 정보 -->
+        <div>
+            <label for="{{ form.name.id_for_label }}">아이 이름</label>
+            {{ form.name }}
+            {{ form.name.errors }}
+        </div>
+        <div>
+            <label for="{{ form.birth_date.id_for_label }}">생년월일</label>
+            {{ form.birth_date }}
+            {{ form.birth_date.errors }}
+        </div>
+        <div>
+            <label for="{{ form.gender.id_for_label }}">성별</label>
+            {{ form.gender }}
+            {{ form.gender.errors }}
+        </div>
+
+        <!-- 3. 최초 성장기록 (선택 입력) -->
+        <h2>최초 성장기록 선택 입력</h2>
+        <p class="hint">기록을 남기려면 측정일과 키, 몸무게, 머리둘레 중 한 가지 이상을 입력해 주세요.</p>
+        {{ growth_form.non_field_errors }}
+        <div>
+            <label for="{{ growth_form.measured_date.id_for_label }}">측정일</label>
+            {{ growth_form.measured_date }}
+            {{ growth_form.measured_date.errors }}
+        </div>
+        <div>
+            <label for="{{ growth_form.height_cm.id_for_label }}">키(cm)</label>
+            {{ growth_form.height_cm }}
+            {{ growth_form.height_cm.errors }}
+        </div>
+        <div>
+            <label for="{{ growth_form.weight_kg.id_for_label }}">몸무게(kg)</label>
+            {{ growth_form.weight_kg }}
+            {{ growth_form.weight_kg.errors }}
+        </div>
+        <div>
+            <label for="{{ growth_form.head_cm.id_for_label }}">머리둘레(cm)</label>
+            {{ growth_form.head_cm }}
+            {{ growth_form.head_cm.errors }}
+        </div>
+
+        <!-- 4. 저장 및 홈 이동 버튼 -->
+        <div class="auth-footer">
+            <button class="btn" type="submit">등록하기</button>
+            <a class="outline" href="{% url 'home:Member_id' member_id %}">홈으로 돌아가기</a>
+        </div>
+    </form>
+
+    <!-- 5. 등록한 아이 목록 -->
+    {% if children %}
+        <h2>등록한 아이</h2>
+        {% for item in children %}
+            <a class="child-link" href="{% url 'child:child_update' item.pk %}">{{ item.name }} · {{ item.birth_date|date:"Y.m.d" }} · 수정</a>
+        {% endfor %}
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // 선택한 사진은 저장 전까지 브라우저에서만 미리 보여 줍니다.
+    const photoInput = document.getElementById('{{ form.photo.id_for_label }}');
+    const photoPreview = document.getElementById('photo-preview');
+    const photoDefault = document.getElementById('photo-default');
+    const photoHint = document.getElementById('photo-hint');
+    const defaultHint = photoHint.textContent;
+    let previewUrl;
+
+    function updatePhotoPreview() {
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        const file = photoInput.files[0];
+        previewUrl = file ? URL.createObjectURL(file) : null;
+        const source = previewUrl;
+        photoPreview.hidden = !source;
+        photoDefault.style.display = source ? 'none' : '';
+        if (source) photoPreview.src = source;
+        else photoPreview.removeAttribute('src');
+        photoHint.textContent = file ? '저장하면 선택한 사진이 적용됩니다.' : defaultHint;
+    }
+
+    photoInput.addEventListener('change', updatePhotoPreview);
+    photoPreview.addEventListener('error', () => {
+        photoPreview.hidden = true;
+        photoDefault.style.display = '';
+        photoHint.textContent = '사진을 표시할 수 없습니다. 다른 사진을 선택해 주세요.';
+    });
+    updatePhotoPreview();
+</script>
+{% endblock %}

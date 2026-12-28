@@ -1,0 +1,10 @@
+# 프로젝트 실행에 필요한 Python 라이브러리 및 버전 관리
+# 전체 라이브러리 설치 명령어: pip install -r requirements.txt
+
+Django==5.2.18
+Pillow==12.3.0
+python-dotenv
+tzdata>=2025.2
+
+# 통합(임시 · 12/28): 앨범 ML · 알레르기 OCR 은 따로 설치
+#   pip install -r requirements-ai.txt   /   pip install -r requirements-ocr.txt

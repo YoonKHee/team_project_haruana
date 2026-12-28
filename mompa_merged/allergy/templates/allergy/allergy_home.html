@@ -1,0 +1,130 @@
+{% extends "home/base.html" %}
+{% load static %}
+
+{% comment %}
+  B01 알레르기 홈 — 조각(_xxx.html)을 모아 만든 화면
+  ① 결과지 올리기 ② 반응 기록하기 ③ 최근 검사 · 반응(_recent) ④ 쉬는 재료(_excluded)
+  ⑤ 진료 요약 · Class 보는 법(_clinic) ⑥ 참고용 문구 ⑦ 119 띠(_emergency) · 가족에게는(#family-view)
+  - 조각은 나중에 다른 화면(기록 탭 등)에 AJAX 로 끼워 넣을 수 있게 나눠 둠
+  - 지금은 views.py 의 예시 데이터 · 아직 안 만든 화면(B02~B06)은 # 링크
+{% endcomment %}
+
+{% block title %}mompa(맘빠) | 알레르기{% endblock %}
+
+{% block extra_css %}
+{% include 'allergy/_style.html' %}
+{% endblock %}
+
+{% block content %}
+<section class="allergy-page">
+
+  <!-- 제목 + ① 결과지 올리기 -->
+  <div class="al-head">
+    <div>
+      <h2>알레르기</h2>
+      <p>서아 · 필요할 때 바로 기록하고 확인해요</p>
+    </div>
+    <a href="{% url 'allergy:upload' %}" class="upload-btn">  <!-- B02 결과지 올리기 -->
+      <span class="upload-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='upload' %}</span>
+      <span><strong>결과지 올리기</strong><small>사진 · PDF · 직접 입력</small></span>
+    </a>
+  </div>
+
+  <!-- B03 에서 저장하고 돌아왔을 때 (한 번만) -->
+  {% if saved %}
+    {% if saved.kind == 'reaction' %}
+      <p class="saved-band" role="status">✓ {{ saved.day }} 반응 기록을 저장했어요 · {{ saved.food }}</p>
+    {% else %}
+      <p class="saved-band" role="status">✓ {{ saved.day }} 검사 결과 {{ saved.count }}개를 저장했어요</p>
+    {% endif %}
+  {% endif %}
+
+  <!-- ② 반응 기록하기 (가장 크게) -->
+  <a href="{% url 'allergy:reaction' %}" class="reaction-cta">  <!-- B05 반응 기록 -->
+    <span class="cta-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='pencil' %}</span>
+    <span class="cta-text">
+      <strong>먹고 나서 반응이 있었나요?</strong>
+      <small>먹은 음식 · 시각 · 증상을 1분 안에 남겨요</small>
+    </span>
+    <span class="cta-go">기록하기 ›</span>
+  </a>
+
+  {% include 'allergy/_recent.html' %}
+  {% include 'allergy/_excluded.html' %}
+  {% include 'allergy/_clinic.html' %}
+
+  <!-- ⑥ 참고용 문구 -->
+  <p class="al-note">{% include 'allergy/_icon.html' with name='info' %} 검사 결과는 참고용이에요 · 진단이 아니에요 · 꼭 전문의와 상담해요</p>
+
+  {% include 'allergy/_emergency.html' %}
+
+  <!-- B03 · B05 저장 후: 새 양성 재료 · 반응 있던 재료를 쉬는 재료에 추가할지 한 번 물어봄 (자동 추가 안 함) -->
+  {% if saved.ask %}
+    <div id="add-ask" class="modal" role="dialog" aria-labelledby="ask-title">
+      <form method="post" action="{% url 'allergy:home' %}" class="modal-box">
+        {% csrf_token %}
+        <h3 id="ask-title">쉬는 재료에 추가할까요?</h3>
+        <p class="modal-hint ask-lead">{% if saved.kind == 'reaction' %}방금 반응을 기록한 음식이에요.{% else %}이번 검사에서 Class 2 이상으로 나온 재료예요.{% endif %}</p>
+        <input type="hidden" name="ask_reason" value="{% if saved.kind == 'reaction' %}reaction{% else %}test{% endif %}">
+        <ul class="ask-list">
+          {% for name in saved.ask %}<li>{{ name }}<input type="hidden" name="ask_name" value="{{ name }}"></li>{% endfor %}
+        </ul>
+        <p class="modal-hint">추가하면 이유는 {% if saved.kind == 'reaction' %}'반응 있음', 시작일은 반응한 날{% else %}'검사 양성', 시작일은 검사일{% endif %}로 들어가요. 먹일지는 꼭 전문의와 상담해요.</p>
+        <div class="modal-actions">
+          <a href="#" class="al-btn al-btn-outline">나중에</a>
+          <button type="submit" class="al-btn al-btn-primary">추가할게요</button>
+        </div>
+      </form>
+    </div>
+  {% endif %}
+
+  <!-- ④ 쉬는 재료 추가 창 -->
+  <div id="add-food" class="modal" role="dialog" aria-labelledby="add-title">
+    <form method="post" action="{% url 'allergy:home' %}" class="modal-box add-box">
+      {% csrf_token %}
+      <h3 id="add-title">쉬는 재료 추가</h3>
+      <label class="al-field">
+        <span>재료 이름</span>
+        <input type="text" name="name" maxlength="20" placeholder="예) 밀, 새우" required>
+      </label>
+      <div class="al-field">
+        <span>쉬는 이유</span>
+        <div class="reason-chips">
+          {% for code, name in reasons %}
+            <label class="al-chip"><input type="radio" name="reason" value="{{ code }}"{% if forloop.first %} checked{% endif %}>{{ name }}</label>
+          {% endfor %}
+        </div>
+      </div>
+      <label class="al-field">
+        <span>언제부터</span>
+        <input type="date" name="start_date" value="{{ today|date:'Y-m-d' }}">
+      </label>
+      <p class="modal-hint">쉬는 재료는 진단이 아니라 부모가 정한 목록이에요. 다시 먹일 때는 전문의와 상의해요.</p>
+      <div class="modal-actions">
+        <a href="#" class="al-btn al-btn-outline">그만두기</a>
+        <button type="submit" class="al-btn al-btn-primary">추가하기</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ⑦ 가족에게는 이렇게 보여요 (미리보기) -->
+  <div id="family-view" class="modal" role="dialog" aria-labelledby="family-title">
+    <div class="modal-box">
+      <h3 id="family-title">가족에게는 이렇게 보여요</h3>
+      <div class="family-preview">
+        <small>예시 · 할머니 화면</small>
+        <p>서아가 지금 쉬는 재료</p>
+        <div class="fp-chips">
+          {% for f in excluded %}<span>{{ f.name }}</span>{% endfor %}
+        </div>
+        <small class="fp-lock">{% include 'allergy/_icon.html' with name='lock' %} 검사 결과 · 수치는 부모만 볼 수 있어요</small>
+      </div>
+      <p class="modal-hint">'쉬는 재료' 보기를 끈 가족에게는 이 목록도 보이지 않아요 (앨범 › 가족 관리).</p>
+      <div class="modal-actions">
+        <a href="#" class="al-btn al-btn-outline">닫기</a>
+      </div>
+    </div>
+  </div>
+
+</section>
+{% endblock content %}

@@ -1,0 +1,77 @@
+﻿code,name_en,name_ko,allergen_id,value,cls
+h1,House dust,집먼지,,<0.10,0
+d1,D. pteronyssinus,진드기 (Dp),,0.27,0
+d205,"rDer p 10, (Dp)",집먼지진드기 성분,,0.27,0
+d101,"rDer f 2, (Df)",집먼지진드기 성분,,<0.10,0
+d70,Acarus siro,저장진드기 (A),,0.25,0
+m2,Cladosporium herbarum,클라도스포리움,,0.16,0
+m220,"rAsp f 3, (Aspergillus)",아스퍼질러스 성분,,<0.10,0
+e94,"rFel d 1, (Cat epithelium)",고양이 성분,,0.65,1
+e101,"rCan f 1, (Dog dander)",개 성분,,<0.10,0
+e3,Horse epithelium,말,,0.24,0
+ex713,Mouse/Rat,생쥐/쥐,,<0.10,0
+e81,"Wool, Sheep",양모,,0.28,0
+e82,Rabbit,토끼,,0.32,0
+e84,Hamster,햄스터,,<0.10,0
+i6,Cockroach,바퀴벌레,,0.33,0
+t224,"rOle e 1, (Olive)",올리브 성분,,0.12,0
+t241,"rPla a 1, (Sycamore)",플라타너스 성분,,0.23,0
+t15,White ash,물푸레나무,,<0.10,0
+t17,Japanese cedar,삼나무,,0.29,0
+g5,Ryegrass,호밀풀,,0.20,0
+g205,"rPhl p 1, (Timothy)",큰조아재비 성분,,<0.10,0
+g212,"rPhl p 12, (Timothy)",큰조아재비 성분,,0.23,0
+g12,Cultivated rye,호밀꽃가루,,0.19,0
+g1,Sweet vernal grass,향기풀,,0.32,0
+g9,Bent grass,외겨이삭,,0.23,0
+w6,Mugwort,쑥 꽃가루,,0.14,0
+w7,Ox-eye daisy,불란서국화,,<0.10,0
+w9,Plantain,창질경이,,<0.10,0
+w10,"Goosefoot, Lamb's quarters",명아주,,0.12,0
+w12,Goldenrod,미역취국화,,0.16,0
+w13,Cocklebur,도꼬마리,,0.23,0
+c1,Penicilloyl G,페니실린 G,,0.13,0
+c2,Penicilloyl V,페니실린 V,,0.19,0
+c5,Ampicilloyl,앰피실린,,0.19,0
+k80,Formaldehyde/Formalin,포름알데히드,,0.23,0
+f743,"Silkworm, pupa",번데기,,<0.10,0
+o214,CCD,CCD 항원,,0.16,0
+f27,Beef,소고기,16,<0.10,0
+o215,"nAlpha-Gal, (Beef)",소고기 성분,16,0.34,0
+f76,"nBos d 4, (Milk)",우유 성분,2,0.15,0
+f77,"nBos d 5, (Milk)",우유 성분,2,<0.10,0
+f78,"nBos d 8, (Milk)",우유 성분,2,0.32,0
+f233,"nGal d 1, (Egg)",계란 성분,1,0.16,0
+f426,"rGad c 1, (Cod)",대구 성분,,0.66,1
+f40,Tuna,참치,,0.15,0
+f264,Eel,장어,,0.10,0
+f313,Anchovy,멸치,,<0.10,0
+f58,Pacific squid,오징어,17,0.29,0
+f24,Shrimp,새우,9,0.59,1
+f80,Lobster,랍스터,,0.22,0
+f37,Blue mussel,홍합,21,0.33,0
+f290,Oyster,굴,19,0.12,0
+f416,"rTri a 19, (Wheat)",밀가루 성분,6,<0.10,0
+f98,"nGliadin, (Wheat)",밀가루 성분,6,0.15,0
+f79,"nGluten, (Wheat)",밀가루 성분,6,<0.10,0
+f6,Barley,보리,,0.27,0
+f11,Buckwheat,메밀,3,<0.10,0
+f583,"rFag e 3, (Buckwheat)",메밀 성분,3,<0.10,0
+f428,"rCor a 1, (Hazelnut)",헤이즐넛 성분,,0.20,0
+f425,"rCor a 8, (Hazelnut)",헤이즐넛 성분,,0.31,0
+f18,Brazil nut,브라질넛,,<0.10,0
+f441,"rJug r 1, (Walnut)",호두 성분,14,0.18,0
+f442,"rJug r 3, (Walnut)",호두 성분,14,0.31,0
+f352,"rAra h 8, (Peanut)",땅콩 성분,4,<0.10,0
+f427,"rAra h 9, (Peanut)",땅콩 성분,4,0.32,0
+f353,"rGly m 4, (Soybean)",콩 성분,5,0.67,1
+f432,"nGly m 6, (Soybean)",콩 성분,5,36.25,4
+f31,Carrot,당근,,<0.10,0
+f44,Strawberry,딸기,,<0.10,0
+f49,Apple,사과,,0.25,0
+f435,"rMal d 3, (Apple)",사과 성분,,2.38,2
+f419,"rPru p 1, (Peach)",복숭아 성분,11,1.83,2
+f421,"rPru p 4, (Peach)",복숭아 성분,11,<0.10,0
+f84,Kiwi,키위,,0.19,0
+f91,Mango,망고,,0.45,1
+f212,Mushroom,버섯,,0.25,0

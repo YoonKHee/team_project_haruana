@@ -1,0 +1,8 @@
+{# ⑦ 119 응급 안내 (조각) — 알레르기 모든 화면 아래에 같은 자리 · 규칙 기반, AI 판단 없음 #}
+<div class="emergency-bar" role="region" aria-label="응급 안내">
+  <span class="em-title">이럴 땐 바로 119</span>
+  <ul class="em-signs">
+    {% for s in emergency_signs %}<li>{{ s }}</li>{% endfor %}
+  </ul>
+  <a href="tel:119" class="em-call">119 전화하기</a>
+</div>

@@ -1,0 +1,148 @@
+{% extends "home/base.html" %}
+{% load static %}
+
+{% comment %}
+  A02 사진 담기
+  - 지금은 views.py의 예시 데이터로 모양만 확인
+  - 실제 업로드(파일 보내기 · 진행 표시)는 모델 연결 후 자바스크립트로 추가
+  - 베스트 컷 이유 AI 동의 전에는 외부 AI(OpenAI)로 보내지 않음 (ALB-004 · 12/24 시안 5)
+{% endcomment %}
+
+{% block title %}mompa(맘빠) | 앨범{% endblock %}
+
+{% block extra_css %}
+{% include 'album/_style.html' %}
+{% endblock %}
+
+{% block content %}
+<section class="album-page album-upload">
+
+  <!-- 화면 제목 -->
+  <div class="page-head">
+    <a href="{% url 'album:home' %}" class="back-btn" aria-label="앨범 홈으로">‹</a>
+    <div>
+      <h2>사진 담기</h2>
+      <p>{{ total }}장 골랐어요 · {{ done_count }}장 올라갔어요</p>
+    </div>
+  </div>
+
+  <!-- ⑥ 베스트 컷 이유 AI 도움 동의 (12/24 시안 5 · 처음 한 번만 · 부모만 · 동의 전이면 보임)
+       동의하면 비슷한 사진 2장의 512px · 위치 정보 지운 사본만 OpenAI 로 (album/ml/reason.py)
+       안 해도 검사 · 묶기 · 베스트 컷은 모두 됨 (이유는 규칙 문장) -->
+  {% if need_consent and is_parent %}
+    <form method="post" action="{% url 'album:photo_consent' %}" class="ai-flow">
+      {% csrf_token %}
+      <div class="ai-flow-top">
+        <span class="ai-flow-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>맘빠 AI 도움</span>
+        <span class="ai-flow-once">처음 한 번만 물어봐요</span>
+      </div>
+      <h3>비슷한 사진이 많을 때, AI가 <em>더 잘 나온 한 장</em>을 고르고 이유를 한 줄로 알려 드려요</h3>
+      <ol class="ai-flow-steps">
+        <li>
+          <span class="ai-flow-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="13" rx="2"/><path d="M8 3h11a2 2 0 012 2v11"/></svg></span>
+          <b>비슷한 사진 2장</b><small>512px 작은 사본 · 위치 정보 지움</small>
+        </li>
+        <li class="ai-flow-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></li>
+        <li class="ai-flow-ai">
+          <span class="ai-flow-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
+          <b>OpenAI가 비교해 한 장 고름</b><small>초점 · 밝기 · 얼굴 방향</small>
+        </li>
+        <li class="ai-flow-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></li>
+        <li>
+          <span class="ai-flow-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 01-11.5 7.2L4 20l1-4.5A8 8 0 1121 12z"/></svg></span>
+          <b>이유 한 줄</b><small class="ai-flow-quote">“초점이 얼굴에 또렷하게 맞았어요” (예시)</small>
+        </li>
+      </ol>
+      <div class="ai-flow-bottom">
+        <p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>원본 · 아이 이름 · 목욕 사진은 보내지 않아요. 안 해도 검사 · 묶기 · 베스트 컷은 모두 돼요.</p>
+        <div class="ai-flow-btns">
+          <button type="submit" name="consent" value="no" class="ai-flow-no">괜찮아요</button>
+          <button type="submit" name="consent" value="yes" class="ai-flow-yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>좋아요</button>
+        </div>
+      </div>
+      <small class="ai-flow-foot"><a href="#" data-placeholder="내 정보(마이페이지)는 추후 연결돼요.">내 정보</a>에서 언제든 바꿀 수 있어요</small>
+    </form>
+  {% endif %}
+
+  <!-- 공개 범위: 이번에 올리는 사진 전체에 적용 (부모만 보임 · 가족은 자기 그룹으로 자동)
+       검사에 걸린 사진은 여기서 고른 것과 상관없이 '나만 보기'로 멈춤 (A08) -->
+  {% if is_parent %}
+    <div class="upload-scope">
+      <span class="upload-scope-label">이번에 올리는 사진은 누구에게?</span>
+      <div class="scope-chips">
+        <label class="tag-chip"><input type="radio" name="visibility" value="family" checked>가족 모두</label>
+        {% for g in sides %}
+          <label class="tag-chip"><input type="radio" name="visibility" value="{{ g.code }}">{{ g.name }}만</label>
+        {% endfor %}
+        <label class="tag-chip"><input type="radio" name="visibility" value="private">나만 보기</label>
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- ① 사진 고르기 (여러 장 · 끌어 놓기) -->
+  <div class="dropzone">
+    <span class="dropzone-icon">{% include 'album/_icon.html' with name='upload' %}</span>
+    <div class="dropzone-text">
+      <strong>사진을 여기로 끌어 놓거나, 눌러서 여러 장 고르세요</strong>
+      <small>jpg · png · heic · 한 장에 10MB까지 · 고른 순서대로 번호가 붙어요</small>
+    </div>
+    <!-- label을 누르면 숨겨 둔 파일 선택창이 열림 -->
+    <label class="btn btn-outline btn-small" for="photo-input">사진 고르기</label>
+    <input type="file" id="photo-input" name="images" multiple accept=".jpg,.jpeg,.png,.heic">
+  </div>
+
+  <!-- ③ 사진별 상태 -->
+  <ol class="upload-grid">
+    {% for item in items %}
+      <li class="upload-item is-{{ item.state }}">
+        <span class="num">{{ forloop.counter }}</span>
+        <div class="thumb">
+          {% if item.state == 'uploading' %}
+            <span class="ring"></span>
+          {% else %}
+            예시
+          {% endif %}
+        </div>
+        {% if item.state == 'done' %}
+          <span class="state">✓</span>
+        {% elif item.state == 'fail' %}
+          <span class="state">!</span>
+        {% endif %}
+        <span class="state-text">
+          {% if item.state == 'done' %}완료
+          {% elif item.state == 'uploading' %}올리는 중
+          {% elif item.state == 'wait' %}대기
+          {% else %}{% include 'album/_icon.html' with name='retry' %} 다시 올리기{% endif %}
+        </span>
+      </li>
+    {% endfor %}
+  </ol>
+
+  <!-- ④ 전체 진행 -->
+  <div class="progress">
+    <div class="progress-bar"><span style="width: {{ percent }}%"></span></div>
+    <p>
+      <strong>{{ done_count }} / {{ total }}장</strong> 올라갔어요
+      {% if fail_count %}· {{ fail_count }}장은 다시 시도해 주세요{% endif %}
+    </p>
+  </div>
+
+  <!-- ② 자동 처리 안내 -->
+  <div class="note">
+    <span class="note-label">올리면 알아서 해요</span>
+    <ul>
+      <li><span>{% include 'album/_icon.html' with name='clock' %}</span>촬영일은 사진 정보(EXIF)에서 읽어요. 없으면 올린 날로 보여줘요</li>
+      <li><span>{% include 'album/_icon.html' with name='pin' %}</span>위치 정보(GPS)는 저장하기 전에 지워요</li>
+      <li><span>{% include 'album/_icon.html' with name='shield' %}</span>뒤에서 얼굴 확인 · 안전 검사 후 가족에게 보여요</li>
+    </ul>
+  </div>
+
+  <!-- ⑤ 다 올렸어요 → 날짜별 보기 (A03-1) -->
+  <div class="done-row">
+    <a href="{% url 'album:day' done_day %}" class="btn btn-primary">다 올렸어요 · 오늘 사진 보러 가기</a>
+  </div>
+
+  <p class="footnote">사진은 AI로 만든 예시 이미지예요</p>
+
+</section>
+{% endblock content %}

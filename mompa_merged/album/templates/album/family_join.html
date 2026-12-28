@@ -1,0 +1,172 @@
+{% extends "home/base.html" %}
+{% load static %}
+
+{% comment %}
+  A07 가족 참여 — 초대 링크로 들어온 가족 (주로 할머니 · 할아버지)
+  ① 초대장: 코드가 맞을 때만 누가 초대했는지 보여줌 (틀린 코드로 남의 가족 이름을 알 수 없게)
+  ② 추천 코드: 링크(?code=)로 오면 자동으로 채우고 칸은 접어 둠 (다른 코드 직접 입력은 남김) · 5번 틀리면 10분 막음
+  ③ 관계 고르기: 자주 쓰는 8개 + 직접 입력 → 친가 · 외가는 자동 (album_join.js)
+  ④ 회원가입 · 로그인: 팀 공통 화면으로 보냄 (코드 · 관계는 세션에 맡겨 두고, 끝나면 이 화면으로 돌아옴)
+     이미 회원이면 로그인만 하고 연결 (FAM-002)
+  ⑤ 승인 요청: 부모에게 알림 → A09 승인 대기
+  - 어르신이 쓰기 쉽게 글씨 · 입력칸을 크게
+  - 지금은 views.py 의 예시 데이터로 모양만 확인
+{% endcomment %}
+
+{% block title %}mompa(맘빠) | 앨범{% endblock %}
+
+{% block extra_css %}
+{% include 'album/_style.html' %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/* ─────────────────────────────────────────────
+   A07 가족 참여: 관계 고르기
+   - 관계를 고르면 친가 · 외가 · 그 외를 바로 안내 (RELATION_SIDE 표 기준)
+   - '직접 입력'을 고르면 입력칸을 보여줌 (직접 입력은 '그 외', 부모가 A05 에서 고칠 수 있음)
+   - 가입 · 로그인하고 돌아오면 맡겨 둔 관계를 다시 보여줌
+   ───────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', function () {
+  const dataTag = document.getElementById('relation-side');
+  const msg = document.getElementById('side-msg');
+  const textBox = document.getElementById('relation-text');
+  if (!dataTag || !msg) return;
+
+  const sides = JSON.parse(dataTag.textContent);   // { '외할머니': 'maternal', ... }
+  const names = { paternal: '친가', maternal: '외가' };
+
+  // 고른 관계에 맞게 안내 문구 · 입력칸 바꾸기
+  function show(radio, focus) {
+    const direct = radio.value === 'direct';
+    textBox.hidden = !direct;
+    if (direct) {
+      if (focus) textBox.focus();
+      msg.textContent = '직접 입력한 관계는 "그 외"로 들어가요. 부모가 나중에 바꿀 수 있어요.';
+      return;
+    }
+    const side = names[sides[radio.value]];
+    msg.textContent = side ? '✓ ' + side + ' 가족으로 함께해요' : '✓ "그 외" 가족으로 함께해요';
+  }
+
+  document.querySelectorAll('input[name="relation"]').forEach(function (radio) {
+    radio.addEventListener('change', function () { show(radio, true); });
+  });
+
+  // 가입 · 로그인하고 돌아왔을 때: 맡겨 둔 관계가 이미 골라져 있으면 안내도 바로 보여줌
+  const picked = document.querySelector('input[name="relation"]:checked');
+  if (picked) show(picked, false);
+});
+</script>
+{% endblock %}
+
+{% block content %}
+<section class="album-page album-join">
+
+  <div class="page-head">
+    <div>
+      <h2>가족으로 함께하기</h2>
+      <p>초대받은 가족 앨범에 들어가요</p>
+    </div>
+  </div>
+
+  <!-- ① 초대장 (엽서) -->
+  {% if invite %}
+    <div class="postcard">
+      <span class="postcard-stamp">초대</span>
+      <p class="postcard-from">{{ invite.from }}가 초대했어요</p>
+      <h3>{{ invite.group_name }} 앨범을 함께 봐요</h3>
+      <small>이 초대는 {{ invite.until }}까지 쓸 수 있어요</small>
+    </div>
+  {% endif %}
+
+  <!-- ② 추천 코드: 가입 칸과 다른 폼 (확인할 때 비밀번호 같은 값이 주소에 붙지 않게)
+       초대 링크로 맞는 코드가 왔으면 칸은 접어 두고 "초대 링크로 들어왔어요"만 보여줌 -->
+  {% if from_link %}
+    <div class="join-step">
+      <span class="join-label">1. 초대 확인</span>
+      <div class="link-ok">
+        <p>✓ 초대 링크로 들어왔어요 <small>코드 {{ code }}</small></p>
+        <details class="code-other">
+          <summary>다른 코드 직접 입력</summary>
+          <form method="get" class="code-row">
+            <input type="hidden" name="typed" value="1">
+            <input type="text" name="code" class="big-input" placeholder="예) HARU-0000-00" autocomplete="off" aria-label="초대 코드">
+            <button type="submit" class="btn btn-outline btn-small">확인</button>
+          </form>
+        </details>
+      </div>
+    </div>
+  {% else %}
+  <form method="get" class="join-form code-form">
+    <input type="hidden" name="typed" value="1">
+    <div class="join-step">
+      <label class="join-label" for="code">1. 초대 코드</label>
+      <div class="code-row">
+        <input type="text" id="code" name="code" value="{{ code }}" class="big-input" placeholder="예) HARU-0000-00" autocomplete="off">
+        <button type="submit" class="btn btn-outline btn-small">확인</button>
+      </div>
+      {% if code_state == 'ok' %}
+        <p class="code-msg is-ok">✓ 확인된 코드예요</p>
+      {% elif code_state == 'wrong' %}
+        <p class="code-msg is-wrong">
+          코드가 맞지 않거나 쓸 수 있는 시간이 지났어요. 초대한 가족에게 새 코드를 받아 주세요.
+          <small>{{ tries_left }}번 더 틀리면 10분 동안 입력할 수 없어요</small>
+        </p>
+      {% else %}
+        <p class="code-msg">초대 링크로 들어오면 자동으로 채워져요</p>
+      {% endif %}
+    </div>
+  </form>
+  {% endif %}
+
+  <form method="post" class="join-form">
+    {% csrf_token %}
+    <input type="hidden" name="code" value="{{ code }}">
+
+    <!-- ③ 관계 고르기 (돌아왔을 때는 세션에 맡겨 둔 값으로 다시 골라 둠) -->
+    <div class="join-step">
+      <span class="join-label">2. 아이와 어떤 사이인가요?</span>
+      <div class="relation-chips">
+        {% for r in relation_chips %}
+          <label class="relation-chip"><input type="radio" name="relation" value="{{ r }}"{% if r == picked_relation %} checked{% endif %}>{{ r }}</label>
+        {% endfor %}
+        <label class="relation-chip"><input type="radio" name="relation" value="direct" id="relation-direct"{% if picked_relation == 'direct' %} checked{% endif %}>직접 입력</label>
+      </div>
+      <input type="text" name="relation_text" id="relation-text" class="big-input relation-text" value="{{ picked_relation_text }}" placeholder="예) 큰이모, 돌봐 주시는 분" maxlength="20" hidden>
+      <p class="code-msg" id="side-msg" aria-live="polite">고르면 친가 · 외가가 자동으로 정해져요</p>
+    </div>
+
+    <!-- ④ 회원가입 · 로그인 (팀 공통 화면) / ⑤ 승인 요청 -->
+    <div class="join-step">
+      <span class="join-label">3. {% if logged_in %}승인 요청 보내기{% else %}회원가입 또는 로그인{% endif %}</span>
+
+      {% if logged_in %}
+        <div class="account-box is-done">
+          <p class="account-who">✓ {{ user_name }}님으로 로그인했어요</p>
+          <small>이 계정으로 {% if invite %}{{ invite.group_name }}{% else %}가족{% endif %} 앨범에 들어가요</small>
+        </div>
+      {% else %}
+        <!-- 누르면 코드 · 관계를 세션에 맡기고 팀 공통 화면으로 이동 (views.py go=signup/login) -->
+        <div class="account-box">
+          <div class="account-btns">
+            <button type="submit" name="go" value="signup" class="btn btn-primary account-btn">회원가입하고 계속하기</button>
+            <button type="submit" name="go" value="login" class="btn btn-outline account-btn">이미 회원이에요 · 로그인</button>
+          </div>
+          <small>가입이나 로그인을 마치면 이 화면으로 돌아와요. 고른 코드와 관계는 그대로 남아 있어요.</small>
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- ⑤ 승인 요청: 로그인한 뒤에만 누를 수 있음 -->
+    <div class="join-submit">
+      <p>{% if invite %}{{ invite.from }}{% else %}초대한 가족{% endif %}에게 승인 요청이 가요.<br>승인되면 알림으로 알려드려요.</p>
+      <button type="submit" name="go" value="request" class="btn btn-primary"{% if not logged_in %} disabled title="회원가입이나 로그인을 먼저 해 주세요"{% endif %}>승인 요청 보내기</button>
+    </div>
+  </form>
+
+  <p class="footnote">회원가입 · 로그인 화면은 팀 공통 화면을 써요 (주소는 정해지면 연결) · 이름 · 코드는 예시예요</p>
+
+  {{ relation_side|json_script:"relation-side" }}
+</section>
+{% endblock content %}

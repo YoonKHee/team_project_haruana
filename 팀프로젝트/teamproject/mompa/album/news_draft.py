@@ -61,6 +61,8 @@ SYSTEM_PROMPT = f"""당신은 가족끼리만 돌려 보는 아기 신문의 기
 - 즐겁다 · 밝다 · 행복하다 같은 감정 말은 '사진 속 모습'에 웃는 얼굴이나 노는 모습이 있을 때만 씁니다.
 - headline 은 15자 안팎의 신문 제목입니다. 명사나 '!'로 끝내고 '~했다'로 끝내지 않습니다. 본문 첫 문장을 그대로 쓰지 않습니다.
   좋은 예: '[속보] {NAME_MARK}, 데굴데굴 첫 뒤집기 성공!' · '하루 일곱 번, 꼬박꼬박 냠냠' · '오늘의 블록 공사 현장' · '13시간 쿨쿨, 꿈나라 출장 완료'
+- '진행되었다' · '하루 동안 ~오셨다' 같은 보고서 말투 대신 쉬운 말로 씁니다 (예: '수유는 7번 했다', '외할머니가 오셨다').
+- 가족 · 사람 이야기는 기록에 적힌 그대로만 씁니다 ('외할머니가 오셨다' → '같이 놀았다' · '즐거워했다'를 덧붙이지 않기).
 - 센스 있게 씁니다: 신문 꼭지([속보] · [단독] · 현장 취재), 숫자(하루 7번 · 13시간), 흉내말(꼬박꼬박 · 데굴데굴 · 쿨쿨),
   가족 기록을 인용하는 기자 말투(가족 기록에 따르면 ~라고 한다)를 씁니다. 단, 사실은 기록에 있는 것만 쓰고 외모 평가(예쁘다 · 귀엽다)는 쓰지 않습니다.
 - headline: {HEADLINE_MAX}자 이내 한 줄. body: 문단 수는 기록 끝에 적힌 수까지, 문단마다 1~3문장. caption: 사진 설명 한 줄(20자 안팎)."""
@@ -156,7 +158,17 @@ def _ok_quote(text, known):
     return _has_known_number(text, known)
 
 
-def _ok_sentence(text, known, feel=True):
+TOGETHER_RE = re.compile(r'함께|같이|놀았|놀아|놀며|놀이|안아|안겨|안긴')
+TOGETHER_GROUPS = (('함께', '같이', '랑', '하고'), ('놀았', '놀아', '놀며', '놀이'), ('안아', '안겨', '안긴'))   # 같은 묶음 말이 기록에 있으면 허용 (reviewer)
+
+
+def _together_known(word, known):
+    group = next((g for g in TOGETHER_GROUPS if word in g), (word,))
+    return any(w in known for w in group)
+WITH_PEOPLE = '가족과 함께한 모습'    # 사진 속 모습에 이게 있으면 사람과 함께한 장면이 사진에 있음
+
+
+def _ok_sentence(text, known, feel=True, with_people=True):
     """기록에 없는 사람 · 건강 판단 · 추측 · 가짜 인용 · (feel=False 면) 근거 없는 감정 말이 없는 문장인지"""
     if not _ok_quote(text, known):
         return False
@@ -165,17 +177,24 @@ def _ok_sentence(text, known, feel=True):
     if HEALTH_RE.search(text) or any(m.group(0) not in known for m in GUESS_RE.finditer(text)) \
             or any(w in text and w not in known for w in HEALTH_FACT):
         return False
-    return not any(m.group(1) not in known for m in PEOPLE_RE.finditer(text))
+    people = [m.group(1) for m in PEOPLE_RE.finditer(text)]
+    if any(w not in known for w in people):
+        return False
+    if people and not with_people:      # 사람은 메모에만 있고 사진엔 없음 → 그 사람과의 감정 · 함께한 일은 지어낸 말 (5차 시험)
+        if any(m.group(0) not in known for m in EMOTION_RE.finditer(text)) \
+                or any(not _together_known(m.group(0), known) for m in TOGETHER_RE.finditer(text)):
+            return False
+    return True
 
 
 def _sentences(paragraph):
     return [s for s in re.split(r'(?<=[.!?。])\s+', paragraph.strip()) if s]
 
 
-def _filter(paragraph, known, feel=True, few=None):
+def _filter(paragraph, known, feel=True, few=None, with_people=True):
     """문단에서 안 되는 문장만 빼기 · few(기록 적은 날의 facts)를 주면 기록 사실이 없는 빈말도 빼기"""
     return ' '.join(s for s in _sentences(paragraph)
-                    if _ok_sentence(s, known, feel) and (few is None or _has_fact(s, few)))
+                    if _ok_sentence(s, known, feel, with_people) and (few is None or _has_fact(s, few)))
 
 
 def _same(a, b):
@@ -196,8 +215,9 @@ def clean(draft, child_name, facts=None):
         known = ' '.join(str(v) for v in facts.values())
         feel = any(w in facts.get('사진 속 모습', '') for w in EMOTION_OK)     # 감정 말의 근거 (3차 시험)
         few = facts if len(facts) <= FEW_FACTS else None
-        paras = [q for q in (_filter(p, known, feel, few) for p in paras) if q]
-        if not _ok_sentence(str(draft.get('headline', '')), known, feel):
+        with_people = WITH_PEOPLE in facts.get('사진 속 모습', '')
+        paras = [q for q in (_filter(p, known, feel, few, with_people) for p in paras) if q]
+        if not _ok_sentence(str(draft.get('headline', '')), known, feel, with_people):
             draft = dict(draft, headline=template_draft(facts)['headline'])   # 제목만 문장 틀 제목으로 (본문은 살림 · 4차 시험)
         if paras and _same(str(draft.get('headline', '')), _sentences(paras[0])[0]):
             draft = dict(draft, headline=template_draft(facts)['headline'])   # 본문 첫 문장을 베낀 제목 → 문장 틀 제목

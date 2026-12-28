@@ -1128,3 +1128,19 @@ class NewsFilterTests(TestCase):
         self.assertFalse(N._has_fact('2장의 사진은 소중한 추억이다.', few))                           # 사진 장수 · 흔한 말은 사실 X
         self.assertFalse(N._has_fact('집에서 보내는 하루는 언제나 특별하다.', {'하루 메모': '집에서 블록 놀이'}))   # '집에서' 만으론 사실 X
         self.assertTrue(N._has_fact('블록 놀이를 했다.', {'하루 메모': '집에서 블록 놀이'}))
+
+    def test_pc5_people_only_in_memo(self):
+        from album import news_draft as N
+        known = '오늘 외할머니가 오셨다 웃는 얼굴'
+        self.assertTrue(N._ok_sentence('오늘 외할머니가 오셨다.', known, True, False))
+        self.assertFalse(N._ok_sentence('서아는 외할머니와 즐겁게 놀았다.', known, True, False))   # 메모엔 '오셨다' 뿐
+        self.assertTrue(N._ok_sentence('서아는 외할머니와 즐겁게 놀았다.', known + ' 가족과 함께한 모습', True, True))   # 사진에 가족이 있으면 허용
+        self.assertTrue(N._ok_sentence('서아는 웃는 얼굴로 즐겁게 놀았다.', known, True, False))   # 사람 없는 문장은 그대로
+
+    def test_pc5_review_headline_and_groups(self):
+        from album import news_draft as N
+        facts = {'하루 메모': '오늘 외할머니가 오셨다', '수유 횟수': '7회', '수면': '13시간', '사진 속 모습': '웃는 얼굴'}
+        got = N.clean({'headline': '외할머니와 함께 즐거운 하루', 'caption': '', 'body': ['오늘 외할머니가 오셨다.']}, '서아', facts)
+        self.assertNotIn('외할머니', got['headline'])                                       # 제목도 같은 규칙
+        self.assertTrue(N._ok_sentence('서아는 아빠와 함께 놀았다.', '아빠랑 놀았다', True, False))      # 같은 묶음 말이면 허용
+        self.assertTrue(N._ok_sentence('외할머니 품에 안겨 잠들었다.', '외할머니 품에 안긴 모습', True, False))

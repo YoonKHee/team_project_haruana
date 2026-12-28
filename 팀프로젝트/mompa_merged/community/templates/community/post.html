@@ -1,0 +1,157 @@
+{% extends "community/community_base.html" %}
+{% load static %}
+{% block title %}{{ post.title|default:"게시글" }} | MOMPA{% endblock %}
+
+{% block extra_css %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'community/community.css' %}?v=community-frame-12">
+<style>
+    /* 기존 community.css 위에 최신 가이드(v2.0) 2단 레이아웃·카드 규격 적용 */
+    .community-wrap { display:grid; grid-template-columns:190px minmax(0,1fr); gap:16px; align-items:start; }
+    .community-wrap .community-side, .community-wrap .community-main { display:flex; flex-direction:column; gap:14px; min-width:0; }
+    .community-wrap .panel { background:#fff; border:1px solid #e0e4db; border-radius:13px; padding:18px 22px; }
+    .community-wrap .community-side .panel { padding:16px 12px; }
+    .community-wrap .community-side h2 { font-size:15px; margin:0 8px 8px; color:#151715; }
+    .community-wrap .community-side a { display:block; padding:9px 10px; border-radius:8px; color:#60665E; text-decoration:none; }
+    .community-wrap .community-side a[aria-current] { background:#EDF5E6; color:#315522; font-weight:700; }
+    .community-wrap .badge { display:inline-block; background:#EDF5E6; color:#315522; border-radius:6px; padding:5px 10px; font-size:13px; font-weight:650; }
+    .community-wrap .post-title { font-size:22px; font-weight:700; margin:12px 0 6px; color:#151715; overflow-wrap:anywhere; }
+    .community-wrap .meta { color:#60665E; font-size:13px; margin:0; }
+    .community-wrap .post-body { border-top:1px solid #e0e4db; margin-top:14px; padding:20px 0; min-height:180px; line-height:1.7; color:#151715; overflow-wrap:anywhere; }
+    .community-wrap .actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin-top:12px; }
+    .community-wrap .btn { display:inline-flex; align-items:center; justify-content:center; background:#315522; color:#fff; border:none; border-radius:8px; padding:11px 20px; font-size:14px; font-weight:600; cursor:pointer; text-decoration:none; }
+    .community-wrap .outline { display:inline-flex; align-items:center; justify-content:center; background:#fff; color:#315522; border:1px solid #C9D8C3; border-radius:8px; padding:10px 16px; font-size:14px; font-weight:600; cursor:pointer; text-decoration:none; }
+    .community-wrap .danger { background:#fff; color:#A33C32; border:1px solid #E5C5C1; }
+    .community-wrap .comment-title { font-size:18px; font-weight:700; margin:0 0 12px; color:#151715; }
+    .community-wrap .comment-row { display:flex; justify-content:space-between; align-items:center; gap:12px; border-top:1px solid #e0e4db; padding:12px 0; overflow-wrap:anywhere; }
+    .community-wrap .comment-row p { margin:0; line-height:1.5; font-size:14px; }
+    .community-wrap .comment-entry { display:flex; gap:8px; margin-top:8px; }
+    .community-wrap .comment-entry input { flex:1; height:44px; border:1px solid #D7DFD2; border-radius:7px; padding:10px 13px; font:inherit; min-width:0; }
+    .community-wrap .error { color:#A33C32; font-size:13px; margin-top:8px; }
+    .community-wrap dialog { border:1px solid #e0e4db; border-radius:13px; padding:22px; }
+    @media (max-width:780px) { .community-wrap { grid-template-columns:minmax(0,1fr); } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="community-scope community-wrap">
+    <div class="community-side">
+        <aside class="panel">
+            <h2>주제별 보기</h2>
+            <nav aria-label="게시글 카테고리">
+                <a href="{% url 'community:community' %}#feed">전체</a>
+                <a href="{% url 'community:community' %}?category={{ '고민상담'|urlencode }}#feed"{% if post.category == "고민상담" %} aria-current="page"{% endif %}>고민상담</a>
+                <a href="{% url 'community:community' %}?category={{ '육아일상'|urlencode }}#feed"{% if post.category == "육아일상" %} aria-current="page"{% endif %}>육아일상</a>
+                <a href="{% url 'community:community' %}?category={{ '추천·후기'|urlencode }}#feed"{% if post.category == "추천·후기" %} aria-current="page"{% endif %}>추천·후기</a>
+                <a href="{% url 'community:community' %}?category={{ '동네소통'|urlencode }}#feed"{% if post.category == "동네소통" %} aria-current="page"{% endif %}>동네소통</a>
+            </nav>
+        </aside>
+        <aside class="panel">
+            <h2>아기케어·상담 메뉴</h2>
+            <nav aria-label="아기케어 메뉴">
+                <a href="{% url 'community:care_status' %}">육아 일기</a>
+                <a href="{% url 'community:care_development' %}">발달 체크</a>
+                <a href="{% url 'community:care_support' %}">상담 기관</a>
+                <a href="{% url 'community:care_clinics' %}">소아 진료</a>
+                <a href="{% url 'community:ai_counsel' %}">AI 상담</a>
+            </nav>
+        </aside>
+    </div>
+
+    <div class="community-main">
+        {% if post %}
+        <!-- 1. 게시글 본문 카드 -->
+        <article class="panel">
+            <span class="badge">{{ post.category }}</span>
+            <h1 class="post-title">{{ post.title }}</h1>
+            <!-- 작성자(DB의 name 우선, 없으면 아이디), 내 글 표시, 작성 시각 -->
+            <p class="meta">작성자: {{ post.author.nickname|default:post.author.nickname }}{% if member.pk == post.author_id %} (내 글){% endif %} · {{ post.created_at|date:"Y.m.d H:i" }}</p>
+            <!-- 본문 내용 (줄바꿈 유지) -->
+            <div class="post-body">{{ post.body|linebreaksbr }}</div>
+
+            <!-- 하단 버튼 영역 (작성자 본인일 때만 글 삭제 버튼 노출) -->
+            <div class="actions">
+                {% if member and member.pk == post.author_id %}
+                    <!-- 작성자 본인의 게시글 수정 화면으로 이동 -->
+                    <a class="outline" href="{% url 'community:community_edit' post.pk %}">글 수정</a>
+
+                    <!-- 글 삭제 버튼 클릭 시 확인 팝업창 열기 -->
+                    <button class="outline danger" type="button" onclick="document.getElementById('post-delete-modal').showModal()">글 삭제</button>
+                                    
+                    <!-- 게시글 삭제 확인 팝업창 -->
+                    <dialog id="post-delete-modal" aria-labelledby="post-delete-title">
+                        <p id="post-delete-title">이 게시글과 달린 댓글을 모두 삭제할까요?</p>
+                        <form method="post" action="{% url 'community:community_post_delete' post.pk %}">
+                            {% csrf_token %}
+                            <div class="actions">
+                                <button class="btn" type="submit">확인</button>
+                                <button class="outline" type="button" autofocus onclick="this.closest('dialog').close()">취소</button>
+                            </div>
+                        </form>
+                    </dialog>
+                {% endif %}
+                <a class="outline" href="{% url 'community:community' %}#feed">← 게시판으로 돌아가기</a>
+            </div>
+        </article>
+
+        <!-- 2. 댓글 영역 카드 -->
+        <section class="panel">
+            <h2 class="comment-title">댓글 {{ comments|length }}개</h2>
+
+            <!-- 댓글 입력 폼 (로그인 시 입력창, 비로그인 시 로그인 링크) -->
+            {% if member %}
+                <form method="post" style="margin-bottom:14px;">
+                    {% csrf_token %}
+                    {% if comment_error %}<p class="error" role="alert">{{ comment_error }}</p>{% endif %}
+                    <div class="comment-entry">
+                        <input id="comment-body" name="body" maxlength="300" value="{{ submitted_comment }}" placeholder="댓글을 입력하세요" aria-label="댓글 입력" required>
+                        <button class="btn" type="submit">댓글 등록</button>
+                    </div>
+                </form>
+            {% else %}
+                <p style="margin-bottom:14px;"><a class="outline" href="{% url 'member:login' %} ?next={{ request.path|urlencode }}">로그인 후 댓글 쓰기</a></p>
+            {% endif %}
+
+            <!-- 등록된 댓글 목록 -->
+            {% for comment in comments %}
+                <div class="comment-row">
+                    <p>
+                        <strong>{{ comment.author.nickname|default:comment.author.nickname }}</strong>
+                        {% if comment.author_id == post.author_id %}<span class="meta">(글쓴이)</span>{% endif %}
+                        · {{ comment.body }}
+                    </p>
+                    {% if member %}
+                        {# 댓글 작성자 또는 게시글 작성자만 삭제 버튼 표시 #}
+                        {% if member.pk == comment.author_id or member.pk == post.author_id %}
+                            <button class="outline danger" type="button" onclick="document.getElementById('comment-delete-{{ comment.pk }}').showModal()">댓글 삭제</button>
+                            <!-- 댓글 삭제 확인 팝업 -->
+                            <dialog id="comment-delete-{{ comment.pk }}" aria-labelledby="comment-delete-title-{{ comment.pk }}">
+                                <p id="comment-delete-title-{{ comment.pk }}">이 댓글을 삭제할까요?</p>
+                                <form method="post" action="{% url 'community:community_comment_delete' post.pk comment.pk %}">
+                                    {% csrf_token %}
+                                    <div class="actions">
+                                        <button class="btn" type="submit">확인</button>
+                                        <button class="outline" type="button" autofocus onclick="this.closest('dialog').close()">취소</button>
+                                    </div>
+                                </form>
+                            </dialog>
+                        {% endif %}
+                    {% endif %}
+                </div>
+            {% empty %}
+                <p class="meta">아직 댓글이 없습니다.</p>
+            {% endfor %}
+        </section>
+
+        {% else %}
+        <!-- 존재하지 않는 게시글 안내 -->
+        <section class="panel">
+            <h1 class="post-title">게시글을 찾을 수 없습니다.</h1>
+            <div class="actions">
+                <a class="outline" href="{% url 'community:community' %}#feed">← 게시판으로 돌아가기</a>
+            </div>
+        </section>
+        {% endif %}
+    </div>
+</div>
+{% endblock content %}

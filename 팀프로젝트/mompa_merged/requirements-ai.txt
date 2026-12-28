@@ -1,0 +1,18 @@
+# 신문 AI 초안(A06 '초안 만들기')용 추가 라이브러리 — 없어도 사이트는 돌아감 (문장 틀로 초안)
+# 설치: pip install -r requirements.txt -r requirements-ai.txt
+# 키: PC 환경 변수 OPENAI_API_KEY (그 PowerShell 창에서만 · 채팅 · git 에 절대 넣지 않기 · .env 는 .gitignore)
+#     모델은 album/llm.py LLM_MODEL 또는 환경 변수 OPENAI_MODEL
+# 외부로 보내는 것: 신문 = 그날 글자 기록만 / 선정 이유 = 동의한 가족 · 통과한 사진 2장의 512px · EXIF 없는 사본만
+openai>=1.45
+
+# 앨범 사진 판별 (12/24 · album/ml/ · 없어도 사이트는 돌아감 · 사진은 밖으로 안 나감)
+#   얼굴 검출은 opencv 만 있으면 됨 (requirements-ocr.txt) + 모델 받기: python manage.py ml_models
+#   비슷한 사진 묶기: torch · torchvision (MobileNetV2 가중치 14MB 는 처음 쓸 때 자동으로 받음) · scikit-learn (DBSCAN · KMeans)
+#   torch 가 크면 CPU 판: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
+torchvision>=0.17
+scikit-learn>=1.4
+#   장면 분류(CLIP 제로샷 · album/ml/scene.py): open_clip_torch (코드 · 가중치 MIT · ViT-B-32 모델 약 600MB 는 처음 쓸 때 자동으로 받음 · git 에 안 들어감)
+open_clip_torch>=2.24
+#   아이폰 HEIC 사진 읽기 (album/ml/pipeline.py · 없으면 HEIC 는 '읽지 못했어요')
+pillow-heif>=0.16

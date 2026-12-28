@@ -1,0 +1,392 @@
+{% extends "home/base.html" %}
+{% load static %}
+
+{% comment %}
+  B04 직접 입력 — 입구 두 곳이 같은 화면
+  · B02 '직접 입력 ›' → 새 검사 (검사 종류 · 날짜 + 재료 줄)
+  · B03 '+ 빠진 재료 추가 ›' → ?to=<결과 UUID> 그 결과에 줄만 더하고 B03 으로 돌아감
+  ① 검사 종류 · 날짜 ② 재료 고르기(26가지 칩 + 다른 재료 찾기) ③ 재료 · 수치 · Class 줄 ④ 저장 → B03 확인
+  - JS 없이도: 빈 줄에 바로 적기 · 칩 고르고 '고른 재료 표에 넣기' (서버 검사가 기준)
+  - JS 있으면: 칩 · 찾기로 줄 추가, 줄 추가/삭제, 수치 → Class 자동 (allergy_manual.js)
+{% endcomment %}
+
+{% block title %}mompa(맘빠) | 알레르기{% endblock %}
+
+{% block extra_css %}
+{% include 'allergy/_style.html' %}
+{% endblock %}
+
+{% block extra_js %}
+{{ class_ranges_js|json_script:"class-ranges" }}
+{{ search_items|json_script:"mn-items" }}
+{{ existing_names|json_script:"mn-existing" }}
+<script>
+// B04 직접 입력
+// - 칩(26가지) · 다른 재료 찾기로 표에 줄 추가, 줄 추가/삭제
+// - 수치를 넣으면 Class 를 기준표대로 자동 (서버 views.value_to_class · allergy_result.js 와 같은 규칙)
+// - Class 를 직접 고르면 그 줄은 자동 계산을 멈추고 "직접 고름" 표시
+// - 같은 재료 두 번 · 이미 결과에 있는 재료는 바로 안내 (저장할 때 서버가 다시 검사)
+// - JS 가 꺼져 있으면 이 파일 없이 기본 빈 줄 + '고른 재료 표에 넣기' 버튼으로 동작
+document.addEventListener('DOMContentLoaded', () => {
+  const ranges = JSON.parse(document.getElementById('class-ranges').textContent);
+  const items = JSON.parse(document.getElementById('mn-items').textContent);
+  const existing = JSON.parse(document.getElementById('mn-existing').textContent);
+  const tbody = document.getElementById('mn-rows');
+  const tpl = document.getElementById('mn-row-tpl');
+  const countEl = document.getElementById('mn-count');
+  const chips = document.querySelectorAll('#mn-chips input[name="pick"]');
+  const search = document.getElementById('mn-search');
+  const q = document.getElementById('mn-q');
+  const hits = document.getElementById('mn-hits');
+  const free = document.getElementById('mn-free');
+  const MAX_ROWS = 40;
+  const MAX_HITS = 8;
+
+  const key = (s) => s.replace(/\s+/g, '').toLowerCase();       // 서버 name_key 와 같게
+  const existingKeys = new Set(existing.map(key));
+
+  function toClass(v) {
+    for (const [c, low, high] of ranges) {
+      if ((low === null || v >= low) && (high === null || v < high)) return c;
+    }
+    return 0;
+  }
+  function paint(select) {
+    select.className = select.className.replace(/\s*\bc\d\b/g, '');
+    if (select.value !== '') select.classList.add('c' + select.value);
+  }
+  const rows = () => [...tbody.querySelectorAll('.mn-row')];
+  const isBlank = (row) => !row.querySelector('.mn-name').value.trim()
+    && !row.querySelector('.mn-value').value.trim() && !row.querySelector('.mn-class').value;
+
+  function clearError(row) {
+    row.classList.remove('is-error');
+    const next = row.nextElementSibling;
+    if (next && next.classList.contains('mn-err-row')) next.remove();
+  }
+  function setError(row, msg) {
+    clearError(row);
+    if (!msg) return;
+    row.classList.add('is-error');
+    const tr = document.createElement('tr');
+    tr.className = 'mn-err-row is-live';
+    tr.innerHTML = '<td colspan="4"><small class="mn-err"></small></td>';
+    tr.querySelector('small').textContent = msg;
+    row.after(tr);
+  }
+
+  // 같은 재료 · 이미 결과에 있는 재료 안내 + 칩 켜고 끄기 맞추기 + 줄 수
+  function refresh() {
+    const seen = new Map();
+    rows().forEach((row, i) => {
+      const name = row.querySelector('.mn-name').value.trim();
+      const k = key(name);
+      let msg = '';
+      if (k && existingKeys.has(k)) msg = '이미 결과에 있는 재료예요 · 확인 화면 표에서 고쳐 주세요';
+      else if (k && seen.has(k)) msg = `같은 재료가 ${seen.get(k) + 1}번째 줄에도 있어요`;
+      if (k && !seen.has(k)) seen.set(k, i);
+      // 서버가 낸 오류 줄은 고칠 때까지 두고, 중복 안내만 바로 바꿈
+      const next = row.nextElementSibling;
+      const serverErr = next && next.classList.contains('mn-err-row') && !next.classList.contains('is-live');
+      if (!serverErr) setError(row, msg);
+    });
+    chips.forEach((c) => { c.checked = seen.has(key(c.value)); });
+    countEl.textContent = rows().filter((r) => !isBlank(r)).length;
+  }
+
+  function wire(row) {
+    const name = row.querySelector('.mn-name');
+    const value = row.querySelector('.mn-value');
+    const select = row.querySelector('.mn-class');
+    const manual = row.querySelector('.mn-manual');
+    const del = row.querySelector('.mn-del');
+    // 서버에서 Class 를 숫자로 돌려받은 줄: 수치가 없거나 자동 값과 다르면 직접 고른 것으로 봄
+    if (select.value !== '') {
+      const v = parseFloat(value.value);
+      if (Number.isNaN(v) || toClass(v) !== Number(select.value)) { select.dataset.manual = '1'; manual.hidden = false; }
+    }
+    value.addEventListener('input', () => {
+      clearError(row);
+      const v = parseFloat(value.value);
+      if (!select.dataset.manual) {
+        select.value = (!Number.isNaN(v) && v >= 0 && /^\s*\d*\.?\d+\s*$/.test(value.value)) ? toClass(v) : '';
+        paint(select);
+      }
+      refresh();
+    });
+    name.addEventListener('input', () => { clearError(row); refresh(); });
+    select.addEventListener('change', () => {
+      clearError(row);
+      if (select.value === '') { delete select.dataset.manual; manual.hidden = true; value.dispatchEvent(new Event('input')); return; }
+      select.dataset.manual = '1';
+      manual.hidden = false;
+      paint(select);
+      refresh();
+    });
+    del.hidden = false;
+    del.addEventListener('click', () => {
+      clearError(row);
+      row.remove();
+      if (!rows().length) addRow();
+      refresh();
+    });
+  }
+
+  function addRow(name = '') {
+    if (rows().length >= MAX_ROWS) return null;
+    const row = tpl.content.firstElementChild.cloneNode(true);
+    tbody.appendChild(row);
+    wire(row);
+    if (name) row.querySelector('.mn-name').value = name;
+    return row;
+  }
+
+  // 재료 이름으로 줄 넣기: 이미 있으면 그 줄로, 빈 줄이 있으면 거기에, 없으면 새 줄
+  function putName(name) {
+    const k = key(name);
+    let row = rows().find((r) => key(r.querySelector('.mn-name').value) === k && k);
+    if (!row) {
+      row = rows().find(isBlank) || addRow();
+      if (!row) return;
+      row.querySelector('.mn-name').value = name;
+    }
+    refresh();
+    row.querySelector('.mn-value').focus();
+  }
+
+  // 칩: 켜면 줄 추가 · 끄면 그 재료 줄 지우기
+  chips.forEach((chip) => {
+    chip.addEventListener('change', () => {
+      if (chip.checked) { putName(chip.value); return; }
+      rows().filter((r) => key(r.querySelector('.mn-name').value) === key(chip.value)).forEach((r) => {
+        clearError(r);
+        r.remove();
+      });
+      if (!rows().length) addRow();
+      refresh();
+    });
+  });
+
+  // 다른 재료 찾기
+  function showHits() {
+    const text = q.value.trim();
+    const k = key(text);
+    hits.innerHTML = '';
+    free.hidden = true;
+    if (!k) return;
+    const found = items.filter((it) => key(it.n).includes(k) || (it.a && key(it.a).includes(k))).slice(0, MAX_HITS);
+    found.forEach((it) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mn-hit';
+      b.innerHTML = '<strong></strong><small></small>';
+      b.querySelector('strong').textContent = it.n;
+      b.querySelector('small').textContent = it.g;
+      b.addEventListener('click', () => pick(it.n));
+      li.appendChild(b);
+      hits.appendChild(li);
+    });
+    if (!found.some((it) => key(it.n) === k)) {          // 목록에 없으면 적은 그대로 넣기 (작게)
+      free.textContent = `'${text}' 그대로 넣기`;
+      free.hidden = false;
+    }
+  }
+  function pick(name) {
+    q.value = '';
+    showHits();
+    putName(name.slice(0, 20));
+  }
+  if (search) {
+    search.hidden = false;
+    q.addEventListener('input', showHits);
+    q.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();                                   // 찾기 칸의 엔터는 저장이 아니라 넣기
+      const first = hits.querySelector('.mn-hit strong');
+      if (first) pick(first.textContent);
+      else if (q.value.trim()) pick(q.value.trim());
+    });
+    free.addEventListener('click', () => pick(q.value.trim()));
+  }
+
+  // JS 가 있으면: '고른 재료 표에 넣기' 대신 바로 넣고, 줄 추가 버튼을 보여 줌
+  document.getElementById('mn-pick-go')?.remove();
+  const addBtn = document.getElementById('mn-add');
+  addBtn.hidden = false;
+  addBtn.addEventListener('click', () => { addRow()?.querySelector('.mn-name').focus(); });
+
+  rows().forEach(wire);
+  refresh();
+});
+</script>
+{% endblock %}
+
+{% block content %}
+<section class="allergy-page al-manual">
+
+  <div class="al-head">
+    <div class="al-title">
+      {% if target %}
+        <a href="{% url 'allergy:result' target_id %}" class="back-btn" aria-label="결과 확인으로 돌아가기">‹</a>
+      {% else %}
+        <a href="{% url 'allergy:upload' %}" class="back-btn" aria-label="결과지 올리기로 돌아가기">‹</a>
+      {% endif %}
+      <div>
+        <h2>{% if target %}빠진 재료 추가{% else %}직접 입력{% endif %}</h2>
+        {% if target %}
+          <p>{{ target.day|date:"Y.m.d" }} {{ target.kind }} 결과에 줄을 더해요 · 지금 {{ target.items|length }}개</p>
+        {% else %}
+          <p>결과지를 보면서 재료 · 수치 · Class를 넣어요</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if errors %}
+    <div class="up-errors" role="alert">
+      {% for e in errors %}<p>{{ e }}</p>{% endfor %}
+    </div>
+  {% endif %}
+
+  <form method="post" action="{% url 'allergy:manual' %}{% if target_id %}?to={{ target_id }}{% endif %}" class="mn-form" id="mn-form">
+    {% csrf_token %}
+    <!-- 엔터를 누르면 저장 (아래 '고른 재료 표에 넣기' 보다 먼저 있어야 기본 버튼이 됨) -->
+    <button type="submit" class="mn-default" tabindex="-1" aria-hidden="true">저장</button>
+
+    <div class="mn-body">
+      <div class="mn-main">
+
+        {% if not target %}
+        <!-- ① 검사 종류 · 날짜 -->
+        <div class="mn-card mn-meta">
+          <div class="al-field">
+            <span>검사 종류</span>
+            <div class="mn-kinds">
+              {% for code, label in kinds %}
+                <label class="al-chip mn-chip"><input type="radio" name="kind" value="{{ code }}"{% if code == form.kind %} checked{% endif %}>{{ label }}</label>
+              {% endfor %}
+            </div>
+          </div>
+          <label class="al-field mn-day">
+            <span>검사 날짜</span>
+            <input type="date" name="day" value="{{ form.day }}" max="{{ today|date:'Y-m-d' }}" required>
+          </label>
+        </div>
+        {% endif %}
+
+        <!-- ② 재료 고르기 -->
+        <div class="mn-card">
+          <div class="mn-card-head">
+            <h3>재료 고르기</h3>
+            <small>자주 검사하는 재료 · 누르면 아래 표에 줄이 생겨요</small>
+          </div>
+          {% if seed %}
+            <div class="mn-chips" id="mn-chips">
+              {% for s in seed %}
+                <label class="al-chip mn-chip"><input type="checkbox" name="pick" value="{{ s.name }}"{% if s.on %} checked{% endif %}>{{ s.name }}</label>
+              {% endfor %}
+            </div>
+          {% endif %}
+
+          <!-- 다른 재료 찾기 (JS 있을 때만 보임 · 목록은 json_script) -->
+          <div class="mn-search" id="mn-search" hidden>
+            <label for="mn-q" class="mn-search-label">다른 재료 찾기</label>
+            <input type="search" id="mn-q" class="mn-q" placeholder="예) 연어, 키위, 집먼지" autocomplete="off" maxlength="20" aria-controls="mn-hits">
+            <ul class="mn-hits" id="mn-hits" aria-label="찾은 재료"></ul>
+            <button type="button" class="mn-free" id="mn-free" hidden></button>
+          </div>
+
+          <p class="mn-tip">목록에 없는 재료는 아래 표 이름칸에 그대로 적어도 돼요</p>
+          <!-- JS 없을 때: 고른 칩을 표 줄로 만들기 (JS 가 있으면 숨김) -->
+          <button type="submit" name="do" value="rows" class="al-btn al-btn-outline mn-pick-go" id="mn-pick-go" formnovalidate>고른 재료 표에 넣기</button>
+        </div>
+
+        <!-- ③ 재료 · 수치 · Class -->
+        <div class="mn-card">
+          <div class="mn-card-head">
+            <h3>입력할 재료 <b id="mn-count">{{ rows|length }}</b></h3>
+            <small>수치나 Class 중 하나만 있어도 돼요 · 빈 줄은 저장하지 않아요</small>
+          </div>
+          <table class="mn-table">
+            <thead>
+              <tr>
+                <th scope="col">재료</th>
+                <th scope="col">수치 <small>kU/L</small></th>
+                <th scope="col">Class</th>
+                <th scope="col"><span class="mn-sr">지우기</span></th>
+              </tr>
+            </thead>
+            <tbody id="mn-rows">
+              {% for r in rows %}
+                <tr class="mn-row{% if r.error %} is-error{% endif %}">
+                  <td><input type="text" name="name" value="{{ r.name }}" maxlength="20" class="mn-in mn-name" placeholder="재료 이름" aria-label="재료 이름"></td>
+                  <td><input type="text" inputmode="decimal" name="value" value="{{ r.value }}" maxlength="8" class="mn-in mn-value" placeholder="예) 0.41" aria-label="수치 (kU/L)"></td>
+                  <td>
+                    <select name="klass" class="mn-class{% if r.klass != '' %} c{{ r.klass }}{% endif %}" aria-label="Class">
+                      <option value=""{% if r.klass == '' %} selected{% endif %}>자동</option>
+                      {% for c in class_scale %}<option value="{{ c }}"{% if r.klass == c|stringformat:'d' %} selected{% endif %}>{{ c }}</option>{% endfor %}
+                    </select>
+                    <small class="mn-manual" hidden>직접 고름</small>
+                  </td>
+                  <td><button type="button" class="mn-del" aria-label="이 줄 지우기" hidden>×</button></td>
+                </tr>
+                {% if r.error %}<tr class="mn-err-row"><td colspan="4"><small class="mn-err">{{ r.error }}</small></td></tr>{% endif %}
+              {% endfor %}
+            </tbody>
+          </table>
+          <button type="button" class="mn-add" id="mn-add" hidden>+ 줄 추가</button>
+        </div>
+
+        <!-- ④ 저장 + 참고용 문구 -->
+        <div class="rs-foot">
+          <div class="rs-submit">
+            <a href="{% if target %}{% url 'allergy:result' target_id %}{% else %}{% url 'allergy:upload' %}{% endif %}" class="al-btn al-btn-outline">그만두기</a>
+            <button type="submit" class="al-btn al-btn-primary">저장하고 확인하기</button>
+          </div>
+          <p class="rs-foot-note">{% include 'allergy/_icon.html' with name='info' %} 검사 결과는 참고용이에요 · 진단이 아니에요 · 꼭 전문의와 상담해요</p>
+        </div>
+      </div>
+
+      <!-- 오른쪽: Class 기준 · 저장 안내 -->
+      <aside class="mn-side" aria-label="입력 안내">
+        <div class="mn-side-card">
+          <strong>Class 기준 <small class="mn-unit">kU/L</small></strong>
+          <table class="mn-scale">
+            {% for c, low, high, label in class_ranges %}
+              <tr><th><span class="rs-chip c{{ c }}">{{ c }}</span></th><td>{{ label }}</td></tr>
+            {% endfor %}
+          </table>
+          <small>2 이상은 양성이에요 · 결과지에 Class가 있으면 그 값을 골라 주세요 · 참고용이에요</small>
+        </div>
+        <div class="mn-side-card">
+          <strong>저장하면</strong>
+          <ul class="mn-side-list">
+            <li>확인 화면에서 한 번 더 고칠 수 있어요</li>
+            <li>Class 2 이상은 쉬는 재료에 넣을지 물어봐요</li>
+            <li>{% include 'allergy/_icon.html' with name='lock' %} 수치는 부모만 봐요</li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  </form>
+
+  <!-- JS 가 줄을 더할 때 쓰는 빈 줄 -->
+  <template id="mn-row-tpl">
+    <tr class="mn-row">
+      <td><input type="text" name="name" value="" maxlength="20" class="mn-in mn-name" placeholder="재료 이름" aria-label="재료 이름"></td>
+      <td><input type="text" inputmode="decimal" name="value" value="" maxlength="8" class="mn-in mn-value" placeholder="예) 0.41" aria-label="수치 (kU/L)"></td>
+      <td>
+        <select name="klass" class="mn-class" aria-label="Class">
+          <option value="" selected>자동</option>
+          {% for c in class_scale %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+        </select>
+        <small class="mn-manual" hidden>직접 고름</small>
+      </td>
+      <td><button type="button" class="mn-del" aria-label="이 줄 지우기">×</button></td>
+    </tr>
+  </template>
+
+  {% include 'allergy/_emergency.html' %}
+</section>
+{% endblock content %}

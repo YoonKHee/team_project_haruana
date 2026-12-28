@@ -1,0 +1,77 @@
+{% extends "care/care_base.html" %}
+{% block care_content %}    
+<section class="care-editorial care-support-page care-development-page">
+<header class="care-editorial-header">
+    <h1>발달 체크</h1>
+    <p>아기의 월령대와 검진 때 확인하고 싶은 항목을 선택하세요. 선택한 답변은 DB에 저장되지 않습니다.</p>
+<p class="care-tip"><!-- 전구 아이콘이 있는 안내 상자 -->
+        <!-- 전구 몸통의 시작 좌표(12, 3)에서 원호(a, A), 곡선(c), 수평선(h)을 그린 뒤 시작점과 끝점(z)을 연결하여 전구 모양을 완성 -->
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>
+    <span>평소 모습을 <strong>미리 메모</strong>해 두면 검진 때 도움이 돼요.</span>
+</p>
+</header>
+    <form method="post">
+        {% csrf_token %}
+        <!-- 월령과 관찰 영역을 POST로 보낼 때 폼에 포함. 입력값을 검사하는 함수는 care_development() -->
+<ol class="care-editorial-list care-original-copy">
+<li class="care-card-item">
+<div class="care-card-body"><!-- 월령대 내용 시작: 번호 배지 자동 표시 -->
+        <!-- 월령과 관찰 영역을 POST로 보낼 때 폼에 포함. 입력값을 검사하는 함수는 care_development() -->
+        <label for="age">1. 월령대</label>
+        <!-- POST 전송 후 새로고침 시 드롭다운이 '선택'으로 초기화되는 것을 막기 위해 selected 속성 추가 -->
+        <!-- JSON DB 키 형식('0-5개월', '11-23개월' 등)과 일치시켜 데이터 조회 누락 방지 -->
+        <select id="age" name="age" required>
+            <option value="">선택</option>
+            <option value="0-5개월" {% if age == '0-5개월' or age == '0~5개월' %}selected{% endif %}>0-5개월</option>
+            <option value="6-11개월" {% if age == '6-11개월' or age == '6~11개월' %}selected{% endif %}>6-11개월</option>
+            <option value="12-23개월" {% if age == '12-23개월' or age == '12~23개월' %}selected{% endif %}>12-23개월</option>
+            <option value="24개월 이상" {% if age == '24개월 이상' %}selected{% endif %}>24개월 이상</option>
+        </select>
+
+        <label for="area">2. 관찰 영역</label>
+        <!-- 사용자가 방금 조회한 관찰 영역(움직임/소통/놀이)이 화면에 그대로 유지되도록 selected 처리 -->
+        <select id="area" name="area" required>
+            <option value="">선택</option>
+            <option value="움직임" {% if area == '움직임' %}selected{% endif %}>움직임</option>
+            <option value="소통" {% if area == '소통' %}selected{% endif %}>소통</option>
+            <option value="놀이" {% if area == '놀이' %}selected{% endif %}>놀이</option>
+        </select>
+
+        <button class="button" type="submit">3. 확인</button>
+</div>
+</li>
+</ol>
+    </form>
+    {% if error %}
+        <p>월령대와 관찰 영역을 선택해 주세요.</p>
+    {% elif age %}
+
+<div class="care-result">
+        <h2>{{ age }} · {{ area }}</h2>
+        <!-- 기존 HTML 고정(하드코딩) 문구를 제거하고, JSON 파일(infant_development_db.json)에서 조회한 result 데이터를 동적으로 출력하기 위함 -->
+        {% if result %}
+            <!-- JSON 파일에서 데이터를 성공적으로 찾았을 때 제목, 설명, 체크리스트, 육아 팁을 구조화하여 화면에 출력 -->
+            <h3>{{ result.title }}</h3>
+            <p>{{ result.description }}</p>
+            <ul>
+                {% for item in result.checklist %}
+                    <li>{{ item }}</li>
+                {% endfor %}
+            </ul>
+            <p><strong>💡 육아 팁:</strong> {{ result.tip }}</p>
+        {% else %}
+            <!-- JSON에 해당 월령/영역 데이터가 없을 때 화면 깨짐 대신 안내 문구를 보여주는 예외 처리 -->
+            <p>해당 월령대와 관찰 영역에 대한 안내 데이터를 준비 중입니다.</p>
+        {% endif %}
+</div>
+
+    {% endif %}
+        <p>
+        <a class="button" href="https://www.nhis.or.kr/nhis/healthin/wbhaca04800m01.do" target="_blank" rel="noopener noreferrer">
+            국민건강보험공단 영유아 건강검진 안내
+        </a>
+        </p>
+</section>
+{% endblock %}
+
+

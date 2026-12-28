@@ -1,0 +1,159 @@
+
+    #sleep-modal {
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        width: min(100%, 600px);
+        max-width: calc(100% - 24px);
+        max-height: calc(100vh - 32px);
+        max-height: calc(100dvh - 32px);
+        overflow: hidden;
+        box-sizing: border-box;
+        border: 0;
+        border-radius: 20px;
+        padding: 0;
+        box-shadow: 0 18px 60px #0002;
+        background: #fff;
+        color: #151715;
+        font-family: inherit;
+    }
+    #sleep-modal::backdrop { background: rgba(0, 0, 0, .38); }
+    #sleep-modal * { box-sizing: border-box; }
+    /* 중앙 팝업: 제목/저장 버튼 고정, 본문만 스크롤 */
+    #sleep-modal[open] { display: flex; flex-direction: column; }
+    #sleep-modal .sleep-header {
+        display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+        padding: 20px 24px 16px;
+    }
+    #sleep-modal #sleep-form {
+        display: flex; flex-direction: column; flex: 1 1 auto;
+        min-height: 0; overflow: hidden; margin: 0;
+    }
+    #sleep-modal .sleep-body {
+        flex: 1 1 auto; min-height: 0; overflow-y: auto;
+        overscroll-behavior: contain; padding: 4px 24px 8px;
+        scrollbar-width: thin;
+    }
+    #sleep-modal .sleep-footer {
+        flex-shrink: 0; background: white; border-top: 1px solid #F0F1EE;
+        padding: 14px 24px 18px;
+    }
+    #sleep-modal .sleep-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #EEE8F7; color: #73549A; }
+    #sleep-modal h2 { margin: 0; font-size: 28px; color: #315522; }
+    #sleep-modal .sleep-close { margin-left: auto; background: none; border: 0; font-size: 30px; cursor: pointer; color: #60665E; }
+    #sleep-modal .sleep-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    #sleep-modal label { display: block; font-size: 15px; font-weight: 650; margin-bottom: 8px; }
+    #sleep-modal .sleep-field, #sleep-modal textarea {
+        display: block; width: 100%; min-width: 0; min-height: 46px;
+        padding: 10px 12px; margin-bottom: 8px; border: 1px solid #E0E4DB;
+        border-radius: 10px; background: #fff; color: #151715; font: inherit;
+    }
+    #sleep-modal .sleep-total { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px; background: #EEE8F7; color: #73549A; border-radius: 13px; margin-bottom: 20px; font-weight: 650; }
+    #sleep-modal .sleep-total output { font-size: 24px; font-weight: 750; text-align: right; }
+    #sleep-modal textarea { min-height: 88px; resize: vertical; }
+    #sleep-modal .sleep-actions { display: grid; grid-template-columns: 1fr 1.1fr; gap: 12px; margin-top: 0; }
+    #sleep-modal .sleep-actions button { min-height: 48px; border-radius: 10px; font: inherit; font-weight: 650; cursor: pointer; }
+    #sleep-modal .sleep-cancel { border: 1px solid #E0E4DB; background: #fff; color: #60665E; }
+    #sleep-modal .sleep-save { border: 1px solid #315522; background: #315522; color: #fff; }
+    #sleep-modal .sleep-message { font-size: 13px; color: #60665E; margin: 8px 0 0; }
+    @media (max-width: 420px) {
+        #sleep-modal { max-width: calc(100% - 16px); border-radius: 16px; }
+        #sleep-modal .sleep-header { padding: 14px 16px 12px; }
+        #sleep-modal .sleep-body { padding: 4px 16px 8px; }
+        #sleep-modal .sleep-footer { padding: 10px 16px 14px; }
+        #sleep-modal h2 { font-size: 24px; }
+        #sleep-modal .sleep-times { gap: 8px; }
+        #sleep-modal .sleep-field { padding: 8px 10px; font-size: 13px; }
+        #sleep-modal .sleep-total output { font-size: 20px; }
+    }
+
+    /* 날짜와 시간에 공통으로 사용하는 입력 버튼 */
+    #sleep-modal button { font-family: inherit; }
+    #sleep-modal button:focus-visible { outline: 2px solid #83A676; outline-offset: 2px; }
+    #sleep-modal .sleep-field {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 8px; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums;
+    }
+    #sleep-modal .sleep-field svg { width: 18px; height: 18px; flex: none; color: #73549A; }
+    #sleep-modal .sleep-field[aria-expanded="true"] { border-color: #73549A; background: #FAF8FD; }
+    #sleep-modal .sleep-field.sleep-empty { color: #60665E; }
+    #sleep-modal .sleep-field span { white-space: nowrap; }
+    #sleep-modal .sleep-times { margin-bottom: 12px; }
+    #sleep-modal .sleep-field-label { display: block; font-size: 15px; font-weight: 650; margin-bottom: 8px; }
+
+    /* 달력 및 시간 선택은 독립된 중앙 모달.
+       원래 수면 기록 팝업의 높이는 증가하지 않음 */
+    #sleep-modal .sleep-picker {
+        position: fixed; inset: 0; margin: auto; padding: 18px;
+        width: 400px; max-width: calc(100% - 24px);
+        max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);
+        overflow-y: auto; overscroll-behavior: contain;
+        background: #fff; color: #151715; font: inherit;
+        border: 1px solid #DDD4E9; border-radius: 16px;
+        box-shadow: 0 16px 48px #32244726;
+    }
+    #sleep-modal:focus, #sleep-modal .sleep-picker:focus { outline: none; }
+    #sleep-modal .sleep-picker::backdrop { background: rgba(25, 20, 32, .22); }
+    #sleep-modal .sleep-time-format {
+        display: block; text-align: center; color: #60665E;
+        font-size: 12px; font-weight: 500; margin-top: 4px;
+    }
+    #sleep-modal [hidden] { display: none !important; }
+    #sleep-modal .sleep-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+    #sleep-modal .sleep-picker-title { font-size: 15px; color: #73549A; font-weight: 700; }
+    #sleep-modal .sleep-picker-close, #sleep-modal .sleep-month-nav {
+        display: grid; place-items: center; width: 36px; height: 36px;
+        padding: 0; border: 1px solid #E0E4DB; border-radius: 9px;
+        color: #60665E; background: #fff; cursor: pointer;
+    }
+    #sleep-modal .sleep-picker-close svg, #sleep-modal .sleep-month-nav svg { width: 17px; height: 17px; }
+    #sleep-modal .sleep-month-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+    #sleep-modal .sleep-month-row strong { color: #151715; font-size: 19px; font-weight: 700; }
+    #sleep-modal .sleep-week, #sleep-modal .sleep-days { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; }
+    #sleep-modal .sleep-week span { text-align: center; font-size: 12px; color: #60665E; padding: 5px 0 8px; }
+    #sleep-modal .sleep-day, #sleep-modal .sleep-time-option {
+        min-width: 0; border: 1px solid transparent; border-radius: 9px;
+        color: #151715; background: #fff; font: inherit; cursor: pointer;
+        font-variant-numeric: tabular-nums;
+    }
+    #sleep-modal .sleep-day { min-height: 38px; padding: 4px 0; }
+    #sleep-modal .sleep-day.sleep-other-month { color: #8C9189; }
+    #sleep-modal .sleep-day.sleep-today { border-color: #B8A7CE; color: #73549A; font-weight: 650; }
+    #sleep-modal .sleep-day:hover, #sleep-modal .sleep-time-option:hover { background: #F6F2FA; }
+    #sleep-modal .sleep-day[aria-pressed="true"], #sleep-modal .sleep-time-option[aria-pressed="true"] {
+        background: #73549A; color: #fff; border-color: #73549A; font-weight: 700;
+    }
+    #sleep-modal .sleep-day:disabled, #sleep-modal .sleep-month-nav:disabled,
+    #sleep-modal .sleep-time-option:disabled, #sleep-modal .sleep-quick:disabled,
+    #sleep-modal .sleep-save:disabled {
+        color: #BEC0BC; background: #F8F8F6; cursor: not-allowed; opacity: .72;
+    }
+    #sleep-modal .sleep-picker-shortcuts { display: flex; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #EEEAF2; }
+    #sleep-modal .sleep-quick {
+        border: 0; background: #EEE8F7; color: #73549A; font: inherit;
+        font-weight: 650; border-radius: 8px; padding: 9px 16px; cursor: pointer; min-height: 38px;
+    }
+    #sleep-modal .sleep-time-preview {
+        background: #F6F2FA; color: #73549A; font-size: 24px; font-weight: 750;
+        font-variant-numeric: tabular-nums; text-align: center; border-radius: 10px; padding: 11px;
+        margin-bottom: 12px;
+    }
+    #sleep-modal .sleep-clock-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    #sleep-modal .sleep-clock-caption { display: block; text-align: center; color: #60665E; font-size: 12px; margin-bottom: 7px; }
+    #sleep-modal .sleep-time-list {
+        display: flex; flex-direction: column; gap: 4px; max-height: 166px;
+        overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+        scrollbar-color: #D7CBE7 #F7F5FA; padding: 4px; border-radius: 10px; background: #F7F5FA;
+    }
+    #sleep-modal .sleep-time-option { min-height: 40px; flex-shrink: 0; }
+    #sleep-modal .sleep-range-hint { color: #60665E; font-size: 12px; line-height: 1.5; margin: 8px 0; }
+    #sleep-modal .sleep-range-hint strong { color: #73549A; font-weight: 650; }
+    #sleep-modal .sleep-save:disabled { border-color: #E0E4DB; }
+    #sleep-modal .sleep-error { color: #A33C32; margin: -8px 0 16px; font-size: 13px; line-height: 1.5; }
+    @media(max-width: 420px) {
+        #sleep-modal .sleep-picker { padding: 12px; }
+        #sleep-modal .sleep-day { min-height: 36px; }
+        #sleep-modal .sleep-clock-columns { gap: 6px; }
+        #sleep-modal .sleep-field { gap: 4px; }
+        #sleep-modal .sleep-field svg { width: 15px; height: 15px; }
+    }

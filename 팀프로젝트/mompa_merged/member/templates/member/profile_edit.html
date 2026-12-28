@@ -1,0 +1,198 @@
+{% extends "signup.html" %}
+
+{% block title %}내 정보 수정 | 맘빠{% endblock %}
+
+{% block extra_css %}
+    {{ block.super }}
+    <style>
+        /* 회원정보 수정 안내 및 하단 버튼 */
+        .signup-page .edit-help { color:var(--muted); font-size:14px; margin:8px 0 0; }
+        .signup-page .check-same { color:var(--muted); }
+        .signup-page .edit-actions { display:flex; gap:8px; margin-top:24px; }
+        .signup-page .edit-actions .signup-submit { flex:1; margin:0; }
+        .signup-page .edit-actions .outline { text-align:center; min-width:100px; cursor:pointer; order:-1; }
+    </style>
+{% endblock %}
+
+{% block content %}
+<section class="signup-page" aria-labelledby="edit-title">
+    <div class="auth-card">
+        <h1 id="edit-title">내 정보 수정</h1>
+        <form method="post" id="profile-form">
+            {% csrf_token %}
+            {% if error %}
+                <p class="check-msg check-error" role="alert">{{ error }}</p>
+            {% endif %}
+
+            <!-- 회원 기본정보 시작 -->
+            <div class="signup-field">
+                <label for="nickname">닉네임</label>
+                <div class="field-row">
+                    <input type="text" id="nickname" name="nickname" value="{{ nickname }}" maxlength="50"
+                           data-original="{{ original_nickname }}" data-checked="{{ checked_nickname }}"
+                           autocomplete="nickname" aria-describedby="nicknameMsg" required>
+                    <button type="button" class="outline" id="nicknameCheck">중복 확인</button>
+                </div>
+                <div id="nicknameMsg" class="check-msg" aria-live="polite"></div>
+            </div>
+            <!-- 회원 기본정보 끝 -->
+
+            <div class="signup-field">
+                <label for="email">이메일</label>
+                <input type="email" id="email" name="email" value="{{ email }}" readonly>
+                <p class="edit-help">로그인 이메일은 변경할 수 없습니다.</p>
+            </div>
+
+            <!-- 비밀번호 변경 시작 -->
+            <div class="signup-field">
+                <label for="password">새 비밀번호</label>
+                <input type="password" id="password" name="password" autocomplete="new-password" placeholder="새 비밀번호를 입력해주세요." aria-describedby="password-help">
+                <p class="edit-help" id="password-help">비밀번호를 변경하지 않으려면 두 칸 모두 비워두세요.</p>
+            </div>
+            <div class="signup-field">
+                <label for="password_confirm">새 비밀번호 확인</label>
+                <input type="password" id="password_confirm" name="password_confirm" autocomplete="new-password" placeholder="새 비밀번호를 다시 입력해주세요.">
+            </div>
+            <!-- 비밀번호 변경 끝 -->
+
+            <!-- 가족 초대코드 시작 -->
+            <div class="signup-field">
+                <label for="invite_code">가족 초대코드 (선택)</label>
+                <div class="field-row">
+                    <input type="text" id="invite_code" name="invite_code" value="{{ request.POST.invite_code }}"
+                        placeholder="가족에게 받은 초대코드를 입력해 주세요."
+                        autocomplete="off">
+                    <button type="button" class="outline" id="inviteCheck">코드 확인</button>
+                </div>
+                <div id="inviteMsg" class="check-msg" role="status"></div>
+            </div>
+
+            <fieldset class="choices" id="relations" hidden disabled>
+                <legend>아이와의 관계 (필수)</legend>
+                <div class="options">
+                    {% for label in relations %}
+                        <label>
+                            <input type="radio" name="relation" value="{{ label }}" required
+                                {% if request.POST.relation == label %}checked{% endif %}>
+                            <span>{{ label }}</span>
+                        </label>
+                    {% endfor %}
+                </div>
+                <input type="text" id="custom_relation" name="custom_relation" maxlength="30"
+                    aria-label="아이와의 관계 직접 입력" placeholder="아이와의 관계를 입력해 주세요."
+                    value="{{ request.POST.custom_relation }}" hidden disabled>
+            </fieldset>
+            <!-- 가족 초대코드 끝 -->
+
+            <div class="edit-actions">
+                <button type="submit" class="btn signup-submit">수정 완료</button>
+                <button type="submit" class="outline" name="action" value="cancel" formnovalidate>취소</button>
+            </div>
+        </form>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const profileForm = document.getElementById('profile-form');
+    const nicknameInput = document.getElementById('nickname');
+    const nicknameMsg = document.getElementById('nicknameMsg');
+    let nicknameRequest;
+    let checkedNickname = nicknameInput.dataset.checked;
+
+    function showNicknameMessage(message, style) {
+        nicknameMsg.className = 'check-msg ' + style;
+        nicknameMsg.textContent = message;
+    }
+
+    // 입력값 변경 시 이전 확인 결과와 진행 중인 요청을 초기화합니다.
+    nicknameInput.addEventListener('input', () => {
+        nicknameRequest?.abort();
+        checkedNickname = '';
+        showNicknameMessage('', '');
+    });
+
+    // 기존 닉네임과 취소 요청은 중복 확인 없이 진행합니다.
+    profileForm.addEventListener('submit', event => {
+        if (event.submitter?.value === 'cancel') return;
+        const nickname = nicknameInput.value.trim();
+        if (nickname !== nicknameInput.dataset.original && (!nickname || nickname !== checkedNickname)) {
+            event.preventDefault();
+            showNicknameMessage(nickname ? '닉네임 중복 확인을 완료해 주세요.' : '닉네임을 입력해 주세요.', 'check-error');
+        }
+    });
+
+    // 닉네임만 전송하고 비밀번호와 초대코드는 저장 요청에만 포함합니다.
+    document.getElementById('nicknameCheck').addEventListener('click', async () => {
+        nicknameRequest?.abort();
+        nicknameRequest = new AbortController();
+        const { signal } = nicknameRequest;
+        checkedNickname = '';
+        const nickname = nicknameInput.value.trim();
+        showNicknameMessage('확인 중입니다.', '');
+        try {
+            const response = await fetch("{% url 'member:profile_edit' %}", {
+                method: 'POST', signal,
+                body: new URLSearchParams({
+                    csrfmiddlewaretoken: profileForm.elements.csrfmiddlewaretoken.value,
+                    action: 'check_nickname', nickname
+                })
+            });
+            if (!response.headers.get('content-type')?.includes('application/json')) throw new Error();
+            const result = await response.json();
+            if (signal.aborted || nicknameInput.value.trim() !== nickname) return;
+            if (response.status === 401 || response.status === 403) {
+                showNicknameMessage(result.message, 'check-error');
+                const link = document.createElement('a');
+                link.href = "{% url 'member:password_check' %}";
+                link.textContent = ' 다시 인증하기';
+                nicknameMsg.append(link);
+                return;
+            }
+            if (!response.ok) throw new Error();
+            if (result.temp) checkedNickname = nickname;
+            const style = result.unchanged ? 'check-same' : (result.temp ? 'check-success' : 'check-error');
+            showNicknameMessage(result.message, style);
+        } catch {
+            if (signal.aborted) return;
+            showNicknameMessage('닉네임 확인 요청에 실패했습니다. 다시 시도해 주세요.', 'check-error');
+        }
+    });
+
+    const inviteCode = document.getElementById('invite_code');
+    const relations = document.getElementById('relations');
+    const custom = document.getElementById('custom_relation');
+    const inviteMsg = document.getElementById('inviteMsg');
+
+    // 확인된 초대코드에만 관계 입력란을 표시합니다.
+    function showRelations(visible) {
+        relations.hidden = relations.disabled = !visible;
+        custom.hidden = custom.disabled = !visible || profileForm.elements.relation.value !== '직접 입력';
+    }
+    inviteCode.addEventListener('input', () => {
+        showRelations(false);
+        inviteMsg.textContent = '';
+    });
+    relations.addEventListener('change', () => showRelations(true));
+    document.getElementById('inviteCheck').addEventListener('click', async () => {
+        const code = inviteCode.value.trim();
+        try {
+            const response = await fetch("{% url 'member:invite_check' %}", {
+                method: 'POST',
+                body: new URLSearchParams({
+                    csrfmiddlewaretoken: profileForm.elements.csrfmiddlewaretoken.value,
+                    invite_code: code
+                })
+            });
+            const result = await response.json();
+            if (code !== inviteCode.value.trim()) return;
+            inviteMsg.textContent = result.message;
+            showRelations(result.valid);
+        } catch {
+            showRelations(false);
+            inviteMsg.textContent = '초대코드를 확인할 수 없습니다.';
+        }
+    });
+</script>
+{% endblock %}

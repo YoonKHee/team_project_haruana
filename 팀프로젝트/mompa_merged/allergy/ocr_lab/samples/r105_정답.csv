@@ -1,0 +1,76 @@
+﻿code,name_en,name_ko,allergen_id,value,cls
+d2,D. farinae,진드기 (Df),,<0.35,0
+d101,"rDer f 2, (Df)",집먼지진드기 성분,,<0.35,0
+m3,Aspergillus fumigatus,아스퍼질러스,,<0.35,0
+m220,"rAsp f 3, (Aspergillus)",아스퍼질러스 성분,,<0.35,0
+m11,Rhizopus nigricans,리조푸스,,<0.35,0
+ex102,Cat epithelium & dander,고양이,,<0.35,0
+ex713,Mouse/Rat,생쥐/쥐,,1.29,2
+i1,Bee venom,꿀벌독,,<0.35,0
+i6,Cockroach,바퀴벌레,,<0.35,0
+t2,Alder,오리나무,,<0.35,0
+t100,"rAln g 1, (Alder)",오리나무 성분,,<0.35,0
+t3,Birch,자작나무,,<0.35,0
+t215,"rBet v 1, (Birch)",자작나무 성분,,<0.35,0
+t4,Hazel,개암나무,,<0.35,0
+t8,Elm,느릅나무,,<0.35,0
+t9,Olive,올리브,,<0.35,0
+t224,"rOle e 1, (Olive)",올리브 성분,,<0.35,0
+t11,Sycamore Pollen,플라타너스,,<0.35,0
+t12,Willow,버드나무,,<0.35,0
+t14,Cottonwood,미루나무,,<0.35,0
+t16,White pine,백송,,<0.35,0
+t17,Japanese cedar,삼나무,,<0.35,0
+t19,Acacia,아카시아,,<0.35,0
+g2,Bermuda grass,우산잔디,,<0.35,0
+g215,"rPhl p 5, (Timothy)",큰조아재비 성분,,<0.35,0
+g12,Cultivated rye,호밀꽃가루,,<0.35,0
+g7,Common reed,갈대,,<0.35,0
+g9,Bent grass,외겨이삭,,<0.35,0
+w234,"rPla l 1, (Plantain)",창질경이 성분,,<0.35,0
+w12,Goldenrod,미역취국화,,<0.35,0
+c5,Ampicilloyl,앰피실린,,<0.35,0
+c6,Amoxicilloyl,아목시실린,,<0.35,0
+k76,Isocyanate MDI,이소시아네이트 MDI,,<0.35,0
+k82,Hevea latex,라텍스,,<0.35,0
+f743,"Silkworm, pupa",번데기,,<0.35,0
+o214,CCD,CCD 항원,,<0.35,0
+f88,Lamb meat,양고기,,<0.35,0
+f2,Milk,우유,2,<0.35,0
+f76,"nBos d 4, (Milk)",우유 성분,2,<0.35,0
+f1,Egg white,계란흰자,1,37.45,4
+f233,"nGal d 1, (Egg)",계란 성분,1,2.38,2
+f232,"nGal d 2, (Egg)",계란 성분,1,1.99,2
+f75,Egg yolk,계란노른자,1,11.39,3
+f3,Codfish,대구,,<0.35,0
+f426,"rGad c 1, (Cod)",대구 성분,,<0.35,0
+f313,Anchovy,멸치,,<0.35,0
+f23,Crab,게,8,<0.35,0
+f24,Shrimp,새우,9,<0.35,0
+f290,Oyster,굴,19,0.45,1
+f338,Scallop,가리비,18,<0.35,0
+f4,Wheat,밀가루,6,<0.35,0
+f8,Corn,옥수수,,<0.35,0
+f10,Sesame,참깨,23,<0.35,0
+f582,"rFag e 2, (Buckwheat)",메밀 성분,3,<0.35,0
+f17,Hazel nut,헤이즐넛,,<0.35,0
+f425,"rCor a 8, (Hazelnut)",헤이즐넛 성분,,<0.35,0
+f36,Coconut,코코넛,,<0.35,0
+f202,Cashew nut,캐슈넛,26,<0.35,0
+f441,"rJug r 1, (Walnut)",호두 성분,14,<0.35,0
+f299,Sweet chestnut,밤,,<0.35,0
+f20,Almond,아몬드,25,<0.35,0
+f423,"rAra h 2, (Peanut)",땅콩 성분,4,<0.35,0
+f352,"rAra h 8, (Peanut)",땅콩 성분,4,<0.35,0
+f353,"rGly m 4, (Soybean)",콩 성분,5,<0.35,0
+f432,"nGly m 6, (Soybean)",콩 성분,5,<0.35,0
+f15,White bean,흰강낭콩,,<0.35,0
+f93,Cacao,카카오,,0.36,1
+k84,Sunflower seed,해바라기씨,,<0.35,0
+f31,Carrot,당근,,<0.35,0
+f33,Orange,오렌지,,<0.35,0
+f44,Strawberry,딸기,,<0.35,0
+f49,Apple,사과,,<0.35,0
+f47,Garlic,마늘,,0.43,1
+f84,Kiwi,키위,,<0.35,0
+f212,Mushroom,버섯,,<0.35,0

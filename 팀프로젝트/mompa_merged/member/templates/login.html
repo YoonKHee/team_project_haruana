@@ -1,0 +1,128 @@
+{% extends "home/base.html" %}
+{% load static %}
+
+{% block title %}로그인 | mompa(맘빠){% endblock %}
+
+{% block full_width_class %}login-layout{% endblock %}
+
+{% block extra_css %}
+    <style>
+
+        /* 이 화면에서만 공통 main의 하단 여백을 제거합니다. */
+        main.login-layout { margin-bottom: 0; flex: 1; display: flex; background: #fff; border-inline: 1px solid var(--line); }
+        .login-layout + .footer { margin-top: 0; }
+        .login-layout .full-content { width: 100%; display: flex; }
+
+        /* 본문은 기존 최대 1160px, 폼은 중앙의 450px 영역에 배치합니다. */
+        .login-page { flex: 1; width: 100%; display: grid; place-items: center; padding: 48px 24px; }
+        .login-page .auth-card { width: 100%; max-width: 450px; padding: 0; }
+        .login-page h1 { margin-bottom: 32px; font-size: 28px; font-weight: 700; color: var(--deep); text-align: center; }
+
+        /* 로그인 입력란 */
+        .login-page .login-field + .login-field { margin-top: 16px; }
+        .login-page .login-field label { margin: 0 0 7px; }
+        .login-page .login-field input { font: inherit; height: 46px; letter-spacing: normal; }
+        .login-page .login-field input::placeholder { color: #7c8279; }
+
+        /* 로그인 정보 기억 */
+        .login-page .remember-row { display: flex; align-items: center; gap: 8px; margin: 12px 0 18px; width: fit-content; min-height: 32px; font-weight: 400; font-size: 14px; color: var(--muted); cursor: pointer; }
+        .login-page .remember-row input { width: 17px; height: 17px; margin: 0; accent-color: var(--deep); }
+
+        /* 로그인 버튼과 관련 링크 */
+        .login-page .login-submit { display: flex; width: 100%; min-height: 46px; align-items: center; justify-content: center; cursor: pointer; }
+        .login-page .login-links { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 0; margin-top: 19px; color: var(--muted); font-size: 14px; }
+        .login-page .login-links a { padding: 6px 12px; }
+        .login-page .login-links a + a { border-left: 1px solid var(--line); }
+
+        /* 소셜 로그인 */
+        .login-page .social-heading { display: flex; align-items: center; gap: 12px; margin: 30px 0 15px; color: var(--muted); font-size: 14px; font-weight: 500; white-space: nowrap; }
+        .login-page .social-heading::before, .login-page .social-heading::after { content: ""; height: 1px; background: var(--line); flex: 1; }
+        .login-page .social-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        .login-page .social-button { display: flex; align-items: center; justify-content: center; height: 46px; overflow: hidden; border-radius: 8px; }
+        .login-page .social-button.naver { background-color: #03a94d; }
+        .login-page .social-button.kakao { background-color: #fee500; }
+        .login-page .social-button img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+        /* 키보드 포커스와 로그인 상태 안내 */
+        .login-page input:focus-visible, .login-page button:focus-visible, .login-page a:focus-visible { outline: 2px solid #83a676; outline-offset: 2px; }
+        .login-page #login-status { color: var(--muted); font-size: 13px; line-height: 1.5; text-align: center; margin-top: 12px; }
+
+        /* 반응형 스타일 · 780px 이하 */
+        @media (max-width: 780px) {
+            .login-page { padding: 36px 18px; }
+        }
+
+        /* 반응형 스타일 · 380px 이하 */
+        @media (max-width: 380px) {
+            .login-page { padding-inline: 14px; }
+            /* 매우 좁은 화면에서는 브랜드 버튼의 글씨가 작아지지 않도록 합니다. */
+            .login-page .social-buttons { grid-template-columns: 1fr; }
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+    <section class="login-page" aria-labelledby="login-title">
+        <div class="auth-card">
+            <h1 id="login-title">로그인</h1>
+
+            <form id="login-form" method="post">
+                {% csrf_token %}
+
+                <div class="login-field">
+                    <label for="login-email">이메일</label>
+                    <input type="email" id="login-email" name="email"
+                        placeholder="이메일을 입력해 주세요."
+                        autocomplete="username" maxlength="254" required>
+                </div>
+
+                <div class="login-field">
+                    <label for="login-password">비밀번호</label>
+                    <input type="password" id="login-password" name="password"
+                        placeholder="비밀번호를 입력해 주세요."
+                        autocomplete="current-password" required>
+                </div>
+
+                <label class="remember-row" for="remember-me">
+                    <input type="checkbox" id="remember-me" name="remember_me" value="1">
+                    자동 로그인
+                </label>
+
+                <button class="btn login-submit" type="submit">로그인</button>
+                <p id="login-status" role="status" aria-live="polite" {% if not error %}hidden{% endif %}>{{ error }}</p>
+            </form>
+
+            <div class="login-links">
+                <a href="#" data-placeholder="비밀번호 찾기 기능은 추후 연결됩니다.">비밀번호 찾기</a>
+                <a href="/member/signup/">회원가입</a>
+            </div>
+
+            <h2 class="social-heading">간편 로그인</h2>
+
+            <div class="social-buttons">
+                <a class="social-button naver" href="#"
+                        data-placeholder="네이버 로그인 기능은 추후 연결됩니다.">
+                    <img src="/static/member/images/NAVER_login_Light_KR_green_narrow_H48.png" alt="네이버 로그인">
+                </a>
+                <a class="social-button kakao" href="#"
+                        data-placeholder="카카오 로그인 기능은 추후 연결됩니다.">
+                    <img src="{% static 'member/images/kakao_login_kr_medium.png' %}" alt="카카오 로그인">
+                </a>
+            </div>
+        </div>
+    </section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    if('{{temp}}'=='1'){
+        alert("로그인 되었습니다");
+        location.href="/home/{{request.session.session_id}}/";
+    }else if('{{temp}}'=='0'){
+		alert('아이디 또는 패스워드가 일치하지 않습니다.');
+	}else if('{{temp}}'=='2'){
+		alert('로그아웃 되었습니다.');
+		location.href="{% url 'member:login' %}";
+	}
+</script>
+{% endblock %}

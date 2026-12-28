@@ -1,0 +1,17 @@
+{% comment %}
+  알레르기 선 아이콘 (팀 디자인 가이드 v2.0 5-2 · 앨범과 따로 둠: 앱끼리 서로 기대지 않게)
+  - viewBox 0 0 24 24, 채움 없음, 선 1.8, 둥근 끝 · 색은 글자색을 따라감
+  - 쓰는 법: {% include 'allergy/_icon.html' with name='lock' %}
+{% endcomment %}
+<svg class="al-svg" width="1.15em" height="1.15em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if name == 'allergy' %}<path d="M12 3 5 6v5.5c0 4.4 3 7.9 7 9.5 4-1.6 7-5.1 7-9.5V6z"/><path d="M12 8.5v4.5M12 16.2v.1"/>
+{% elif name == 'upload' %}<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14"/>
+{% elif name == 'pencil' %}<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>
+{% elif name == 'clipboard' %}<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3.5h6v1"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4"/>
+{% elif name == 'info' %}<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.1"/>
+{% elif name == 'lock' %}<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>
+{% elif name == 'camera' %}<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.3l1.5-2h5.4l1.5 2h2.3A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.3"/>
+{% elif name == 'image' %}<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/>
+{% elif name == 'file' %}<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>
+{% endif %}
+</svg>

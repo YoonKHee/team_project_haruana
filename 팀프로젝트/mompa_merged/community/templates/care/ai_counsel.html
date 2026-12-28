@@ -1,0 +1,377 @@
+{% extends "care/care_base.html" %}
+{% block care_content %}
+<section class="care-editorial care-support-page"><!-- 화면 전체 시작 -->
+<header class="care-editorial-header"><!-- 제목 영역 시작 -->
+    <h1>AI 상담</h1>
+    <nav class="care-tabs" aria-label="상담 메뉴"></nav>
+    <p class="care-intro">등록된 <strong>육아 안내 자료</strong>에서 관련 항목을 찾습니다. 현재는 키워드로 안내 자료를 조회하는 방식입니다.</p>
+</header><!-- 제목 영역 끝 -->
+
+
+        <!-- 질문 입력 영역 -->
+        <form id="care-question-form" action="{% url 'community:ai_counsel_chat' %}" method="post" class="care-search care-question-form">
+            {% csrf_token %}
+            <ol class="care-editorial-list care-original-copy"><!-- 카드 목록 시작 -->
+            <li class="care-card-item"><!-- 카드 시작 -->
+                <span class="care-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span><!-- 연필 아이콘 -->
+                <div class="care-card-body"><!-- 질문 내용 시작 -->
+                    <label for="care-question"><strong>육아 질문</strong></label>
+                    <div class="care-search-row">
+                        <textarea id="care-question" name="question" rows="3" required maxlength="200" placeholder="예: 야간에 진료하는 병원을 어디에서 찾나요?"></textarea>
+                        <button class="button" type="submit">자료 찾기</button>
+                    </div>
+                </div><!-- 질문 내용 끝 -->
+            </li><!-- 카드 끝 -->
+            </ol><!-- 카드 목록 끝 -->
+        </form>
+
+
+        <!-- 답변 상자. 검색 전에는 숨김 -->
+        <section id="care-result" class="care-result" aria-live="polite" hidden>
+            <!-- 별도 테두리 상자(care-answer-type)를 없애고 아래 제목에서 DB와 AI를 구분 -->
+            <!-- 제목과 로딩 원을 옆으로 배치 -->
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
+                <h3 id="care-result-title" style="margin:0;">안내 자료</h3>
+                <span id="guide-spinner" aria-label="로딩 중" hidden></span><!-- 로딩 원 -->
+            </div>
+
+
+            <!-- pre-line: 글자 속 줄바꿈(\n)을 화면에도 표시 -->
+            <p id="care-answer" style="white-space:pre-line; line-height:1.5; margin-bottom:8px;"></p>
+
+
+            <!-- 답변과 출처를 나누는 가로선 -->
+            <hr id="care-source-line" style="border:0; border-top:1px solid #D5DED0; margin:16px 0;" hidden>
+
+
+            <details id="care-guide-details" hidden>
+                <summary>자세한 안내</summary>
+                <p id="care-guide-text"></p>
+            </details>
+
+
+            <p id="care-source" style="font-size:14px; line-height:1.5; margin:4px 0;" hidden></p>
+            <a id="care-answer-link" class="care-text-link" hidden></a>
+
+
+            <!-- AI 답변 후 이어지는 상담 안내. 기본은 숨김 -->
+            <!-- AI 상담 답변이 출력되면 추가 질문이 가능하다는 안내 표시 -->
+            <!-- font-size:16px로 안내 문구의 글자 크기 확대 -->
+            <!-- font-weight:600으로 안내 문구의 글자를 굵게 표시 -->
+            <!-- color:#222222로 글자색을 진하게 변경하여 가독성 확보 -->
+            <!-- 상담 계속 안내 제목은 18px로 강조 -->
+            <!-- 기존 p 태그를 div 태그로 변경하여 상담 종료 버튼을 함께 배치 -->
+            <div id="care-continue-hint" hidden
+            style="font-size:16px; font-weight:600; color:#222222; background:#F0F4EB;
+                    padding:10px 14px; border-radius:8px; margin:12px 0 0;">
+
+                <strong style="font-size:18px;">AI 상담을 계속 이용할 수 있습니다.</strong><br>
+                추가로 궁금한 사항은 위 질문 입력창에 입력해 주세요.
+
+                <!-- 상담 종료 버튼을 안내 문구 아래 오른쪽에 배치 -->
+                <!-- type="button": 질문 입력 폼이 자동으로 전송되지 않도록 설정 -->
+                <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+                    <button id="care-end-button" type="button" class="button">상담 종료</button>
+                </div>
+
+            </div>
+
+
+            <!-- 상담 종료 버튼을 누른 후 서버에서 종료 처리가 완료되면 표시 -->
+            <!-- 기존 상담 안내와 동일한 배경색, 글자 크기, 글자 굵기 유지 -->
+            <div id="care-end-message" hidden
+            style="font-size:16px; font-weight:600; color:#222222; background:#F0F4EB;
+                    padding:10px 14px; border-radius:8px; margin:12px 0 0;">
+
+                <strong style="font-size:18px;">AI 상담이 종료되었습니다.</strong><br>
+                다른 메뉴로 이동하거나 새로운 육아 질문을 입력해 주세요.
+
+            </div>
+
+
+            <!-- AI 상담 답변이 나오기 전에는 공식 기관 자료 안내를 숨김 -->
+            <div id="ai-source-info" style="background:#F0F4EB; padding:12px; border-radius:8px; margin-top:8px; line-height:1.5;" hidden>
+                <strong>공식 기관 자료로 함께 확인하세요</strong>
+
+                <!-- 질병관리청 국가건강정보포털 연결 -->
+                <p style="margin:4px 0;">
+                    <a href="https://health.kdca.go.kr/healthinfo/" target="_blank" rel="noopener noreferrer">질병관리청 국가건강정보포털</a>
+                </p>
+
+                <!-- 응급의료포털 E-Gen 연결 -->
+                <p style="margin:4px 0;">
+                    <a href="https://www.e-gen.or.kr/egen/main.do" target="_blank" rel="noopener noreferrer">응급의료포털 E-Gen</a>
+                </p>
+            </div>
+        </section>
+
+
+        <style>
+            /* 상담 질문 상자를 '네' 버튼과 옆으로 배치 */
+            #care-followup { display: inline-block; vertical-align: middle; }
+
+            /* hidden이 붙은 질문 상자와 '네' 버튼은 숨김 */
+            #care-followup[hidden], #care-yes-button[hidden] { display: none; }
+
+            /* hidden이 붙은 상담 계속 안내 및 공식 기관 자료는 숨김 */
+            #care-continue-hint[hidden], #ai-source-info[hidden] { display: none; }
+
+            /* 상담 종료 전에는 종료 완료 안내를 숨김 */
+            #care-end-message[hidden] { display: none; }
+
+            /* 20px 로딩 원: 1초마다 한 바퀴 회전 */
+            #guide-spinner { display: inline-block; width: 20px; height: 20px; border: 3px solid #D5DED0; border-top-color: #305424; border-radius: 50%; animation: guide-spin 1s linear infinite; flex-shrink: 0; }
+
+            /* hidden이 붙은 로딩 원은 숨김 */
+            #guide-spinner[hidden] { display: none; }
+
+            /* 0도에서 360도까지 회전하는 동작 */
+            @keyframes guide-spin { to { transform: rotate(360deg); } }
+        </style>
+
+
+        <!-- 상담 질문이 표시되는 상자 -->
+        <p id="care-followup" style="margin-top:16px; padding:14px; background-color:#F0F4EB; border:2px solid #5f7a55; color:#2f4a2a; border-radius:8px; font-weight:bold;" hidden></p>
+
+        <!-- AI 상담을 시작하는 '네' 버튼. top:8px로 옆 상자와 높이를 맞춤 -->
+        <button id="care-yes-button" type="button" class="button" style="position:relative; top:8px; margin-top:0;" hidden>네</button>
+
+
+        <script>
+            // 화면의 태그를 id로 찾아 저장
+            const form = document.getElementById("care-question-form");
+            const result = document.getElementById("care-result");
+            const answer = document.getElementById("care-answer");
+            const link = document.getElementById("care-answer-link");
+            const button = form.querySelector("button");
+            const resultTitle = document.getElementById("care-result-title");
+            const guideDetails = document.getElementById("care-guide-details");
+            const guideText = document.getElementById("care-guide-text");
+            const source = document.getElementById("care-source");
+            const aiSourceInfo = document.getElementById("ai-source-info");
+
+            // 상담 질문 상자와 '네' 버튼
+            const followup = document.getElementById("care-followup");
+            const yesButton = document.getElementById("care-yes-button");
+
+            // 상담 계속 안내 영역 가져오기
+            const continueHint = document.getElementById("care-continue-hint");
+
+            // 상담 종료 버튼 가져오기
+            const endButton = document.getElementById("care-end-button");
+
+            // 상담 종료 완료 안내 영역 가져오기
+            const endMessage = document.getElementById("care-end-message");
+
+
+            // '네' 클릭: 입력창에 '네'를 넣고 전송한 뒤 비움
+            yesButton.addEventListener("click", function () {
+                document.getElementById("care-question").value = "네";
+                button.click();
+                document.getElementById("care-question").value = "";
+            });
+
+
+            // 상담 종료 버튼을 클릭하면 서버에 상담 종료 요청 전송
+            endButton.addEventListener("click", async function () {
+
+                // 상담 종료 여부를 사용자에게 확인
+                if (!confirm("AI 상담을 종료하시겠습니까?")) {
+                    return;
+                }
+
+                // 종료 처리 중 버튼을 중복 클릭하지 못하도록 설정
+                endButton.disabled = true;
+                button.disabled = true;
+
+                try {
+
+                    // 기존 질문 폼의 데이터와 CSRF 토큰 가져오기
+                    const endData = new FormData(form);
+
+                    // 일반 육아 질문이 아닌 상담 종료 요청임을 서버에 전달
+                    endData.set("action", "end_counsel");
+
+                    // 기존 AI 상담 주소로 상담 종료 요청 전송
+                    const response = await fetch(form.action, {
+                        method: "POST",
+                        body: endData
+                    });
+
+                    // 서버에서 오류가 발생한 경우 종료 완료로 처리하지 않음
+                    if (!response.ok) {
+                        throw new Error("request failed");
+                    }
+
+                    // 서버의 상담 종료 처리 결과 가져오기
+                    const data = await response.json();
+
+                    // 서버에서 상담 종료 처리가 완료되었을 때만 실행
+                    if (data.topic == "counsel_end") {
+
+                        // 기존 상담 계속 안내 및 종료 버튼 숨김
+                        continueHint.hidden = true;
+
+                        // 상담 종료 완료 안내 표시
+                        endMessage.hidden = false;
+
+                        // 이전 상담 질문과 '네' 버튼 숨김
+                        followup.hidden = true;
+                        yesButton.hidden = true;
+
+                        // 기존 질문 입력창 비우기
+                        document.getElementById("care-question").value = "";
+
+                    } else {
+
+                        // 서버에서 정상적으로 종료되지 않은 경우 오류 안내
+                        alert("상담을 종료하지 못했습니다. 다시 시도해 주세요.");
+                    }
+
+                } catch {
+
+                    // 상담 종료 요청 중 오류가 발생하면 안내
+                    alert("상담을 종료하지 못했습니다. 다시 시도해 주세요.");
+
+                } finally {
+
+                    // 종료 처리 완료 후 버튼을 다시 사용할 수 있도록 설정
+                    endButton.disabled = false;
+                    button.disabled = false;
+                }
+            });
+
+
+            // 버튼을 누르면 페이지 이동 없이 서버에 질문을 보내고 답을 받아 표시
+            form.addEventListener("submit", async function (event) {
+                event.preventDefault();
+                result.hidden = false;
+                link.hidden = true;
+                resultTitle.textContent = "안내 자료";
+                guideDetails.hidden = true;
+                guideDetails.open = false;
+                source.hidden = true;
+
+                // 이전 답변의 표시를 숨김
+                document.getElementById("care-source-line").hidden = true;
+                aiSourceInfo.hidden = true;
+
+                // 새로운 질문을 입력하면 이전 상담 계속 안내를 숨김
+                continueHint.hidden = true;
+
+                // 새로운 질문을 입력하면 이전 상담 종료 완료 안내를 숨김
+                endMessage.hidden = true;
+
+                followup.hidden = true;
+                yesButton.hidden = true;
+                answer.textContent = "등록 자료를 찾고 있습니다.";
+                button.disabled = true;
+
+                // 로딩 원 표시
+                document.getElementById("guide-spinner").hidden = false;
+
+
+                try {
+                    const response = await fetch(form.action, {
+                        method: "POST",
+                        body: new FormData(form)
+                    });
+
+                    if (!response.ok && response.status !== 400) {
+                        throw new Error("request failed");
+                    }
+
+                    const data = await response.json();
+
+
+                    // AI 답변은 세 번 이상 이어진 줄바꿈을 두 번으로 줄임
+                    if (data.topic == "ai_counsel") {
+                        answer.textContent = data.reply.replace(/\n{3,}/g, "\n\n");
+                    } else {
+                        answer.textContent = data.reply;
+                    }
+
+                    resultTitle.textContent = data.title || "안내 자료";
+
+
+                    if (data.guide) {
+                        guideText.textContent = data.guide;
+                        guideDetails.hidden = false;
+                    }
+
+
+                    if (data.topic == "ai_counsel") {
+                        // 제목 한 줄로 AI 답변임을 표시
+                        resultTitle.textContent = "AI 상담 답변 (OpenAI 작성)";
+                        source.textContent = "답변 생성: OpenAI 기반 아기케어 AI 상담";
+                        source.hidden = false;
+                        aiSourceInfo.hidden = false;
+                        document.getElementById("care-source-line").hidden = false;
+
+                        // AI 답변 출력 후 상담 계속 이용 안내를 표시
+                        // 상담 종료 버튼도 함께 표시
+                        continueHint.hidden = false;
+
+                        // 다음 말을 이어서 쓰도록 입력창을 비움
+                        document.getElementById("care-question").value = "";
+
+                    } else if (data.source) {
+                        // 제목 앞에 DB 답변임을 표시
+                        resultTitle.textContent = "등록 자료(DB) 답변: " + data.title;
+                        source.textContent = "출처: " + data.source;
+                        source.hidden = false;
+                    }
+
+
+                    if (data.link_url) {
+                        link.href = data.link_url;
+                        link.textContent = data.link_title;
+                        link.hidden = false;
+                    }
+
+
+                    // 서버가 상담 질문을 보낸 경우에만 질문과 '네' 표시
+                    if (data.followup) {
+                        followup.textContent = data.followup;
+                        followup.hidden = false;
+                        yesButton.hidden = false;
+                    }
+
+                } catch {
+                    answer.textContent = "자료를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
+                } finally {
+                    button.disabled = false;
+
+                    // 로딩 원 숨김
+                    document.getElementById("guide-spinner").hidden = true;
+                }
+            });
+        </script>
+
+
+        <!-- 119 응급 안내 상자를 화면 맨 아래에 배치 -->
+        <div class="care-tip" style="margin-top:24px; background:#F0F4EB; padding:18px; border-radius:8px; display:flex; align-items:flex-start; gap:12px;">
+
+            <!-- 경고 아이콘 -->
+            <svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px; height:20px; flex-shrink:0; margin-top:3px;">
+                <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>
+                <path d="M12 9v4M12 17h.01"/>
+            </svg>
+
+            <div style="flex:1; line-height:1.7;">
+                <p style="margin:0 0 8px;"><strong>이런 증상이 있다면 즉시 119에 연락해 주세요.</strong></p>
+                <p style="margin:4px 0;">· 숨을 쉬지 않거나 숨쉬기가 매우 힘들 때</p>
+                <p style="margin:4px 0;">· 입술이나 혀가 파랗게 변할 때</p>
+                <p style="margin:4px 0;">· 깨워도 반응이 없거나 의식이 흐릴 때</p>
+                <p style="margin:4px 0;">· 경련이 5분 이상 지속되거나 의식 회복 없이 반복될 때</p>
+                <p style="margin:4px 0;">· 심한 출혈이 멈추지 않을 때</p>
+                <hr style="border:0; border-top:1px solid #D5DED0; margin:14px 0;">
+                <p style="margin:0 0 8px;">생후 3개월 미만의 아기가 38℃ 이상이면 즉시 응급실 진료를 <br>받으세요.</p>
+                <p style="margin:0 0 12px;">응급 상황인지 판단하기 어렵다면 119에 연락하여 안내받으세요. <br>위급한 상황에서는 상담 답변을 기다리지 마세요.</p>
+
+                <!-- 클릭 기능이 없는 119 안내 박스 -->
+                <span class="button" style="display:inline-block; cursor:default;">긴급전화 119</span>
+            </div>
+        </div><!-- 119 안내 상자 끝 -->
+</section>
+{% endblock %}

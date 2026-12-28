@@ -30,7 +30,10 @@ HEALTH_RE = re.compile(r'건강|발달|정상 ?(범위|체중|발달)|진단|아
 HEALTH_FACT = ('병원', '키가', '몸무게')
 HEALTH = ('건강', '발달', '진단') + HEALTH_FACT     # news_check 에서 '남은 말' 확인용
 # 감정 · 꾸밈 말 (3차 시험 12/24) · 근거가 있을 때만: 사진 속 모습에 EMOTION_OK 가 있거나 부모 기록에 같은 말
-EMOTION_RE = re.compile(r'즐거|즐겁|밝은|밝게|행복|신나|신난|신났|푹 빠|기뻐|기쁜|기뻤|재미있|재밌|활짝|맛있')
+EMOTION_RE = re.compile(r'즐거|즐겁|밝은|밝게|행복|신나|신난|신났|푹 빠|기뻐|기쁜|기뻤|재미있|재밌|활짝|맛있|배부르|배불리|잘 먹')
+# 보고서 말투 (6차 시험 · 프롬프트로 안 지켜져서 코드로) · 이런 문장은 뺌
+REPORT_RE = re.compile(r'진행되었|진행됐|진행되다|이루어졌|이루어지')
+HEADLINE_SENTENCE_RE = re.compile(r'(?:[했됐갔왔었았였겠있없]|는|한|인|이|시)다[!.]?\s*$')   # '바다' · '마다' 같은 명사는 그대로 (reviewer)     # '~다' 로 끝나는 제목 → 신문 제목이 아님
 # 전해 들은 말 (4차 시험 12/28 · 가짜 인용) · 따옴표 안 말이 기록에 있거나, 기록에 있는 숫자가 있을 때만
 HEARSAY_RE = re.compile(r'따르면|[라다]고 한다|[라다]고 전했|[라다]고 했|는 말이 나왔')
 QUOTE_RE = re.compile(r'["“‘\']([^"”’\']{2,})["”’\']')
@@ -170,7 +173,7 @@ WITH_PEOPLE = '가족과 함께한 모습'    # 사진 속 모습에 이게 있�
 
 def _ok_sentence(text, known, feel=True, with_people=True):
     """기록에 없는 사람 · 건강 판단 · 추측 · 가짜 인용 · (feel=False 면) 근거 없는 감정 말이 없는 문장인지"""
-    if not _ok_quote(text, known):
+    if not _ok_quote(text, known) or REPORT_RE.search(text):
         return False
     if not feel and any(m.group(0) not in known for m in EMOTION_RE.finditer(text)):
         return False
@@ -204,6 +207,35 @@ def _same(a, b):
     return bool(a) and (a == b or (a in b and len(a) >= 0.8 * len(b)))   # 짧은 제목('첫 뒤집기!')이 본문에 들어 있는 건 괜찮음
 
 
+MEMO_LINES = (('첫 순간 메모', '가족의 기록에 따르면 "{}"라고 한다.'), ('하루 메모', '하루 메모에는 "{}"라고 적혀 있다.'))
+
+
+def _mentioned(memo, text):
+    """메모 내용이 글에 실렸는지: 메모 낱말(흔한 말 빼고)의 앞 2글자가 절반 이상 글에 있으면 실린 걸로"""
+    words = [w for w in re.split(r'[\s,.!?·]+', memo.replace(NAME_MARK, ''))
+             if len(w) >= 2 and w not in COMMON_WORDS]
+    if not words:
+        return True
+    if re.search(r'(?<![가-힣])(안|못)(?![가-힣])', memo):     # '안 잤다' 처럼 뜻이 뒤집히는 메모는 원문이 그대로 있을 때만 (reviewer)
+        return _norm(memo.replace(NAME_MARK, '')) in _norm(text)
+    return sum(w[:2] in text for w in words) * 2 >= len(words)
+
+
+def _keep_memos(paras, facts, limit):
+    """거른 뒤 빠진 메모는 문장 틀 문장으로 붙임 · 문단 수가 넘치면 마지막 문단 뒤에 이어 붙임"""
+    paras = list(paras)
+    for key, line in MEMO_LINES:
+        memo = facts.get(key)
+        if not memo or (key == '하루 메모' and memo == facts.get('첫 순간 메모')) or _mentioned(memo, ' '.join(paras)):
+            continue
+        sentence = line.format(memo.replace('"', "'"))      # 겹따옴표 깨짐 막기
+        if len(paras) < limit:
+            paras.append(sentence)
+        elif paras:
+            paras[-1] = paras[-1] + ' ' + sentence
+    return paras
+
+
 def clean(draft, child_name, facts=None):
     """AI · 문장 틀 결과 정리: 지어낸 말 거르기(facts 가 있을 때) · 길이 자르기 · ○○ → 아이 이름"""
     def back(text):
@@ -217,7 +249,8 @@ def clean(draft, child_name, facts=None):
         few = facts if len(facts) <= FEW_FACTS else None
         with_people = WITH_PEOPLE in facts.get('사진 속 모습', '')
         paras = [q for q in (_filter(p, known, feel, few, with_people) for p in paras) if q]
-        if not _ok_sentence(str(draft.get('headline', '')), known, feel, with_people):
+        head = str(draft.get('headline', ''))
+        if not _ok_sentence(head, known, feel, with_people) or HEADLINE_SENTENCE_RE.search(head):
             draft = dict(draft, headline=template_draft(facts)['headline'])   # 제목만 문장 틀 제목으로 (본문은 살림 · 4차 시험)
         if paras and _same(str(draft.get('headline', '')), _sentences(paras[0])[0]):
             draft = dict(draft, headline=template_draft(facts)['headline'])   # 본문 첫 문장을 베낀 제목 → 문장 틀 제목
@@ -225,6 +258,8 @@ def clean(draft, child_name, facts=None):
         if not facts.get('사진 속 모습') or not _ok_sentence(str(draft.get('caption', '')), seen, feel):   # 장면(장소)만으론 표정 · 동작을 모름
             draft = dict(draft, caption=_plain_caption(facts))     # 사진 분석이 없으면 사진 내용을 지어낼 수 없게 (2차 시험)
         limit = para_limit(facts)
+        if paras:                                          # 본문이 다 걸러졌으면 메모만 붙이지 않고 문장 틀로 (None)
+            paras = _keep_memos(paras[:limit], facts, limit)   # 부모가 쓴 메모는 꼭 싣기 (6차 시험)
     headline = back(draft.get('headline', ''))[:HEADLINE_MAX]
     body = [back(p) for p in paras][:limit]
     caption = back(draft.get('caption', ''))

@@ -1144,3 +1144,29 @@ class NewsFilterTests(TestCase):
         self.assertNotIn('외할머니', got['headline'])                                       # 제목도 같은 규칙
         self.assertTrue(N._ok_sentence('서아는 아빠와 함께 놀았다.', '아빠랑 놀았다', True, False))      # 같은 묶음 말이면 허용
         self.assertTrue(N._ok_sentence('외할머니 품에 안겨 잠들었다.', '외할머니 품에 안긴 모습', True, False))
+
+    def test_pc6_keep_memo_report_tone_headline(self):
+        from album import news_draft as N
+        facts = {'첫 순간': '첫 뒤집기', '첫 순간 메모': '○○가 처음으로 혼자 뒤집었어요!', '하루 메모': '오늘 외할머니가 오셨다',
+                 '사진 속 장면': '거실, 놀이', '수면': '13시간', '수유 횟수': '7회', '사진 장수': '12장', '사진 속 모습': '웃는 얼굴, 뒤집거나 서는 몸짓'}
+        d = {'headline': '[속보] ○○, 처음으로 혼자 뒤집기 성공!', 'caption': '',
+             'body': ['○○가 처음으로 혼자 뒤집었다.', '거실에서 신나는 놀이가 진행되었다.', '수면은 13시간, 수유는 7회 했다. 사진 속 ○○는 웃는 얼굴이었다.']}
+        got = N.clean(d, '서아', facts)
+        text = ' '.join(got['body'])
+        self.assertNotIn('진행되었다', text)                                                 # 보고서 말투 문장 빠짐
+        self.assertIn('오늘 외할머니가 오셨다', text)                                         # 빠진 메모는 다시 실림
+        self.assertEqual(text.count('처음으로 혼자 뒤집'), 1)                                # 실린 메모는 두 번 안 실음
+        self.assertLessEqual(len(got['body']), N.BODY_MAX_PARAS)
+        few = {'수유 횟수': '6회', '사진 장수': '2장'}
+        got2 = N.clean({'headline': '수유는 6번, 배부르게 잘 먹었다!', 'caption': '', 'body': ['하루 동안 ○○는 수유를 6번 했다.']}, '서아', few)
+        self.assertEqual(got2['headline'], '하루 6번, 꼬박꼬박 냠냠')                         # '~다!' 제목 · 꾸밈 → 문장 틀 제목
+
+    def test_pc6_review_edges(self):
+        from album import news_draft as N
+        facts = {'하루 메모': '오늘 외할머니가 오셨다', '수면': '13시간', '수유 횟수': '7회'}
+        self.assertIsNone(N.clean({'headline': '제목!', 'caption': '', 'body': ['놀이가 진행되었다.']}, '서아', facts))   # 다 걸러지면 문장 틀로
+        self.assertIsNone(N.HEADLINE_SENTENCE_RE.search('까르르 바다!'))                     # 명사 '바다' 는 그대로
+        self.assertTrue(N.HEADLINE_SENTENCE_RE.search('배부르게 잘 먹었다!'))
+        self.assertFalse(N._mentioned('낮잠 안 잤다', '서아는 낮잠을 잤다.'))                  # 뜻이 뒤집히는 메모
+        got = N._keep_memos(['서아는 13시간 잤다.'], {'하루 메모': '"맘마"라고 했다'}, 3)
+        self.assertEqual(got[-1], '하루 메모에는 "\'맘마\'라고 했다"라고 적혀 있다.')           # 겹따옴표 → 홑따옴표

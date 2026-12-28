@@ -271,6 +271,20 @@ class OcrRuleTests(TestCase):
         # B 는 단위 · Class 글자 · 참고치 칸으로는 안 나눔 · C 는 머리 낱말 · 짧은 비슷한 이름을 코드로 안 봄
         self.assertEqual(len(h.split_items(dict(y=10, w=mk('f1 Egg 12.30 kU/L 3 <0.35')))), 1)
         self.assertIsNone(h.ko_code('참고치'))
+        # Class 칸 오른쪽 끝: 옆 단 · 다음 항목을 넘지 않음 (d3 · 가로표)
+        try:
+            ocr2.XMAX = None
+            self.assertEqual(ocr2._right(100, 200), 300)
+            ocr2.XMAX = 150
+            self.assertEqual(ocr2._right(100, 200), 150)
+            import numpy as np
+            ocr2.G = np.full((60, 400), 255, np.uint8)
+            ocr2.XMAX = 104                                   # 읽을 칸이 없으면 오류 없이 None
+            self.assertIsNone(ocr2.read_cls(30, 100))
+        finally:
+            ocr2.XMAX = None
+        segs = h.split_items(dict(y=10, w=mk('d1 a 1.20 3 d2 b 0.35 1')))
+        self.assertEqual(segs[0]['xmax'], segs[1]['w'][0]['x'] - 2)
 
     def test_code_fix(self):
         # (읽은 글자, 같은 줄 영문 이름) → 코드   · 12/22 가짜 결과지에서 실제로 나온 경우

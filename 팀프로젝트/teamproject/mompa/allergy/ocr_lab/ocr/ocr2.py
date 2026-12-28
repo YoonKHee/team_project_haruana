@@ -93,6 +93,17 @@ def rows_of(ws):
     return rows
 
 
+# 12/28: Class 칸을 읽을 오른쪽 끝 (None = 끝까지) · hybrid2.parse 가 줄마다 넣음
+#   두 단이면 나누는 선(cut) · 가로표 한 줄 여러 항목이면 다음 항목 시작 → 옆 표 · 다음 항목 글자를 Class 로 읽지 않게
+#   (가짜 결과지 d3: 왼쪽 표 수치 오른쪽의 오른쪽 표 한글 이름을 Class 로 읽어 14줄 틀림)
+XMAX=None
+
+
+def _right(vx,n):
+    """수치 오른쪽 vx+n 까지 · XMAX 를 넘지 않게"""
+    return vx+n if XMAX is None else max(vx+4,min(vx+n,int(XMAX)))
+
+
 def read_cls(y,vx):
     """수치 오른쪽 칸을 잘라 Class 숫자(0~6) 읽기 (Tesseract) · 못 읽으면 None
     G: 읽을 흑백 이미지 (전역 변수 · 부르기 전에 ocr2.G=... 로 넣음)
@@ -101,15 +112,16 @@ def read_cls(y,vx):
     # ⓪ Class 숫자 오른쪽에 네모 칸(□□□□□□ · 막대 눈금)이 있는 양식은 ① 의 150px 칸에 첫 네모가 같이 들어가
     #    '0' 을 '1' 로 읽는 일이 잦음 → 수치 오른쪽 첫 덩어리 하나만 잘라 읽기 (12/23 · 7장 사진 · PDF 채점:
     #    확인 필요 사진 32 → 31 · PDF 33 → 18 (r101 PDF 20 → 4) · 놓친 오류 0 그대로) · 못 읽으면 아래 ① ~ ③ 그대로
+    if XMAX is not None and XMAX<vx+12: return None   # 12/28: 다음 항목 · 나누는 선이 수치에 바짝 붙음 → 읽을 칸 없음 (빈 칸이면 OpenCV 오류)
     t=read_cls_first(y,vx)
     if t is not None: return t
     y0=max(0,int(y-18))
     # ① 좁은 칸 · 0~6 만 읽게 제한
-    c=cv2.copyMakeBorder(G[y0:y0+36,vx+6:vx+150],10,10,10,10,cv2.BORDER_CONSTANT,value=255)
+    c=cv2.copyMakeBorder(G[y0:y0+36,vx+6:_right(vx,150)],10,10,10,10,cv2.BORDER_CONSTANT,value=255)
     t=pytesseract.image_to_string(c,lang='eng',config='--psm 7 -c tessedit_char_whitelist=0123456').strip()
     if re.fullmatch(r'[0-6]',t): return int(t)
     # ② 넓은 칸 · 제한 없이 읽고 IU/mL 같은 단위를 지움
-    c=cv2.copyMakeBorder(G[y0:y0+36,vx+6:vx+320],10,10,10,10,cv2.BORDER_CONSTANT,value=255)
+    c=cv2.copyMakeBorder(G[y0:y0+36,vx+6:_right(vx,320)],10,10,10,10,cv2.BORDER_CONSTANT,value=255)
     t=pytesseract.image_to_string(c,lang='eng',config='--psm 7')
     t=re.sub(r'[IT]U/mL|U/mL|mL','',t)
     # 앞뒤가 숫자 · 점이 아닌 '0~6 한 글자' (대문자 O · 소문자 o 는 0 으로 봄)
@@ -122,7 +134,7 @@ def read_cls(y,vx):
 def read_cls_first(y,vx):
     """수치 오른쪽의 첫 글자 덩어리 하나만 읽기 (H · * 높음 표시는 건너뜀) → 0~6 또는 None (12/23)
     read_cls_blob 과 달리 첫 덩어리에서 못 읽으면 다음 덩어리(네모 칸 등)로 넘어가지 않고 None → read_cls ① 로"""
-    y0=max(0,int(y-18)); band=G[y0:y0+36,vx+4:vx+200]
+    y0=max(0,int(y-18)); band=G[y0:y0+36,vx+4:_right(vx,200)]
     inv=(band<140).astype(np.uint8)
     n,lab,st,_=cv2.connectedComponentsWithStats(cv2.dilate(inv,np.ones((5,3),np.uint8)))
     blobs=sorted([st[i] for i in range(1,n) if st[i][3]>=12 and st[i][4]>25],key=lambda s:s[0])
@@ -138,7 +150,7 @@ def read_cls_first(y,vx):
 
 def read_cls_blob(y,vx):
     """수치 오른쪽에서 처음 나오는 '글자 덩어리'를 찾아 그것만 읽기 (H · * · 단위는 건너뜀)"""
-    y0=max(0,int(y-18)); band=G[y0:y0+36,vx+4:vx+420]
+    y0=max(0,int(y-18)); band=G[y0:y0+36,vx+4:_right(vx,420)]
     inv=(band<140).astype(np.uint8)   # 어두운(글자) 픽셀 = 1
     # 가까운 픽셀끼리 이어 붙여 덩어리 찾기 (connectedComponents)
     n,lab,st,_=cv2.connectedComponentsWithStats(cv2.dilate(inv,np.ones((5,3),np.uint8)))

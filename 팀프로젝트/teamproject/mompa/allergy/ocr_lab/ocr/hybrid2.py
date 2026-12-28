@@ -185,7 +185,8 @@ def parse(img):
     cut=split_cols(ws,W,H)
     groups=[ws] if cut is None else [[w for w in ws if w['x']+w['w']/2<cut],[w for w in ws if w['x']+w['w']/2>=cut]]
     out={}
-    for gw in groups:
+    for gi,gw in enumerate(groups):
+        gx=cut-2 if cut is not None and gi==0 else None   # 12/28: 왼쪽 단은 나누는 선까지만 Class 칸을 읽음
         # 높이가 비슷한 글자끼리 한 줄로 묶음 (줄 안은 왼쪽 → 오른쪽 순서)
         for r in (seg for row in rows_of(gw) for seg in split_items(row)):   # B (12/28): 한 줄에 항목이 여럿(가로표)이면 나눠서
             toks=r['w']; code=None; cx=None; code_unsure=False; by_ko=False   # cx: 코드 글자의 오른쪽 끝 x
@@ -262,6 +263,13 @@ def parse(img):
                 why.append('두 엔진 수치 다름(못 읽음)')
             # 2) Class: 같은 줄 EasyOCR 글자 → Tesseract 전처리 칸
             nxt=[t for t in toks if t['x']>vx and re.fullmatch(r'[0-6]',t['t'])]
+            # 12/28: 수치 오른쪽에 없으면 코드 바로 다음 글자가 0~6 한 글자이고 수치보다 왼쪽이면 그것 (Code | Class | Result 양식 · d3)
+            #   코드와 그 글자 사이에 다른 글자가 있으면 안 씀 ('f1 Der p 2 0.35' 의 2 는 이름 조각)
+            if not nxt:
+                after=[t for t in toks if t['x']>=cx-2 and t['x']+t['w']<=v['x'] and t['x']+t['w']>cx]
+                if after and re.fullmatch(r'[0-6]',min(after,key=lambda t:t['x'])['t']): nxt=[min(after,key=lambda t:t['x'])]
+            xs=[x for x in (gx,r.get('xmax')) if x is not None]
+            ocr2.XMAX=min(xs) if xs else None   # Class 칸 오른쪽 끝 (옆 단 · 다음 항목 글자를 안 읽게)
             # 같은 줄에 0~6 한 글자가 있으면 그것 · 없으면 Tesseract 로 칸을 잘라 읽음 (못 읽으면 None)
             ocr2.G=P; cl=int(nxt[0]['t']) if nxt else TESS_CLS(r['y'],vx)
             # 수치를 숫자로 바꿈 ('<0.35'처럼 '<'로 시작하면 0으로 봄 → Class 0)
@@ -299,6 +307,7 @@ def parse(img):
             # y · tv: 원인 찾기용 (노트북 11번) — y = 펴진 사진에서 이 줄 높이 · tv = Tesseract 가 읽은 수치 글자
             out[code]=dict(val=val,cls=cl,check=bool(why),why=';'.join(why),num=num,read=read,num_ok=num_ok,
                            y=round(r['y']),tv=tv)
+    ocr2.XMAX=None   # 다음 사진 · 다른 함수가 Class 칸을 읽을 때 한계가 남지 않게
     # 다 읽은 뒤 한 번 더: 막대 그래프 양식이면 Class 를 수치로 다시 채움
     bar_form(out)
     odd_limit(out)   # A (12/28): 이 장의 '<' 하한과 다른 '<' 값은 확인 필요
@@ -420,7 +429,9 @@ def split_items(row):
     for sg in segs[1:]:
         if item_like(sg): out.append(sg)
         else: out[-1]=out[-1]+sg
-    return [dict(row,w=s) for s in out if s]
+    out=[s for s in out if s]
+    # xmax: 다음 항목이 시작하는 x (Class 칸을 그 앞까지만 읽게 · 12/28)
+    return [dict(row,w=s,xmax=(out[i+1][0]['x']-2 if i+1<len(out) else row.get('xmax'))) for i,s in enumerate(out)]
 
 
 _KO={}

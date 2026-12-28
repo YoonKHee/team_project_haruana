@@ -22,7 +22,7 @@
   <div class="al-head">
     <div>
       <h2>알레르기</h2>
-      <p>서아 · 필요할 때 바로 기록하고 확인해요</p>
+      <p>{{ child.name }} · 필요할 때 바로 기록하고 확인해요</p>
     </div>
     <a href="{% url 'allergy:upload' %}" class="upload-btn">  <!-- B02 결과지 올리기 -->
       <span class="upload-icon" aria-hidden="true">{% include 'allergy/_icon.html' with name='upload' %}</span>
@@ -66,6 +66,7 @@
         <h3 id="ask-title">쉬는 재료에 추가할까요?</h3>
         <p class="modal-hint ask-lead">{% if saved.kind == 'reaction' %}방금 반응을 기록한 음식이에요.{% else %}이번 검사에서 Class 2 이상으로 나온 재료예요.{% endif %}</p>
         <input type="hidden" name="ask_reason" value="{% if saved.kind == 'reaction' %}reaction{% else %}test{% endif %}">
+        <input type="hidden" name="ask_source" value="{{ saved.source }}">   {# 근거 반응 · 검사 public_id (12/28) #}
         <ul class="ask-list">
           {% for name in saved.ask %}<li>{{ name }}<input type="hidden" name="ask_name" value="{{ name }}"></li>{% endfor %}
         </ul>
@@ -113,7 +114,7 @@
       <h3 id="family-title">가족에게는 이렇게 보여요</h3>
       <div class="family-preview">
         <small>예시 · 할머니 화면</small>
-        <p>서아가 지금 쉬는 재료</p>
+        <p>{{ child.name }} 지금 쉬는 재료</p>
         <div class="fp-chips">
           {% for f in excluded %}<span>{{ f.name }}</span>{% endfor %}
         </div>

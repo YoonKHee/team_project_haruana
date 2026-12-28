@@ -56,7 +56,7 @@
                   <td>{{ it.name }}</td>
                   <td>{{ it.value|default:"—" }}</td>
                   <td>
-                    <span class="cs-k c{{ it.klass }}">{{ it.klass }}</span>
+                    <span class="cs-k c{{ it.klass }}">{{ it.klass|default_if_none:"—" }}</span>
                     {% if it.klass >= positive_from %}<span class="cs-pos">양성</span>{% endif %}
                   </td>
                 </tr>
@@ -104,11 +104,8 @@
                   <td class="cs-col-photo">
                     {% if r.photo %}
                       <figure class="cs-ph">
-                        <img src="{% static r.photo %}" alt="{{ r.food }} 반응 사진 (AI 생성 예시)" width="56" height="56">
-                        <figcaption>AI 생성 · 예시</figcaption>   {# 예시 그림엔 꼭 표시 #}
+                        <img src="{{ r.photo }}" alt="{{ r.food }} 반응 사진" width="56" height="56">   {# 12/28 실제 사진 (media · 부모만) #}
                       </figure>
-                    {% elif r.has_photo %}
-                      <span class="cs-ph-empty">예시<br>사진</span>   {# 예시 그림 파일을 넣기 전 빈 칸 #}
                     {% else %}—{% endif %}
                   </td>
                 </tr>

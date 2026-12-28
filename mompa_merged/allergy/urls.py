@@ -10,8 +10,10 @@ urlpatterns = [
     path('upload/', views.result_upload, name='upload'),   # B02 결과지 올리기 → /allergy/upload/
     path('result/<uuid:public_id>/', views.result_check, name='result'),   # B03 읽은 결과 확인 → /allergy/result/<UUID>/
     path('result/<uuid:public_id>/status/', views.result_status, name='result_status'),   # B03 읽는 중 → 상태 묻기 (JSON · 12/22)
+    path('result/<uuid:public_id>/masked/', views.result_masked, name='result_masked'),   # 가린 사본 (부모만 · 12/28)
     path('manual/', views.result_manual, name='manual'),   # B04 직접 입력 → /allergy/manual/ · 빠진 재료 추가는 ?to=<결과 UUID>
     path('reaction/', views.reaction_new, name='reaction'),   # B05 반응 기록 · 응급 안내 → /allergy/reaction/
+    path('reaction/<uuid:public_id>/photo/', views.reaction_photo, name='reaction_photo'),   # 반응 사진 (부모만 · 12/28)
     path('clinic/', views.clinic_summary, name='clinic'),   # B06 진료 갈 때 보여주기 → /allergy/clinic/ · 기간 ?period=3|6|all
     path('tests/', views.test_list, name='tests'),   # 검사 기록 목록 → /allergy/tests/
     path('reactions/', views.reaction_list, name='reactions'),   # 반응 기록 목록 → /allergy/reactions/ · 재료 ?food=땅콩

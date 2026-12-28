@@ -45,6 +45,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const key = (s) => s.replace(/\s+/g, '').toLowerCase();       // 서버 name_key 와 같게
   const existingKeys = new Set(existing.map(key));
 
+  // 수치 글자 → 숫자 ('<0.35' · '>100' 도 받음 · '<X' 는 X 바로 아래 → Class 0 · 서버 check_manual_rows 와 같은 규칙 · 12/28)
+  function readValue(text) {
+    const raw = text.trim();
+    const mark = /^[<>]/.test(raw) ? raw[0] : '';
+    if (!/^\d*\.?\d+$/.test(raw.slice(mark.length).trim())) return NaN;
+    const v = parseFloat(raw.slice(mark.length));
+    return mark === '<' ? Math.max(v - 1e-9, 0) : v;
+  }
   function toClass(v) {
     for (const [c, low, high] of ranges) {
       if ((low === null || v >= low) && (high === null || v < high)) return c;
@@ -102,14 +110,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const del = row.querySelector('.mn-del');
     // 서버에서 Class 를 숫자로 돌려받은 줄: 수치가 없거나 자동 값과 다르면 직접 고른 것으로 봄
     if (select.value !== '') {
-      const v = parseFloat(value.value);
+      const v = readValue(value.value);
       if (Number.isNaN(v) || toClass(v) !== Number(select.value)) { select.dataset.manual = '1'; manual.hidden = false; }
     }
     value.addEventListener('input', () => {
       clearError(row);
-      const v = parseFloat(value.value);
+      const v = readValue(value.value);
       if (!select.dataset.manual) {
-        select.value = (!Number.isNaN(v) && v >= 0 && /^\s*\d*\.?\d+\s*$/.test(value.value)) ? toClass(v) : '';
+        select.value = (!Number.isNaN(v) && v >= 0) ? toClass(v) : '';
         paint(select);
       }
       refresh();
@@ -321,7 +329,7 @@ document.addEventListener('DOMContentLoaded', () => {
               {% for r in rows %}
                 <tr class="mn-row{% if r.error %} is-error{% endif %}">
                   <td><input type="text" name="name" value="{{ r.name }}" maxlength="20" class="mn-in mn-name" placeholder="재료 이름" aria-label="재료 이름"></td>
-                  <td><input type="text" inputmode="decimal" name="value" value="{{ r.value }}" maxlength="8" class="mn-in mn-value" placeholder="예) 0.41" aria-label="수치 (kU/L)"></td>
+                  <td><input type="text" inputmode="decimal" name="value" value="{{ r.value }}" maxlength="8" class="mn-in mn-value" placeholder="예) 0.41 · <0.35" aria-label="수치 (kU/L)"></td>
                   <td>
                     <select name="klass" class="mn-class{% if r.klass != '' %} c{{ r.klass }}{% endif %}" aria-label="Class">
                       <option value=""{% if r.klass == '' %} selected{% endif %}>자동</option>
@@ -375,7 +383,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <template id="mn-row-tpl">
     <tr class="mn-row">
       <td><input type="text" name="name" value="" maxlength="20" class="mn-in mn-name" placeholder="재료 이름" aria-label="재료 이름"></td>
-      <td><input type="text" inputmode="decimal" name="value" value="" maxlength="8" class="mn-in mn-value" placeholder="예) 0.41" aria-label="수치 (kU/L)"></td>
+      <td><input type="text" inputmode="decimal" name="value" value="" maxlength="8" class="mn-in mn-value" placeholder="예) 0.41 · <0.35" aria-label="수치 (kU/L)"></td>
       <td>
         <select name="klass" class="mn-class" aria-label="Class">
           <option value="" selected>자동</option>

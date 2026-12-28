@@ -30,6 +30,8 @@
     </a>
   </div>
 
+  {% if message %}<p class="ex-msg" role="status">{{ message }}</p>{% endif %}   {# 12/28 지운 뒤 안내 #}
+
   {# ① 재료별로 보기 (숨긴 radio 칩 · 고르면 다시 불러옴) #}
   {% if chips %}
     <form class="ls-card" method="get" action="{% url 'allergy:reactions' %}" id="rl-form">
@@ -62,9 +64,7 @@
               </span>
               <span class="ls-after">{% if r.after != "—" %}먹고 {{ r.after }}{% endif %}</span>
               <span class="ls-thumb">
-                {% if r.photo %}<img src="{% static r.photo %}" alt="" width="56" height="56">
-                {% elif r.has_photo %}<span class="ls-ph-empty">예시<br>사진</span>
-                {% endif %}
+                {% if r.photo %}<img src="{{ r.photo }}" alt="" width="56" height="56">{% endif %}
               </span>
               <span class="ls-go" aria-hidden="true"></span>
             </summary>
@@ -73,15 +73,15 @@
                 <p class="ls-lbl">메모</p>
                 <p>{{ r.memo|default:"메모 없음" }}</p>
                 <p class="ls-lbl">{% if r.is_new %}처음 먹어 본 음식 · {% endif %}{% if r.by %}기록한 사람 {{ r.by }}{% endif %}</p>
-                <a href="#" class="ls-del" data-placeholder="반응 기록 지우기는 추후 연결돼요.">이 기록 지우기 (휴지통 30일)</a>
+                <form method="post" action="{% url 'allergy:reactions' %}" onsubmit="return confirm('이 반응 기록을 지울까요? 휴지통에서 30일 뒤 완전히 지워져요. 쉬는 재료는 그대로 남아요.');">
+                  {% csrf_token %}<input type="hidden" name="delete" value="{{ r.id }}">
+                  <button type="submit" class="ls-del">이 기록 지우기 (휴지통 30일)</button>
+                </form>
               </div>
               {% if r.photo %}
                 <figure class="ls-big">
-                  <img src="{% static r.photo %}" alt="{{ r.food }} 반응 사진 (AI 생성 예시)" width="180" height="135">
-                  <figcaption>AI 생성 · 예시</figcaption>   {# 예시 그림엔 꼭 표시 #}
+                  <img src="{{ r.photo }}" alt="{{ r.food }} 반응 사진" width="180" height="135">
                 </figure>
-              {% elif r.has_photo %}
-                <div class="ls-big ls-big-empty">예시 사진 (AI 생성)</div>   {# 예시 그림 파일을 넣기 전 빈 칸 #}
               {% endif %}
             </div>
           </details>

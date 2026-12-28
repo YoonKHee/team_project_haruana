@@ -24,9 +24,11 @@ urlpatterns = [
     path('member/', include('member.urls')),
     path('schedule/', include('schedule.urls')),
     path('family/', include('family.urls')),
-    # ── 통합(임시 · 12/28): 윤건희 앱 ──
-    path('album/', include('album.urls')),
-    path('allergy/', include('allergy.urls')),
+    # ── 통합(임시 · 12/28) ──
+    path('community/', include('community.urls')),   # 이나경
+    path('record/', include('record.urls')),         # 나은철
+    path('album/', include('album.urls')),           # 윤건희
+    path('allergy/', include('allergy.urls')),       # 윤건희
 ]
 
 

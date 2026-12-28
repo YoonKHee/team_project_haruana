@@ -56,9 +56,11 @@ INSTALLED_APPS = [
     'member',
     'schedule',
     'family',
-    # ── 통합(임시 · 12/28): 윤건희 앱 ──
-    'album',       # 앨범
-    'allergy',     # 알레르기 결과지
+    # ── 통합(임시 · 12/28): 다른 담당 앱 ──
+    'community',   # 이나경 님 (커뮤니티 · 아기 상태)
+    'record',      # 나은철 님 (생활기록 · 수면 · 수유 · 기저귀)
+    'album',       # 윤건희 (앨범)
+    'allergy',     # 윤건희 (알레르기 결과지)
 ]
 
 # 가족 초대 연결부 (album/invite_backend.py · member/invitations.py 가 회원가입 초대 코드 칸에서 부름)

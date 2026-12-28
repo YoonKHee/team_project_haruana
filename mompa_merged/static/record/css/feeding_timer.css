@@ -1,0 +1,18 @@
+
+    #feed-live { display:flex; align-items:center; gap:16px; padding:16px 20px;
+        border-radius:13px; background:#FAEADB; color:#A26130; margin-bottom:18px; }
+    #feed-live .feed-live-state { display:flex; align-items:center; gap:10px; flex:1; }
+    #feed-live .feed-live-clock { flex:1; border-left:1px solid #E5D0BD; padding-left:16px; }
+    #feed-live output { display:block; font-size:26px; font-weight:750; font-variant-numeric:tabular-nums; }
+    #feed-live small { display:block; font-size:12px; color:#60665E; }
+    #feed-live button { border:0; border-radius:10px; background:#315522; color:#fff;
+        min-height:44px; padding:10px 18px; font:inherit; font-weight:650; cursor:pointer; white-space:nowrap; }
+    #feed-live[data-running="true"] button { background:#A26130; }
+    #feed-live button:focus-visible { outline:2px solid #315522;outline-offset:2px; }
+    @media(max-width:440px) {
+        #feed-live { gap:8px; padding:12px; flex-wrap:wrap; }
+        #feed-live .feed-live-state { font-size:13px; }
+        #feed-live .feed-live-clock { padding-left:8px; }
+        #feed-live output { font-size:20px; }
+        #feed-live button { padding:8px 12px; font-size:13px; }
+    }

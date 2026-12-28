@@ -6,5 +6,7 @@ Pillow==12.3.0
 python-dotenv
 tzdata>=2025.2
 
-# 통합(임시 · 12/28): 앨범 ML · 알레르기 OCR 은 따로 설치
+# 통합(임시 · 12/28)
+openai          # 커뮤니티 AI 상담 (이나경 · 키는 .env 의 OPEN_API_KEY)
+# 앨범 ML · 알레르기 OCR 은 따로 설치
 #   pip install -r requirements-ai.txt   /   pip install -r requirements-ocr.txt

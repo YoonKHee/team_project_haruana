@@ -419,10 +419,10 @@
                 </a>
 
                 <nav class="nav">
-                    <a href="#" data-placeholder="아직 연결되지 않은 기능입니다.">기록</a>
+                    <a href="{% url 'record:dashboard' %}">기록</a>{# 통합(임시 · 12/28): 나은철 님 기록 연결 #}
                     <a href="{% url 'album:home' %}">앨범</a>{# 통합(임시 · 12/28): 앨범 연결 · 알레르기는 회원정보 쪽에서 들어갈 예정 #}
                     <a href="#" data-placeholder="아직 연결되지 않은 기능입니다.">스토어</a>
-                    <a href="#" data-placeholder="아직 연결되지 않은 기능입니다.">커뮤니티</a>
+                    <a href="{% url 'community:community' %}">커뮤니티</a>{# 통합(임시 · 12/28): 이나경 님 커뮤니티 연결 #}
                 </nav>
 
                 {% if request.session.session_id %}

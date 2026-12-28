@@ -1,0 +1,53 @@
+<!-- ========================================================
+     수면·수유·기저귀 기록 공통 안내 (index.html에서 한 번 include)
+     실제 DB 연결 후에는 서버 저장 성공 응답을 받은 뒤 show() 호출.
+     현재는 시연이므로 실제 DB 저장 성공으로 표현하지 않습니다.
+========================================================= -->
+{% load static %}
+<link rel='stylesheet' href="{% static 'record/css/record_notice.css' %}">
+
+
+
+<div id="record-notice" data-kind="success">
+    <span id="record-notice-icon" aria-hidden="true">✓</span>
+    <div class="record-notice-content" role="status" aria-live="polite" aria-atomic="true">
+        <strong id="record-notice-title"></strong>
+        <small id="record-notice-detail"></small>
+    </div>
+    <button id="record-notice-close" type="button" aria-label="기록 안내 닫기" tabindex="-1">×</button>
+</div>
+
+<script>
+(function () {
+    const toast = document.getElementById('record-notice');
+    const title = document.getElementById('record-notice-title');
+    const detail = document.getElementById('record-notice-detail');
+    const icon = document.getElementById('record-notice-icon');
+    const close = document.getElementById('record-notice-close');
+    let timeout = null;
+
+    function hide() {
+        clearTimeout(timeout);
+        toast.classList.remove('is-visible');
+        close.tabIndex = -1;
+        title.textContent = '';
+        detail.textContent = '';
+    }
+
+    // 새로운 안내가 오면 이전 안내의 타이머만 취소하고 최신 메시지 표시.
+    // 성공 안내는 4초 뒤 자동으로 사라지고, 오류는 사용자가 닫을 때까지 유지합니다.
+    function show(message, secondary = '', kind = 'success') {
+        clearTimeout(timeout);
+        toast.dataset.kind = kind === 'error' ? 'error' : 'success';
+        icon.textContent = kind === 'error' ? '!' : '✓';
+        title.textContent = message;
+        detail.textContent = secondary;
+        toast.classList.add('is-visible');
+        close.tabIndex = 0;
+        if (kind !== 'error') timeout = setTimeout(hide, 4000);
+    }
+
+    close.addEventListener('click', hide);
+    window.mompaRecordNotice = {show, hide};
+})();
+</script>

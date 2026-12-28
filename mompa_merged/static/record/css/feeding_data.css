@@ -1,0 +1,240 @@
+
+    #feed-modal {
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        width: min(100%, 600px);
+        max-width: calc(100% - 24px);
+        max-height: calc(100vh - 32px);
+        max-height: calc(100dvh - 32px);
+        overflow: hidden;
+        box-sizing: border-box;
+        border: 0;
+        border-radius: 20px;
+        padding: 0;
+        box-shadow: 0 18px 60px #0002;
+        background: #fff;
+        color: #151715;
+        font-family: inherit;
+    }
+    #feed-modal::backdrop { background: rgba(0, 0, 0, .38); }
+    #feed-modal * { box-sizing: border-box; }
+    /* 중앙 팝업: 제목/저장 버튼 고정, 본문만 스크롤 */
+    #feed-modal[open] { display: flex; flex-direction: column; }
+    #feed-modal .feed-header {
+        display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+        padding: 20px 24px 16px;
+    }
+    #feed-modal #feed-form {
+        display: flex; flex-direction: column; flex: 1 1 auto;
+        min-height: 0; overflow: hidden; margin: 0;
+    }
+    #feed-modal .feed-body {
+        flex: 1 1 auto; min-height: 0; overflow-y: auto;
+        overscroll-behavior: contain; padding: 4px 24px 8px;
+        scrollbar-width: thin;
+    }
+    #feed-modal .feed-footer {
+        flex-shrink: 0; background: white; border-top: 1px solid #F0F1EE;
+        padding: 14px 24px 18px;
+    }
+    #feed-modal .feed-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #FAEADB; color: #A26130; }
+    #feed-modal h2 { margin: 0; font-size: 28px; color: #315522; }
+    #feed-modal .feed-close { margin-left: auto; background: none; border: 0; font-size: 30px; cursor: pointer; color: #60665E; }
+    #feed-modal .feed-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    #feed-modal label { display: block; font-size: 15px; font-weight: 650; margin-bottom: 8px; }
+    #feed-modal .feed-field, #feed-modal textarea {
+        display: block; width: 100%; min-width: 0; min-height: 46px;
+        padding: 10px 12px; margin-bottom: 8px; border: 1px solid #E0E4DB;
+        border-radius: 10px; background: #fff; color: #151715; font: inherit;
+    }
+    #feed-modal .feed-total { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px; background: #FAEADB; color: #A26130; border-radius: 13px; margin-bottom: 20px; font-weight: 650; }
+    #feed-modal .feed-total output { font-size: 24px; font-weight: 750; text-align: right; }
+    #feed-modal textarea { min-height: 88px; resize: vertical; }
+    #feed-modal .feed-actions { display: grid; grid-template-columns: 1fr 1.1fr; gap: 12px; margin-top: 0; }
+    #feed-modal .feed-actions button { min-height: 48px; border-radius: 10px; font: inherit; font-weight: 650; cursor: pointer; }
+    #feed-modal .feed-cancel { border: 1px solid #E0E4DB; background: #fff; color: #60665E; }
+    #feed-modal .feed-save { border: 1px solid #315522; background: #315522; color: #fff; }
+    #feed-modal .feed-message { font-size: 13px; color: #60665E; margin: 8px 0 0; }
+    @media (max-width: 420px) {
+        #feed-modal { max-width: calc(100% - 16px); border-radius: 16px; }
+        #feed-modal .feed-header { padding: 14px 16px 12px; }
+        #feed-modal .feed-body { padding: 4px 16px 8px; }
+        #feed-modal .feed-footer { padding: 10px 16px 14px; }
+        #feed-modal h2 { font-size: 24px; }
+        #feed-modal .feed-times { gap: 8px; }
+        #feed-modal .feed-field { padding: 8px 10px; font-size: 13px; }
+        #feed-modal .feed-total output { font-size: 20px; }
+    }
+
+    /* 날짜와 시간에 공통으로 사용하는 입력 버튼 */
+    #feed-modal button { font-family: inherit; }
+    #feed-modal button:focus-visible { outline: 2px solid #83A676; outline-offset: 2px; }
+    #feed-modal .feed-field {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 8px; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums;
+    }
+    #feed-modal .feed-field svg { width: 18px; height: 18px; flex: none; color: #A26130; }
+    #feed-modal .feed-field[aria-expanded="true"] { border-color: #A26130; background: #FFFAF5; }
+    #feed-modal .feed-field.feed-empty { color: #60665E; }
+    #feed-modal .feed-field span { white-space: nowrap; }
+    #feed-modal .feed-times { margin-bottom: 12px; }
+    #feed-modal .feed-field-label { display: block; font-size: 15px; font-weight: 650; margin-bottom: 8px; }
+
+    /* 달력 및 시간 선택은 독립된 중앙 모달.
+       원래 수면 기록 팝업의 높이는 증가하지 않음 */
+    #feed-modal .feed-picker {
+        position: fixed; inset: 0; margin: auto; padding: 18px;
+        width: 400px; max-width: calc(100% - 24px);
+        max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);
+        overflow-y: auto; overscroll-behavior: contain;
+        background: #fff; color: #151715; font: inherit;
+        border: 1px solid #E5D0BD; border-radius: 16px;
+        box-shadow: 0 16px 48px #32244726;
+    }
+    #feed-modal:focus, #feed-modal .feed-picker:focus { outline: none; }
+    #feed-modal .feed-picker::backdrop { background: rgba(25, 20, 32, .22); }
+    #feed-modal .feed-time-format {
+        display: block; text-align: center; color: #60665E;
+        font-size: 12px; font-weight: 500; margin-top: 4px;
+    }
+    #feed-modal [hidden] { display: none !important; }
+    #feed-modal .feed-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+    #feed-modal .feed-picker-title { font-size: 15px; color: #A26130; font-weight: 700; }
+    #feed-modal .feed-picker-close, #feed-modal .feed-month-nav {
+        display: grid; place-items: center; width: 36px; height: 36px;
+        padding: 0; border: 1px solid #E0E4DB; border-radius: 9px;
+        color: #60665E; background: #fff; cursor: pointer;
+    }
+    #feed-modal .feed-picker-close svg, #feed-modal .feed-month-nav svg { width: 17px; height: 17px; }
+    #feed-modal .feed-month-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+    #feed-modal .feed-month-row strong { color: #151715; font-size: 19px; font-weight: 700; }
+    #feed-modal .feed-week, #feed-modal .feed-days { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; }
+    #feed-modal .feed-week span { text-align: center; font-size: 12px; color: #60665E; padding: 5px 0 8px; }
+    #feed-modal .feed-day, #feed-modal .feed-time-option {
+        min-width: 0; border: 1px solid transparent; border-radius: 9px;
+        color: #151715; background: #fff; font: inherit; cursor: pointer;
+        font-variant-numeric: tabular-nums;
+    }
+    #feed-modal .feed-day { min-height: 38px; padding: 4px 0; }
+    #feed-modal .feed-day.feed-other-month { color: #8C9189; }
+    #feed-modal .feed-day.feed-today { border-color: #C18D65; color: #A26130; font-weight: 650; }
+    #feed-modal .feed-day:hover, #feed-modal .feed-time-option:hover { background: #FFF7F0; }
+    #feed-modal .feed-day[aria-pressed="true"], #feed-modal .feed-time-option[aria-pressed="true"] {
+        background: #A26130; color: #fff; border-color: #A26130; font-weight: 700;
+    }
+    #feed-modal .feed-day:disabled, #feed-modal .feed-month-nav:disabled,
+    #feed-modal .feed-time-option:disabled, #feed-modal .feed-quick:disabled,
+    #feed-modal .feed-save:disabled {
+        color: #BEC0BC; background: #F8F8F6; cursor: not-allowed; opacity: .72;
+    }
+    #feed-modal .feed-picker-shortcuts { display: flex; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #F0E4D9; }
+    #feed-modal .feed-quick {
+        border: 0; background: #FAEADB; color: #A26130; font: inherit;
+        font-weight: 650; border-radius: 8px; padding: 9px 16px; cursor: pointer; min-height: 38px;
+    }
+    #feed-modal .feed-time-preview {
+        background: #FFF7F0; color: #A26130; font-size: 24px; font-weight: 750;
+        font-variant-numeric: tabular-nums; text-align: center; border-radius: 10px; padding: 11px;
+        margin-bottom: 12px;
+    }
+    #feed-modal .feed-clock-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    #feed-modal .feed-clock-caption { display: block; text-align: center; color: #60665E; font-size: 12px; margin-bottom: 7px; }
+    #feed-modal .feed-time-list {
+        display: flex; flex-direction: column; gap: 4px; max-height: 166px;
+        overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+        scrollbar-color: #E5D0BD #FFF7F0; padding: 4px; border-radius: 10px; background: #FFF7F0;
+    }
+    #feed-modal .feed-time-option { min-height: 40px; flex-shrink: 0; }
+    #feed-modal .feed-range-hint { color: #60665E; font-size: 12px; line-height: 1.5; margin: 8px 0; }
+    #feed-modal .feed-range-hint strong { color: #A26130; font-weight: 650; }
+    #feed-modal .feed-save:disabled { border-color: #E0E4DB; }
+    #feed-modal .feed-error { color: #A33C32; margin: -8px 0 16px; font-size: 13px; line-height: 1.5; }
+    @media(max-width: 420px) {
+        #feed-modal .feed-picker { padding: 12px; }
+        #feed-modal .feed-day { min-height: 36px; }
+        #feed-modal .feed-clock-columns { gap: 6px; }
+        #feed-modal .feed-field { gap: 4px; }
+        #feed-modal .feed-field svg { width: 15px; height: 15px; }
+    }
+
+    #feed-modal .feed-section { margin-bottom:18px; }
+    #feed-modal .feed-section label { margin-bottom:8px; }
+    #feed-modal .feed-three, #feed-modal .feed-presets { display:grid; gap:8px; }
+    #feed-modal .feed-three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    #feed-modal .feed-presets { grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px; margin-top:8px; }
+    #feed-modal .feed-duration-presets { grid-template-columns:repeat(5,minmax(0,1fr)); }
+    #feed-modal .feed-choice { background:#fff; border:1px solid #E0E4DB; border-radius:8px; cursor:pointer;
+        color:#50564D; font:inherit; min-height:44px; padding:6px; }
+    #feed-modal .feed-choice[aria-pressed="true"] { background:#FAEADB; border-color:#C18D65; color:#A26130; font-weight:700; }
+    #feed-modal .feed-choice:disabled,#feed-modal .feed-field:disabled { opacity:.5; cursor:not-allowed; }
+    #feed-modal .feed-amount { background:#FFF9F4; padding:12px; border-radius:12px; }
+    #feed-modal .feed-number-row { display:flex; align-items:center; gap:8px; }
+    #feed-modal .feed-number-row .feed-choice { width:44px; flex-shrink:0; font-size:20px; }
+    #feed-modal .feed-number { width:100%; min-width:0; height:44px; border:1px solid #E0E4DB; border-radius:8px;
+        font:inherit; padding:8px 12px; text-align:center; background:white; color:#252923; }
+    #feed-modal .feed-unit { white-space:nowrap; font-weight:650; color:#A26130; }
+    #feed-modal .feed-hint { font-size:12px; color:#60665E; line-height:1.5; margin:7px 0 0; }
+    #feed-modal .feed-readonly { background:#FFF7F0; border-radius:10px; padding:12px; font-weight:650; color:#A26130; }
+    #feed-modal .feed-total { margin-bottom:12px; }
+    #feed-modal .feed-total output { font-size:21px; }
+    #feed-modal .feed-discard { color:#A33C32; background:none; border:0; cursor:pointer; padding:8px; font:inherit; font-size:13px; }
+    #feed-modal details { margin-bottom:8px; }
+    #feed-modal summary { cursor:pointer; font-weight:650; padding:8px 0; }
+    #feed-modal .feed-locked { font-size:13px; color:#60665E; margin:0 0 14px; }
+    @media(max-width:420px) {
+        #feed-modal .feed-presets { gap:4px; }
+        #feed-modal .feed-presets button { font-size:13px; padding:4px 2px; }
+        #feed-modal .feed-total output { font-size:18px; }
+    }
+    
+/* 수유 방법은 두 버튼을 같은 너비로 배치합니다. */
+#feed-modal .feed-two {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+/* 분유 원료 선택: 기존 수유 피치색과 버튼 디자인을 유지합니다. */
+#feed-modal .feed-protein-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+#feed-modal .feed-protein-choice {
+    position: relative;
+    min-height: 44px;
+    padding: 9px 23px 9px 9px;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+    font-size: 14px;
+}
+#feed-modal .feed-protein-choice[aria-pressed="true"]::after {
+    content: "✓";
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-weight: 700;
+}
+#feed-modal .feed-protein-choice[data-protein="unknown"] {
+    grid-column: 1 / -1;
+}
+@media (max-width: 420px) {
+    #feed-modal .feed-protein-options {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+    }
+}
+
+/* 수유량 미측정 버튼: 모유/분유 공통, 기존 피치색 선택 상태 재사용 */
+#feed-modal .feed-amount-unknown {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+    min-height: 44px;
+    font-weight: 600;
+}
+#feed-modal .feed-amount-unknown[aria-pressed="true"]::before {
+    content: "✓ ";
+}

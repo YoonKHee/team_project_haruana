@@ -1,0 +1,60 @@
+
+    #record-notice {
+        box-sizing: border-box;
+        position: fixed;
+        z-index: 1000;
+        left: 50%;
+        bottom: max(20px, env(safe-area-inset-bottom, 0px));
+        width: min(460px, calc(100% - 32px));
+        transform: translate(-50%, 8px);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 15px 16px;
+        border: 1px solid #315522;
+        border-radius: 13px;
+        background: #315522;
+        color: #fff;
+        box-shadow: 0 6px 18px rgba(0,0,0,.16);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity .18s ease, transform .18s ease;
+    }
+    #record-notice.is-visible {
+        transform: translate(-50%, 0);
+        opacity: 1;
+        pointer-events: auto;
+    }
+    #record-notice[data-kind="error"] {
+        border-color: #A33C32;
+        background: #83362e;
+    }
+    #record-notice-icon {
+        display: grid;
+        place-items: center;
+        width: 33px;
+        height: 33px;
+        flex: 0 0 33px;
+        border: 1px solid rgba(255,255,255,.7);
+        border-radius: 50%;
+        font-weight: 700;
+        font-size: 20px;
+        line-height: 1;
+    }
+    #record-notice .record-notice-content { flex: 1; min-width: 0; }
+    #record-notice-title { display: block; font-size: 15px; font-weight: 700; line-height: 1.45; }
+    #record-notice-detail { display: block; font-size: 12px; color: #fff; opacity: .9; line-height: 1.5; margin-top: 2px; }
+    #record-notice-close {
+        display: grid;
+        place-items: center;
+        flex: 0 0 44px;
+        width: 44px; height: 44px;
+        padding: 0; border: 0; border-radius: 8px;
+        background: transparent; color: #fff;
+        font: inherit; font-size: 24px; cursor: pointer;
+    }
+    #record-notice-close:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    #record-notice:not(.is-visible) #record-notice-close { visibility: hidden; }
+    @media (prefers-reduced-motion: reduce) {
+        #record-notice { transition: none; }
+    }

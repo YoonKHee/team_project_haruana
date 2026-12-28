@@ -5,6 +5,7 @@
     python allergy/ocr_lab/tools/eval_all.py r106          ← 한 장만
     python allergy/ocr_lab/tools/eval_all.py r106 --silent ← silent 줄을 하나씩 보여 줌 (원인 찾기)
     python allergy/ocr_lab/tools/eval_all.py --missing     ← 못 찾은 줄(정답엔 있는데 결과에 없음)을 보여 줌 (12/22)
+    python allergy/ocr_lab/tools/eval_all.py --dir allergy/ocr_lab/data/ocr_forms   ← 다른 폴더 채점 (12/28 · tools/gen_forms.py 새 양식)
 
 보는 숫자
     n 정답 줄 수 · found 찾은 줄 · val 수치 맞음 · cls Class 맞음
@@ -24,9 +25,9 @@ import hybrid2                                        # import 하는 순간 Eas
 JOBS = [('mast_003_p3', 'mast_003', 3)] + [(f'r{n}', f'r{n}', None) for n in range(101, 107)]
 
 
-def load_gt(name, page=None):
+def load_gt(name, page=None, folder=LAB / 'samples'):
     """정답 CSV → 줄 목록 (코드가 있는 줄만 · page 를 주면 그 쪽만)"""
-    rows = list(csv.DictReader(open(LAB / 'samples' / f'{name}_정답.csv', encoding='utf-8-sig')))
+    rows = list(csv.DictReader(open(folder / f'{name}_정답.csv', encoding='utf-8-sig')))
     if page:
         rows = [r for r in rows if r['page'] == str(page)]
     return [r for r in rows if r['code']]
@@ -45,12 +46,18 @@ if __name__ == '__main__':
     args = sys.argv[1:]
     show = '--silent' in args                         # silent 줄 자세히 보기
     miss = '--missing' in args                        # 못 찾은 줄 보기
+    folder, jobs = LAB / 'samples', JOBS
+    if '--dir' in args:                               # 다른 폴더: 그 안의 *_정답.csv 마다 같은 이름 .png 채점
+        i = args.index('--dir')
+        folder = Path(args[i + 1])
+        del args[i:i + 2]
+        jobs = [(f.name[:-len('_정답.csv')],) * 2 + (None,) for f in sorted(folder.glob('*_정답.csv'))]
     only = [a for a in args if not a.startswith('--')]   # 이름을 주면 그 결과지만
-    for img, gt, page in JOBS:
+    for img, gt, page in jobs:
         if only and img not in only:
             continue
-        g = load_gt(gt, page)
-        r = hybrid2.evaluate(cv2.imread(str(LAB / 'samples' / f'{img}.png')), g)
+        g = load_gt(gt, page, folder)
+        r = hybrid2.evaluate(cv2.imread(str(folder / f'{img}.png')), g)
         print(img, {k: r[k] for k in ('n', 'found', 'val', 'cls', 'check', 'silent')}, flush=True)
         if show:
             for x in g:                               # 확인 필요 없이 틀린 줄 = silent

@@ -1190,3 +1190,24 @@ class NewsFilterTests(TestCase):
         self.assertEqual(N.clean(d, '서아', facts)['headline'], '[속보] 서아, 첫 뒤집기!')          # 24자 → 문장 틀 제목
         self.assertEqual(N.clean(dict(d, headline='[속보] ○○, 데굴데굴 첫 뒤집기!'), '서아', facts)['headline'],
                          '[속보] 서아, 데굴데굴 첫 뒤집기!')                                          # 20자 이내는 그대로
+
+
+class SceneEncodeCacheTests(TestCase):
+    def test_same_image_same_key(self):
+        import numpy as np
+        from album.ml import scene
+        a = np.zeros((40, 60, 3), np.uint8)
+        b = a.copy()
+        c = a.copy(); c[0, 0] = 255                          # 7칸마다 고르는 자리 (0,0) 이 다름
+        self.assertEqual(scene._img_key(a), scene._img_key(b))
+        self.assertNotEqual(scene._img_key(a), scene._img_key(c))
+        self.assertNotEqual(scene._img_key(a), scene._img_key(np.zeros((60, 40, 3), np.uint8)))   # 모양이 다르면 다름
+
+    def test_no_clip_returns_empty(self):
+        import numpy as np
+        from unittest import mock
+        from album.ml import scene
+        with mock.patch.object(scene, '_clip', return_value=None), \
+                mock.patch.object(scene, '_trait_text', return_value=None):      # lru_cache 에 None 이 남지 않게
+            self.assertIsNone(scene._encode(np.zeros((8, 8, 3), np.uint8)))
+            self.assertEqual(scene.traits(np.zeros((8, 8, 3), np.uint8), 'image'), {})

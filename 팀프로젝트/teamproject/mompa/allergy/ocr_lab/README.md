@@ -41,6 +41,15 @@ python allergy/ocr_lab/tools/diff_rows.py mast_003_p3 r106
 |---|---|
 | `tools/eval_all.py` | 7장 채점 · `--silent` 로 위험한 줄 보기 |
 | `tools/diff_rows.py` | 두 엔진이 다르게 읽은 값 쌍 세기 |
+| `tools/gen_forms.py` | 가짜 결과지 **새 양식 4종 10장** + 변형 ①~⑤ + 정답 CSV · rects 만들기 → `data/ocr_forms/` (git 제외 · OCR 안 돌림 · 검사만) (12/28) |
+
+새 양식으로 채점 (PC · mompa 폴더에서 · 만들기 몇 초 → 채점 10장 10분 안팎)
+```bash
+python allergy/ocr_lab/tools/gen_forms.py                 # (a) 세로표 3 · (b) 가로표 2 · (c) 막대 2 · (d) 두 단 3 → 검사 '문제 없음' 확인
+python allergy/ocr_lab/tools/eval_all.py --dir allergy/ocr_lab/data/ocr_forms            # 10장 채점
+python allergy/ocr_lab/tools/eval_all.py --dir allergy/ocr_lab/data/ocr_forms form_b1 --silent   # 한 장 · silent 줄 보기
+```
+- `--seed N` 으로 다른 값 (같은 seed 면 같은 결과) · 한글 글꼴을 못 찾으면 `--font C:/Windows/Fonts/malgun.ttf`
 
 결과 기록 (가짜 결과지 · found / val / check / silent)
 | 결과지 | 12/21 (A·B 전) | 12/22 limit_val 후 | 12/22 코드 고쳐 읽기 후 | 12/22 확인 필요 줄이기 후 (E1~E3) | 12/22 '<' 2대 1 후 (F) | 12/23 Class 첫 덩어리 (G) | 12/23 G · PDF 로 올림 |

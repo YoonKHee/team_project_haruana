@@ -126,15 +126,11 @@ def _trait_text(kind='face'):
 def traits(img, kind='face'):
     """kind='face': 얼굴 부분(BGR) → TRAITS 점수 / 'image': 사진 전체 → IMAGE_TRAITS 점수 (0~1 · CLIP 이 없으면 {})"""
     got, text = _clip(), _trait_text(kind)
-    if got is None or text is None:
+    v = _encode(img) if got is not None and text is not None else None
+    if v is None:
         return {}
-    import cv2
-    from PIL import Image
-    torch, model, preprocess, _ = got
-    x = preprocess(Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))).unsqueeze(0)
+    torch = got[0]
     with torch.no_grad():
-        v = model.encode_image(x).float()
-        v = v / v.norm(dim=-1, keepdim=True)
         return {k: round(float((100.0 * v @ t.T).softmax(dim=-1)[0][0]), 3) for k, t in text.items()}
 
 
@@ -142,18 +138,53 @@ def available():
     return _clip() is not None
 
 
+# 같은 사진을 CLIP 이 두 번 읽지 않게 (장면 분류 + 베스트 컷 사진 전체 기준 · 12/28)
+# 업로드는 inspect(장면) 를 모든 사진에 먼저 하고 group_day(베스트 컷) 를 나중에 하므로, 하루치를 다 기억할 만큼
+# 특징 하나 = 숫자 512개(약 2KB) → 500장 ≈ 1MB · 같은 프로세스 안에서만 (서버를 다시 켜면 비워짐)
+ENCODE_KEEP = 500
+_encoded = {}
+import threading
+_encoded_lock = threading.Lock()      # 동시 요청 · 백그라운드 스레드에서 같이 써도 안전하게 (reviewer)
+
+
+def _img_key(img):
+    """사진(BGR 배열) → 짧은 지문 (모양 + 7칸마다 고른 픽셀의 SHA-1 · 전체를 해시하는 것보다 빠름)"""
+    import hashlib
+    return img.shape, hashlib.sha1(np.ascontiguousarray(img[::7, ::7]).tobytes()).hexdigest()
+
+
+def _encode(img):
+    """사진(BGR) → CLIP 이미지 특징(길이 1) · 같은 사진이면 기억한 값 · 모델이 없으면 None"""
+    got = _clip()
+    if got is None:
+        return None
+    key = _img_key(img)
+    with _encoded_lock:
+        v = _encoded.get(key)
+    if v is not None:
+        return v
+    import cv2
+    from PIL import Image
+    torch, model, preprocess, _ = got
+    x = preprocess(Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))).unsqueeze(0)
+    with torch.no_grad():
+        v = model.encode_image(x).float()
+        v = v / v.norm(dim=-1, keepdim=True)
+    with _encoded_lock:
+        if len(_encoded) >= ENCODE_KEEP:
+            _encoded.pop(next(iter(_encoded)), None)      # 가장 먼저 넣은 것부터 버림
+        _encoded[key] = v
+    return v
+
+
 def classify(img, min_conf=None):
     """사진(BGR) → {'scene': 'meal' 또는 None, 'conf': 0~1, 'probs': {장면: 확률}} · 모델이 없으면 None"""
     got = _clip()
     if got is None:
         return None
-    import cv2
-    from PIL import Image
-    torch, model, preprocess, text = got
-    x = preprocess(Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))).unsqueeze(0)
+    torch, text = got[0], got[3]
+    v = _encode(img)            # 같은 사진을 베스트 컷 점수에서 또 읽지 않게
     with torch.no_grad():
-        v = model.encode_image(x).float()
-        v = v / v.norm(dim=-1, keepdim=True)
         probs = (100.0 * v @ text.T).softmax(dim=-1)[0].numpy()
     return finish({k: round(float(v), 3) for k, v in zip(SCENES, probs)}, min_conf)
 

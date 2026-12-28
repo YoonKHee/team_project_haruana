@@ -89,10 +89,17 @@ def row_reason(toks):
         m = difflib.get_close_matches(latin, NAMES.keys(), 1, 0.82)
         if m:
             return NAMES[m[0]], f"영문 이름 '{latin}' → {NAMES[m[0]]}"
-        return None, f"코드 글자 없음 · 영문 이름 '{latin}' 이 사전과 안 맞음" + (' ⚠' if v_first is not None else '')
+    if v_first is not None:   # parse 와 같게 한글 이름으로 찾기 (12/28 C · 항상 확인 필요)
+        kt = [t for t in toks if re.search('[가-힣]', t['t']) and t['x'] < v_first]
+        for k in range(1, len(kt) + 1):
+            c = hybrid2.ko_code(''.join(t['t'] for t in kt[-k:]))
+            if c:
+                return c, f"한글 이름 '{''.join(t['t'] for t in kt[-k:])}' → {c} (확인 필요)"
+    if len(latin) >= 3:
+        return None, f"코드 글자 없음 · 영문 · 한글 이름 '{latin}' 이 사전과 안 맞음" + (' ⚠' if v_first is not None else '')
     if v_first is None:
         return None, '코드 · 수치 둘 다 없음 (제목 · 설명 줄이면 정상)'
-    return None, '수치는 있는데 코드 · 영문 이름이 없음 ⚠'
+    return None, '수치는 있는데 코드 · 영문 · 한글 이름이 없음 ⚠'
 
 
 def show(t):
@@ -126,7 +133,7 @@ def diagnose(folder, name, all_rows):
     row_of_code = {}
     found = bad = 0
     for side, gw in groups:
-        rows = rows_of(gw)
+        rows = [seg for row in rows_of(gw) for seg in hybrid2.split_items(row)]   # parse 와 같게 한 줄 여러 항목은 나눔 (12/28 B)
         print(f'③ {side}줄 {len(rows)}개' + ('' if all_rows else ' (문제 있는 줄만 · 모두 보려면 --all)'))
         for r in rows:
             code, why = row_reason(r['w'])

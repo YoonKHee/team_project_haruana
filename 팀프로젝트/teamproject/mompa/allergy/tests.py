@@ -233,6 +233,45 @@ class OcrRuleTests(TestCase):
             with mock.patch.object(prep, '_best_read', side_effect=[now, turned]):
                 self.assertEqual(prep._lying(np.zeros((4, 3, 3), 'uint8'), strict=strict), want)
 
+    def test_new_form_rules(self):
+        # 12/28 가짜 결과지 새 양식(gen_forms) 진단 뒤 추가한 규칙 A ~ D
+        h = self.h
+        import ocr2
+        mk = lambda s, x0=0: [dict(x=x0 + i * 50, y=10, w=40, t=t) for i, t in enumerate(s.split())]
+        # A. 이 장의 '<' 하한과 다른 '<' 값은 확인 필요 (두 엔진이 같이 '<0.35' 를 '<0.3' 으로 읽음)
+        out = {c: dict(val='<0.35', check=False, why='') for c in ('a', 'b', 'c')}
+        out['d'] = dict(val='<0.3', check=False, why='')
+        out['e'] = dict(val='1.20', check=False, why='')
+        h.odd_limit(out)
+        self.assertEqual([k for k, v in out.items() if v['check']], ['d'])
+        # B. 한 줄에 항목이 둘 (가로표) → 나눔 · 수치 뒤 Class 숫자는 앞 항목에 붙음 · 수치가 하나면 그대로
+        segs = h.split_items(dict(y=10, w=mk('d1 진드기 175.90 6 d205 집먼지진드기 성분 10.74')))
+        self.assertEqual([' '.join(t['t'] for t in r['w']) for r in segs], ['d1 진드기 175.90 6', 'd205 집먼지진드기 성분 10.74'])
+        self.assertEqual(len(h.split_items(dict(y=10, w=mk('f1 Egg 0.35 2 H')))), 1)
+        # C. 한글 이름으로 코드 찾기 · 이름이 같은 코드가 여럿이면 안 찾음
+        self.assertEqual(h.ko_code('양모'), 'e81')
+        self.assertEqual(h.ko_code('폐니실리움'), 'm1')        # 페 → 폐 로 잘못 읽어도
+        self.assertIsNone(h.ko_code('자작나무성분'))            # t215 · t216
+        self.assertIsNone(h.ko_code('페니실린'))                # c1 · c2 (G · V)
+        # D. 두 단 나누기: 빈 띠가 여럿이면 가운데에 가까운 것
+        W, H = 1000, 1000
+        ws = []
+        for y in range(200, 800, 40):     # 왼쪽 표 100 ~ 480 · 오른쪽 표 520 ~ 600 · 640 ~ 900 (오른쪽 표 안에도 빈 띠)
+            ws += [dict(x=100, y=y, w=60, t='f1'), dict(x=400, y=y, w=80, t='0.35'),
+                   dict(x=520, y=y, w=80, t='f2'), dict(x=640, y=y, w=60, t='홍길동'), dict(x=820, y=y, w=80, t='<0.35')]
+        self.assertTrue(abs(ocr2.split_cols(ws, W, H) - 500) <= 20)
+        # 빈 띠 두 곳 모두 양쪽 수치 · 코드가 5개 이상 → 짝(f2 → 수치)을 끊지 않는 곳 (가운데에서 더 멀어도)
+        W = 1400
+        ws = []
+        for y in range(200, 800, 40):
+            ws += [dict(x=100, y=y, w=60, t='f1'), dict(x=300, y=y, w=80, t='0.35'),
+                   dict(x=620, y=y, w=40, t='f2'), dict(x=1000, y=y, w=80, t='1.20')]
+            ws += [dict(x=950, y=y + 20, w=40, t='f3'), dict(x=1200, y=y + 20, w=80, t='<0.35')]
+        self.assertTrue(abs(ocr2.split_cols(ws, W, H) - 525) <= 40)
+        # B 는 단위 · Class 글자 · 참고치 칸으로는 안 나눔 · C 는 머리 낱말 · 짧은 비슷한 이름을 코드로 안 봄
+        self.assertEqual(len(h.split_items(dict(y=10, w=mk('f1 Egg 12.30 kU/L 3 <0.35')))), 1)
+        self.assertIsNone(h.ko_code('참고치'))
+
     def test_code_fix(self):
         # (읽은 글자, 같은 줄 영문 이름) → 코드   · 12/22 가짜 결과지에서 실제로 나온 경우
         cases = [

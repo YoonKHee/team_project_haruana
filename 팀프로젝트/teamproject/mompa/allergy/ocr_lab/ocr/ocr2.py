@@ -58,16 +58,28 @@ def split_cols(ws,W,H):
     # 가운데 35~65% 구간에서만 찾음
     lo,hi=int(W*.35),int(W*.65); band=cov[lo:hi]
     # 비어 있는 세로 띠 찾기 (2단이면 가운데에 생김)
-    best=None; run=0
+    # 12/28 D: 빈 띠가 여럿이면 '코드 → 그 오른쪽 수치' 짝을 가장 적게 끊는 곳 (같으면 가운데에 가까운 곳)
+    #   전: 마지막 빈 띠 → 오른쪽 표 칸 사이(d1) · 가로표 가운데 묶음의 이름과 수치 사이(b1)에서 나눔
+    #   짝을 3개 넘게 끊는 곳뿐이면 나누지 않음 (가로표는 한 줄 여러 항목 나누기 split_items 가 맡음)
+    runs=[]; run=0
     for i,v in enumerate(band):
         run=run+1 if v<=1 else 0     # 글자가 거의 없는 칸이 연속된 길이
-        if run>=12: best=lo+i-run//2  # 12px 이상 비면 그 가운데를 나누는 선으로
-    if best is None: return None
-    # 왼쪽 · 오른쪽 각각 수치(vl, vr)와 코드(cl_, cr)가 5개 이상 있어야 진짜 2단
-    vl=sum(1 for w in body if VAL.match(w['t']) and w['x']<best); vr=sum(1 for w in body if VAL.match(w['t']) and w['x']>best)
-    cr=sum(1 for w in body if w['x']>best and norm_code(w['t']))
-    cl_=sum(1 for w in body if w['x']<best and norm_code(w['t']))
-    return best if vl>=5 and vr>=5 and cr>=5 and cl_>=5 else None   # 양쪽에 결과 수치가 있어야 2단
+        if run>=12 and (i+1==len(band) or band[i+1]>1): runs.append(lo+i-run//2)   # 12px 이상 빈 띠가 끝나면 그 가운데
+    codes=[w for w in body if norm_code(w['t'])]; vals=[w for w in body if VAL.match(w['t'])]
+    def ok(cut):   # 양쪽에 수치 · 코드가 5개 이상 있어야 진짜 2단
+        return (sum(1 for w in vals if w['x']<cut)>=5 and sum(1 for w in vals if w['x']>cut)>=5
+                and sum(1 for w in codes if w['x']<cut)>=5 and sum(1 for w in codes if w['x']>cut)>=5)
+    def broken(cut):   # 코드는 왼쪽 · 같은 줄 그 오른쪽 첫 수치는 오른쪽인 짝 수
+        n=0
+        for c in codes:
+            if c['x']+c['w']>=cut: continue
+            nxt=[v for v in vals if abs(v['y']-c['y'])<13 and v['x']>c['x']]
+            if nxt and min(nxt,key=lambda v:v['x'])['x']>=cut: n+=1
+        return n
+    good=[c for c in runs if ok(c)]
+    if not good: return None
+    best=min(good,key=lambda c:(broken(c),abs(c-W/2)))
+    return best if broken(best)<=3 else None
 
 
 def rows_of(ws):

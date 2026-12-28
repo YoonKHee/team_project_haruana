@@ -187,8 +187,8 @@ def parse(img):
     out={}
     for gw in groups:
         # 높이가 비슷한 글자끼리 한 줄로 묶음 (줄 안은 왼쪽 → 오른쪽 순서)
-        for r in rows_of(gw):
-            toks=r['w']; code=None; cx=None; code_unsure=False   # cx: 코드 글자의 오른쪽 끝 x
+        for r in (seg for row in rows_of(gw) for seg in split_items(row)):   # B (12/28): 한 줄에 항목이 여럿(가로표)이면 나눠서
+            toks=r['w']; code=None; cx=None; code_unsure=False; by_ko=False   # cx: 코드 글자의 오른쪽 끝 x
             # 이 줄에서 처음 나오는 수치의 x (코드는 이 수치보다 왼쪽에 있어야 함)
             v_first=next((t['x'] for t in toks if VAL.match(t['t'])),None)
             # 코드 후보: (오른쪽 끝 x, 후보 코드 목록, 글자) · 12/22: code_opts 로 잘못 읽은 코드도 후보로
@@ -214,6 +214,12 @@ def parse(img):
                 # 항목사전 이름 중 82% 이상 비슷한 것 하나 (3글자 미만은 너무 짧아서 안 찾음)
                 m=difflib.get_close_matches(latin,NAMES.keys(),1,0.82) if len(latin)>=3 else []
                 if m: code=NAMES[m[0]]; cx=max(t['x']+t['w'] for t in lt)
+            if not code and v_first is not None:   # C (12/28): 한글 이름으로 찾기 · 수치 왼쪽 한글만 · 항상 확인 필요
+                kt=[t for t in toks if re.search('[가-힣]',t['t']) and t['x']<v_first]
+                # 수치에 가까운 낱말부터 하나씩 붙여 봄 ('구분' 칸 글자 '곰팡이류 페니실리움' 에서 '페니실리움' 만 맞게)
+                for k in range(1,len(kt)+1):
+                    code=ko_code(''.join(t['t'] for t in kt[-k:]))
+                    if code: cx=max(t['x']+t['w'] for t in kt); by_ko=True; break
             if not code: continue   # 코드도 이름도 없는 줄 = 제목 · 설명 줄 → 건너뜀
             # 코드 오른쪽에 있는 수치들 (2px 여유)
             vals=[t for t in toks if t['x']>=cx-2 and VAL.match(t['t'])]
@@ -234,6 +240,7 @@ def parse(img):
             vx=v['x']+v['w']   # 수치의 오른쪽 끝 x (Class 칸은 이 오른쪽)
             why=[]   # 확인 필요 이유 모으기
             if code_unsure: why.append('코드 확실하지 않음')   # 12/22 · 고쳐 읽은 코드 후보가 여럿
+            if by_ko: why.append('코드를 한글 이름으로 찾음')   # 12/28 C · 코드 글자를 못 읽음 → 부모가 결과지와 비교
             if refill: why.append('소수점을 다시 읽어 채움')     # 12/23 H2 · 아래 F 규칙으로도 지워지지 않게 n_why 앞에 둠
             # 1) 수치 재확인 (Tesseract)
             tv=tess_val(P,r['y'],v['x'],v['w'])
@@ -283,7 +290,7 @@ def parse(img):
             #    단, 먼저 나온 줄이 고쳐 읽은 코드(코드 확실하지 않음)이고 이 줄은 확실하면 이 줄로 바꿈 (reviewer 12/22)
             if code in out and out[code].get('val') is not None:
                 o=out[code]
-                if '코드 확실하지 않음' in o['why'] and not code_unsure:
+                if ('코드 확실하지 않음' in o['why'] or '코드를 한글 이름으로 찾음' in o['why']) and not code_unsure and not by_ko:   # 12/28: 한글 이름으로 찾은 줄보다 코드를 확실히 읽은 줄
                     why.append('같은 코드 두 줄')      # 이 줄을 쓰되 확인 필요는 남김 (아래에서 out[code] 를 새로 씀)
                 else:
                     o['check']=True
@@ -294,6 +301,7 @@ def parse(img):
                            y=round(r['y']),tv=tv)
     # 다 읽은 뒤 한 번 더: 막대 그래프 양식이면 Class 를 수치로 다시 채움
     bar_form(out)
+    odd_limit(out)   # A (12/28): 이 장의 '<' 하한과 다른 '<' 값은 확인 필요
     return out
 
 
@@ -379,6 +387,77 @@ def limit_val(val,tv):
 # ─────────────────────────────────────────────
 # bar_form 이 지우는 '확인 필요' 이유 (Class 칸을 읽는 문제라서 막대 양식에서는 의미 없음)
 CLASS_WHY=('Class 못 읽어 수치로 계산','수치와 Class 안 맞음')
+
+
+# ─────────────────────────────────────────────
+# 12/28 가짜 결과지 새 양식(gen_forms 10장) 채점 뒤 추가 — why_sheet.py 진단 결과
+#   A. odd_limit: '<0.35' 를 두 엔진이 모두 '<0.3' · '<0.05' 로 읽음 (silent 4줄) → 한 장 안의 '<' 하한은 거의 하나
+#      → 가장 많은 '<' 값과 다른 '<' 값은 확인 필요 (하한이 두 가지인 결과지면 확인 필요가 조금 늚)
+#   B. split_items: 가로표는 한 줄에 '코드 이름 수치' 가 2 ~ 3 개 (b1 21줄) → 수치 다음 새 글자부터 다음 항목
+#   C. ko_code: 코드 글자를 못 읽거나 잘못 읽은 줄(g2 → 92 · e81 → e8 · 코드 칸 비어 읽힘)을 한글 이름으로 찾음
+#      항목사전 한글 이름과 80% 이상 비슷하고(3글자 이하는 똑같고) 하나뿐일 때만 · 항상 '확인 필요' (이름이 같은 성분 코드가 여럿이면 안 찾음)
+# ─────────────────────────────────────────────
+def split_items(row):
+    """한 줄(row) → 항목별 줄 목록 · 수치가 2개 이상일 때만 나눔 (예: 'd1 진드기 175.90 d205 집먼지진드기 성분 10.74')
+    수치 다음에 오는 Class 숫자(0 ~ 6) · H · * 는 앞 항목에 붙이고, 그다음 글자부터 새 항목"""
+    toks=row['w']
+    if sum(1 for t in toks if VAL.match(t['t']))<2: return [row]
+    segs=[[]]; seen_val=False
+    for t in toks:
+        if seen_val and not VAL.match(t['t']) and not re.fullmatch(r'[0-6Hh*]',t['t']):
+            segs.append([]); seen_val=False
+        segs[-1].append(t)
+        if VAL.match(t['t']): seen_val=True
+    # 새 조각에 항목다운 글자(코드 후보 · 한글 이름 · 사전에 있는 영문 이름)가 없으면 앞 조각에 다시 붙임
+    #   ('f1 Egg 12.3 kU/L 3 <0.35' 의 'kU/L 3 <0.35' · 'Class 3' · 참고치 칸 · reviewer 12/28)
+    def item_like(seg):
+        for t in seg:
+            if code_opts(t['t'],True) or (re.search('[가-힣]',t['t']) and re.sub(r'[^가-힣]','',t['t']) not in _KO_STOP):
+                return True
+        latin=re.sub(r'[^a-z0-9]','',''.join(t['t'] for t in seg if re.search('[A-Za-z]',t['t']) and not VAL.match(t['t'])).lower())
+        return len(latin)>=3 and bool(difflib.get_close_matches(latin,NAMES.keys(),1,0.82))
+    out=[segs[0]]
+    for sg in segs[1:]:
+        if item_like(sg): out.append(sg)
+        else: out[-1]=out[-1]+sg
+    return [dict(row,w=s) for s in out if s]
+
+
+_KO={}
+for _i in ocr2.ITEMS:
+    if _i['code'] and _i.get('name_ko'): _KO.setdefault(re.sub(r'[^가-힣]','',_i['name_ko']),[]).append(_i['code'])
+
+
+_KO_STOP={'참고치','참고','결과','항목','항원명','구분','코드','단위','검사명','검사항목','판정','양성','음성'}   # 머리 · 설명 낱말
+
+
+def ko_code(text):
+    """한글 이름 → 코드 · 사전 이름(한글만)과 80% 이상 비슷하고 코드가 하나뿐일 때만 (3글자 이하는 똑같을 때만) · 아니면 None
+    예) '폐니실리움' → m1 (페니실리움) · '자작나무성분' → None (t215 · t216 둘) · '페니실린' → None (G · V 둘)"""
+    k=re.sub(r'[^가-힣]','',text)
+    if not k or k in _KO_STOP: return None
+    if len(k)<=3:   # 짧은 이름은 똑같을 때만 ('참고치' 가 '참치' 와 80% 비슷했음 · reviewer 12/28)
+        codes=_KO.get(k,[])
+        return codes[0] if len(codes)==1 else None
+    m=difflib.get_close_matches(k,_KO.keys(),2,0.8)
+    if not m: return None
+    if len(m)==2 and difflib.SequenceMatcher(None,k,m[0]).ratio()-difflib.SequenceMatcher(None,k,m[1]).ratio()<0.1:
+        return None   # 비슷한 이름이 둘 (예: 우유 · 우유성분) → 안 찾음
+    codes=_KO[m[0]]
+    return codes[0] if len(codes)==1 else None
+
+
+def odd_limit(out):
+    """A: 가장 많은 '<' 값(3줄 이상)과 다른 '<' 값 → 확인 필요"""
+    from collections import Counter
+    lim=Counter(v['val'] for v in out.values() if v.get('val') and v['val'].startswith('<'))
+    if not lim: return
+    top,n=lim.most_common(1)[0]
+    if n<3: return
+    for v in out.values():
+        if v.get('val') and v['val'].startswith('<') and v['val']!=top:
+            v['check']=True
+            v['why']=';'.join(w for w in (v['why'],f'하한이 다른 줄과 다름({top})') if w)
 
 
 def bar_form(out):

@@ -1050,7 +1050,7 @@ class NewsFilterTests(TestCase):
         from album import news_draft as N
         for bad in ('정말 즐거웠겠다.', '신났겠다.', '즐거울 것이다.', '좋은 하루가 될 것이다.', '기뻤던 것 같아요.', '웃는 듯하다.'):
             self.assertFalse(N._ok_sentence(bad, ''), bad)
-        for ok in ('똑같다고 했다.', '같이 놀았다.', '블록을 쌓았다.'):
+        for ok in ('똑같았다.', '같이 놀았다.', '블록을 쌓았다.'):
             self.assertTrue(N._ok_sentence(ok, ''), ok)
         self.assertTrue(N._ok_sentence('졸린 것 같다고 적었다.', '졸린 것 같다'))      # 부모가 적은 말은 그대로
         facts = {'사진 속 장면': '거실', '사진 장수': '3장', '수면': '12시간'}             # 장면만 있음 → AI 사진 설명 안 씀
@@ -1096,3 +1096,35 @@ class NewsFilterTests(TestCase):
             text = ' '.join([d['headline'], *d['body'], d['caption']])
             self.assertIsNone(N.HEALTH_RE.search(text))                              # 센스 있어도 건강 · 추측 말 없음
             self.assertIsNone(N.GUESS_RE.search(text))
+
+    def test_pc4_fake_quote_caption_people_empty_words(self):
+        from album import news_draft as N
+        facts = {'첫 순간': '첫 뒤집기', '첫 순간 메모': '○○가 처음으로 혼자 뒤집었어요!', '하루 메모': '오늘 외할머니가 오셨다',
+                 '수면': '13시간', '수유 횟수': '7회', '사진 장수': '12장', '사진 속 모습': '웃는 얼굴'}
+        d = {'headline': '[속보] ○○, 첫 뒤집기 성공!', 'caption': '외할머니와 함께하는 시간',
+             'body': ['○○가 처음으로 혼자 뒤집었다. 가족 기록에 따르면 이번 첫 순간이 정말 특별했다고 한다.',
+                      '가족 기록에 따르면 "○○가 처음으로 혼자 뒤집었어요!"라고 한다. ○○는 7번의 수유를 했다고 한다.']}
+        got = N.clean(d, '서아', facts)
+        self.assertEqual(got['body'][0], '서아가 처음으로 혼자 뒤집었다.')                      # 가짜 인용 빠짐
+        self.assertIn('처음으로 혼자 뒤집었어요', got['body'][1])                              # 진짜 인용 · 기록 숫자는 남음
+        self.assertIn('7번의 수유', got['body'][1])
+        self.assertEqual(got['caption'], '오늘의 서아 (12장 중 엄선한 한 장)')                  # 메모 속 사람은 사진 설명에 X
+        few = {'수유 횟수': '6회', '사진 장수': '2장'}
+        d2 = {'headline': '오늘도 맛있는 수유 6회', 'caption': '',
+              'body': ['○○는 하루에 6번 수유를 했다. 수유 시간은 언제나 중요한 시간이다.']}
+        got2 = N.clean(d2, '서아', few)
+        self.assertEqual(got2['body'], ['서아는 하루에 6번 수유를 했다.'])                     # 빈말 빠짐
+        self.assertEqual(got2['headline'], '하루 6번, 꼬박꼬박 냠냠')                          # '맛있는' 제목만 문장 틀로 (본문은 AI 그대로)
+
+    def test_pc4_review_edges(self):
+        from album import news_draft as N
+        known = '첫 뒤집기 12장 7회'
+        self.assertFalse(N._ok_sentence('가족 기록에 "정말 놀라웠다라고 7번 말했다고 한다.', known))   # 따옴표 짝 없음
+        self.assertFalse(N._ok_sentence('"엄청 신기했다"는 말이 나왔다.', known))                  # 전해 들은 말
+        self.assertTrue(N._ok_sentence('수유는 7번 했다고 한다.', known))                          # 7번 = 7회
+        self.assertFalse(N._ok_sentence('12번 뒤집었다고 한다.', known))                           # 12장 ≠ 12번
+        few = {'첫 순간': '첫 이', '사진 장수': '2장'}
+        self.assertTrue(N._has_fact('서아의 첫 이가 났다.', few))                                    # 1글자 낱말도 값 통째로
+        self.assertFalse(N._has_fact('2장의 사진은 소중한 추억이다.', few))                           # 사진 장수 · 흔한 말은 사실 X
+        self.assertFalse(N._has_fact('집에서 보내는 하루는 언제나 특별하다.', {'하루 메모': '집에서 블록 놀이'}))   # '집에서' 만으론 사실 X
+        self.assertTrue(N._has_fact('블록 놀이를 했다.', {'하루 메모': '집에서 블록 놀이'}))

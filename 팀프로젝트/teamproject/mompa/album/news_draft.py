@@ -30,7 +30,10 @@ HEALTH_RE = re.compile(r'건강|발달|정상 ?(범위|체중|발달)|진단|아
 HEALTH_FACT = ('병원', '키가', '몸무게')
 HEALTH = ('건강', '발달', '진단') + HEALTH_FACT     # news_check 에서 '남은 말' 확인용
 # 감정 · 꾸밈 말 (3차 시험 12/24) · 근거가 있을 때만: 사진 속 모습에 EMOTION_OK 가 있거나 부모 기록에 같은 말
-EMOTION_RE = re.compile(r'즐거|즐겁|밝은|밝게|행복|신나|신난|신났|푹 빠|기뻐|기쁜|기뻤|재미있|재밌|활짝')
+EMOTION_RE = re.compile(r'즐거|즐겁|밝은|밝게|행복|신나|신난|신났|푹 빠|기뻐|기쁜|기뻤|재미있|재밌|활짝|맛있')
+# 전해 들은 말 (4차 시험 12/28 · 가짜 인용) · 따옴표 안 말이 기록에 있거나, 기록에 있는 숫자가 있을 때만
+HEARSAY_RE = re.compile(r'따르면|[라다]고 한다|[라다]고 전했|[라다]고 했|는 말이 나왔')
+QUOTE_RE = re.compile(r'["“‘\']([^"”’\']{2,})["”’\']')
 EMOTION_OK = ('웃는 얼굴', '노는 모습')
 # 추측하는 말 (2차 시험 12/24 · reviewer) · 부모 기록에 같은 말이 있으면 그대로 둠
 GUESS_RE = re.compile(r'것 ?같[다았아은고]|듯하다|듯했다|겠다|겠지|[았었였했됐웠났]겠|[될할울릴길질일을] 것이다')
@@ -114,8 +117,49 @@ def para_limit(facts):
     return 1 if len(facts) <= FEW_FACTS else BODY_MAX_PARAS
 
 
+def _norm(text):
+    return re.sub(r'[\s.!?,·~\'"“”‘’]', '', str(text))
+
+
+UNIT_SAME = {'번': '회'}                                  # '7번' 과 '7회' 는 같은 말
+NUM_RE = re.compile(r'(\d+)\s*(시간|분|회|번|장|개|mL|ml|g|kg|cm)?')
+COMMON_WORDS = ('오늘', '하루', '집에서', '사진', '모습')   # 어느 날에나 쓸 수 있는 말 → 사실로 치지 않음
+
+
+def _numbers(text):
+    return {(n, UNIT_SAME.get(u, u)) for n, u in NUM_RE.findall(str(text))}
+
+
+def _has_known_number(text, known):
+    """기록에 있는 숫자를 말하는지 · 단위가 둘 다 있으면 단위도 같아야 함 ('12번' ≠ 기록 '12장')"""
+    have = _numbers(known)
+    return any(any(n == m and (not u or not v or u == v) for m, v in have) for n, u in _numbers(text))
+
+
+def _has_fact(text, facts):
+    """기록 적은 날 빈말 거르기: 기록 값(사진 장수 빼고)이 통째로, 또는 그 숫자 · 2글자 이상 낱말이 들어 있는지"""
+    vals = [str(v) for k, v in facts.items() if v and k != '사진 장수']
+    known = ' '.join(vals)
+    words = {w for w in re.split(r'[\s,·]+', known) if len(w) >= 2 and not w.isdigit() and w not in COMMON_WORDS}
+    return any(v in text for v in vals) or _has_known_number(text, known) or any(w in text for w in words)
+
+
+def _ok_quote(text, known):
+    """'~에 따르면 …라고 한다' 문장: 따옴표 안 말이 기록에 있거나, 따옴표 없이 기록 숫자를 말할 때만"""
+    if not HEARSAY_RE.search(text):
+        return True
+    quotes = QUOTE_RE.findall(text)
+    if quotes:
+        return all(_norm(q) in _norm(known) for q in quotes)
+    if re.search(r'["“”]', text):
+        return False                                  # 따옴표 짝이 안 맞는 인용 → 확인할 수 없어서 뺌
+    return _has_known_number(text, known)
+
+
 def _ok_sentence(text, known, feel=True):
-    """기록에 없는 사람 · 건강 판단 · 추측 · (feel=False 면) 근거 없는 감정 말이 없는 문장인지"""
+    """기록에 없는 사람 · 건강 판단 · 추측 · 가짜 인용 · (feel=False 면) 근거 없는 감정 말이 없는 문장인지"""
+    if not _ok_quote(text, known):
+        return False
     if not feel and any(m.group(0) not in known for m in EMOTION_RE.finditer(text)):
         return False
     if HEALTH_RE.search(text) or any(m.group(0) not in known for m in GUESS_RE.finditer(text)) \
@@ -128,9 +172,10 @@ def _sentences(paragraph):
     return [s for s in re.split(r'(?<=[.!?。])\s+', paragraph.strip()) if s]
 
 
-def _filter(paragraph, known, feel=True):
-    """문단에서 안 되는 문장만 빼기"""
-    return ' '.join(s for s in _sentences(paragraph) if _ok_sentence(s, known, feel))
+def _filter(paragraph, known, feel=True, few=None):
+    """문단에서 안 되는 문장만 빼기 · few(기록 적은 날의 facts)를 주면 기록 사실이 없는 빈말도 빼기"""
+    return ' '.join(s for s in _sentences(paragraph)
+                    if _ok_sentence(s, known, feel) and (few is None or _has_fact(s, few)))
 
 
 def _same(a, b):
@@ -150,12 +195,14 @@ def clean(draft, child_name, facts=None):
     if facts is not None:
         known = ' '.join(str(v) for v in facts.values())
         feel = any(w in facts.get('사진 속 모습', '') for w in EMOTION_OK)     # 감정 말의 근거 (3차 시험)
-        paras = [q for q in (_filter(p, known, feel) for p in paras) if q]
+        few = facts if len(facts) <= FEW_FACTS else None
+        paras = [q for q in (_filter(p, known, feel, few) for p in paras) if q]
         if not _ok_sentence(str(draft.get('headline', '')), known, feel):
-            return None                          # 제목이 지어낸 말이면 문장 틀로
+            draft = dict(draft, headline=template_draft(facts)['headline'])   # 제목만 문장 틀 제목으로 (본문은 살림 · 4차 시험)
         if paras and _same(str(draft.get('headline', '')), _sentences(paras[0])[0]):
             draft = dict(draft, headline=template_draft(facts)['headline'])   # 본문 첫 문장을 베낀 제목 → 문장 틀 제목
-        if not facts.get('사진 속 모습') or not _ok_sentence(str(draft.get('caption', '')), known, feel):   # 장면(장소)만으론 표정 · 동작을 모름
+        seen = ' '.join(facts.get(k, '') for k in ('사진 속 모습', '사진 속 장면', '사진 장수'))   # 사진 설명은 사진 근거만 (메모 속 사람 X · 4차 시험)
+        if not facts.get('사진 속 모습') or not _ok_sentence(str(draft.get('caption', '')), seen, feel):   # 장면(장소)만으론 표정 · 동작을 모름
             draft = dict(draft, caption=_plain_caption(facts))     # 사진 분석이 없으면 사진 내용을 지어낼 수 없게 (2차 시험)
         limit = para_limit(facts)
     headline = back(draft.get('headline', ''))[:HEADLINE_MAX]

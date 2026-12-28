@@ -28,6 +28,7 @@ def flatten_doc(img):
 # 똑바로 세우기 (12/23) — 옆으로 누운(90도) · 거꾸로(180도) · 조금 기운(±15도) 결과지
 #   전: 3도만 기울어도 75줄 중 4줄 · 90도 · 180도는 0줄 (흰 책상 · 스캔 앱 PDF · 평판 스캐너 · 옆으로 든 휴대폰)
 #   ① 글자 줄이 가로인지 세로인지 (줄 방향 = 가로로 더한 값이 줄마다 크게 달라지는 쪽) → 세로면 90도 돌림
+#      12/28: 돌린 쪽에서 수치 · 코드가 더 많이 읽힐 때만 (막대 그래프 양식을 누운 사진으로 잘못 봤음)
 #   ② 같은 방법으로 기운 각도를 재서 수평으로 (0.3도보다 크게 기울었을 때만)
 #   ③ 가운데 띠를 Tesseract 로 똑바로 · 뒤집어 읽어 보고 훨씬 잘 읽히는 쪽 (거꾸로 = 180도)
 #   ※ Tesseract OSD(방향 판단)는 한글 · 영어가 섞인 결과지에서 똑바른 사진도 180도로 봐서 안 씀
@@ -88,13 +89,34 @@ def _read_score(img):
     return sum(1 for c,t in zip(d['conf'],d['text']) if float(c)>30 and _SHEET_WORD.match(t.strip()))
 
 
+def _best_read(img):
+    """똑바로 · 뒤집어 읽은 '결과지다운 글자' 중 많은 쪽 · Tesseract 가 없으면 None"""
+    a,b=_read_score(img),_read_score(cv2.rotate(img,cv2.ROTATE_180))
+    return None if a is None or b is None else max(a,b)
+
+
+def _lying(img, strict=False):
+    """① 확인 (12/28) · 가짜 결과지 새 양식에서 줄 방향만으로는 틀렸음
+      - Class 막대 · 칸이 많은 양식(c1)은 똑바른데 누운 사진으로 봄 → 돌린 쪽이 덜 읽히면 안 돌림
+      - 표 선이 많은 양식(a1 · c1 · d1)은 누운 사진인데 줄 방향 점수가 거의 같음 (strict: 돌린 쪽이 2배 · 5개 이상 많을 때만)
+    Tesseract 가 없으면 예전처럼 줄 방향만 믿음 (strict 면 돌리지 않음)"""
+    now=_best_read(img)
+    turned=_best_read(cv2.rotate(img,cv2.ROTATE_90_CLOCKWISE))
+    if now is None or turned is None:
+        return not strict
+    return turned>=max(now*2,now+5) if strict else turned>=now   # 같으면(흐려서 둘 다 0 등) 줄 방향을 믿고 돌림 (예전처럼)
+
+
 def upright(img):
     """결과지를 똑바로 세우기 (위 설명 ① ~ ③) · 똑바르면 원본 그대로"""
     bw=_text_bw(img)
     a0,s0=_skew(bw)                                       # 지금 방향에서 가장 또렷한 각도
     a1,s1=_skew(np.ascontiguousarray(np.rot90(bw,-1)))    # 시계 방향 90도 돌린 방향
     out=img
-    if s1>s0*1.3:                                         # ① 글자 줄이 세로 → 눕힌 사진
+    if s1>s0*1.3: lying=_lying(img)                       # ① 글자 줄이 세로 → 눕힌 사진 (12/28: 글자로 한 번 더 확인)
+    elif s1>s0*0.6: lying=_lying(img,strict=True)         #   줄 방향이 애매함 (0.6 ~ 1.3배 · 표 선 · 칸이 많은 양식) → 글자가 훨씬 많이 읽힐 때만 (12/28)
+    else: lying=False
+    if lying:
         out=cv2.rotate(out,cv2.ROTATE_90_CLOCKWISE); a0=a1
     if abs(a0)>=0.3:                                      # ② 조금 기움 → 수평으로
         out=_rotate(out,a0)

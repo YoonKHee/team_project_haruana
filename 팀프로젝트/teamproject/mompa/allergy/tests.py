@@ -220,6 +220,19 @@ class OcrRuleTests(TestCase):
         for rot in (cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_180):
             self.assertTrue(np.array_equal(prep.upright(cv2.rotate(img, rot)), img))
 
+    def test_lying_check(self):
+        # 12/28 ① 확인: 돌린 쪽 글자 수(수치 · 코드)로 누운 사진인지 한 번 더 봄 (가짜 결과지 c1 · 표 선 많은 양식)
+        from unittest import mock
+        import numpy as np
+        import prep
+        for now, turned, strict, want in [(23, 1, False, False),   # 막대 그래프 양식: 줄 방향만 보면 누움 → 글자로 보면 똑바름
+                                          (1, 25, True, True),     # 표 선 많은 누운 사진: 줄 방향은 애매 → 글자가 훨씬 많음
+                                          (10, 14, True, False),   # 애매할 땐 조금 많은 정도로는 돌리지 않음
+                                          (0, 0, False, True),       # 흐려서 둘 다 못 읽음 → 줄 방향을 믿음 (예전처럼)
+                                          (None, None, False, True), (None, None, True, False)]:   # Tesseract 없음 → 예전 규칙
+            with mock.patch.object(prep, '_best_read', side_effect=[now, turned]):
+                self.assertEqual(prep._lying(np.zeros((4, 3, 3), 'uint8'), strict=strict), want)
+
     def test_code_fix(self):
         # (읽은 글자, 같은 줄 영문 이름) → 코드   · 12/22 가짜 결과지에서 실제로 나온 경우
         cases = [

@@ -90,9 +90,10 @@ class FamilyGroup(models.Model):
         related_name= 'owner_groups',
     )
 
-        # 사진 AI 검사 동의 (베스트 컷 선정 이유 · 통과한 사진 2장 512px 사본을 Claude 로 · 12/24)
+    # 사진 AI 검사 동의 (베스트 컷 선정 이유 · 통과한 사진 2장 512px 사본을 GPT 로 · 12/24)
     ai_photo_consent = models.BooleanField(default=False)
     ai_photo_consent_at = models.DateTimeField(null=True, blank=True)
+    bestcut_moments = models.JSONField(default=list, blank=True)   # 베스트 고르는 기준 (보고 싶은 순간 · 누른 순서 · 최대 3 · album/ml/moments.py)
 
     # 그룹 이름 (A07 가족 참여 화면에 표시)
     name = models.CharField(max_length=50) # 예 : 하늘이네 가족
@@ -195,7 +196,7 @@ class PhotoGroup(models.Model):
     # 부모가 직접 골랐는지(True면 다음 계산 때도 유지)
     is_user_pick = models.BooleanField(default=False)
 
-    # 선정 이유( 점수차가 작을 때만 비전 API가 채움)
+    # 선정 이유 (로컬 규칙 문장 · GPT 는 동의 + ALBUM_REASON_GPT 켤 때만)
     best_reason = models.CharField(max_length=200, blank=True)
 
     class Meta:
@@ -266,6 +267,7 @@ class Photo(models.Model):
     # 베스트컷 계산용 값 (화면에 표시 안 함)
     sharpness = models.FloatField(null=True, blank=True) # 선명도 ( 라플라시안 분산 )
     face_score = models.FloatField(null=True, blank=True)  # 얼굴점수
+    detail_scores = models.JSONField(null=True, blank=True)   # 베스트 컷 세부 점수 (album/ml/detail.py · 기준을 바꿔도 사진을 다시 안 읽음)
     feature_file = models.CharField(max_length=200, blank=True) # CNN특징, .npy 경로
 
     file_hash = models.CharField(max_length=64, db_index=True, blank=True)  # 파일 지문 예) 'a3f5…'(64자) · 완전 중복 막기

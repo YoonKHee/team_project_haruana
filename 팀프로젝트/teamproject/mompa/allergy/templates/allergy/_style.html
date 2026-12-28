@@ -128,6 +128,16 @@
 .class-guide { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: var(--box); border: 1px solid var(--line); border-radius: 12px; }
 .class-guide strong { font-family: var(--font-title); font-weight: 800; font-size: 15px; }
 .class-guide small { font-size: 13px; line-height: 1.5; color: var(--gray-green); }
+/* Class 수치표 (12/28 C안 · 접기) */
+.class-table summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--al-blue); }
+.class-table summary:focus-visible { outline: 2px solid var(--al-blue); outline-offset: 2px; border-radius: 4px; }
+.class-table table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 13px; }
+.class-table tr { border-top: 1px solid var(--line); }
+.class-table th { padding: 5px 2px; text-align: left; font-weight: 700; white-space: nowrap; }
+.class-table td { padding: 5px 2px; color: var(--charcoal); }
+.class-table td:last-child, .class-table thead th:last-child { text-align: right; word-break: keep-all; }
+.class-table thead th { padding: 4px 2px; font-weight: 400; color: var(--gray-green); }
+.class-table .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .class-bar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin: 0; padding: 0; list-style: none; }
 .class-bar li { padding: 4px 0; border-radius: 5px; text-align: center; font-size: 14px; font-weight: 700; }
 .class-bar .c0 { background: var(--k0); color: var(--charcoal); }

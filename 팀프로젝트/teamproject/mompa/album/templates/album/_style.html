@@ -1803,6 +1803,9 @@
   display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
   margin-top: 5px; font-size: 13px; line-height: 1.55; color: #3E443C;
 }
+/* 작은 신문도 신문 글꼴 (12/28 B안 · 오늘의 신문과 같게) · 고운바탕은 13px 에서 흐려서 14px · 단어 중간 줄바꿈 막기 */
+.ah-news-name, .ah-news-body strong { font-family: 'Paper Title', 'Pretendard', serif; }
+.ah-news-lead { font-family: 'Paper Body', 'Pretendard', serif; font-size: 14px; word-break: keep-all; }
 .ah-news-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 9px; padding-top: 6px; border-top: 1px solid #E2DDCF; }
 .ah-news-state { padding: 2px 7px; border-radius: 5px; background: #F1EEE4; color: var(--muted); font-size: 13px; font-weight: 700; }
 .ah-news-state.is-sent { background: var(--soft-green); color: var(--deep-green); }

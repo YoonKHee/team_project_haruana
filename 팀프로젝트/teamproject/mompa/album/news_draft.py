@@ -18,6 +18,7 @@ import re
 
 NAME_MARK = '○○'          # 아이 이름 대신 보내는 표시
 HEADLINE_MAX = 40         # A06 헤드라인 입력칸 maxlength 와 같게
+HEADLINE_AI_MAX = 20      # AI 제목은 이보다 길면 문장 틀 제목으로 (신문 칸 한 줄 안팎 · 6차 시험 24자 → 두 줄 · 12/28)
 BODY_MAX_PARAS = 3
 FEW_FACTS = 2             # 기록 칸이 이 수 이하면 1문단만 (기록이 적으면 글도 짧게)
 
@@ -68,7 +69,7 @@ SYSTEM_PROMPT = f"""당신은 가족끼리만 돌려 보는 아기 신문의 기
 - 가족 · 사람 이야기는 기록에 적힌 그대로만 씁니다 ('외할머니가 오셨다' → '같이 놀았다' · '즐거워했다'를 덧붙이지 않기).
 - 센스 있게 씁니다: 신문 꼭지([속보] · [단독] · 현장 취재), 숫자(하루 7번 · 13시간), 흉내말(꼬박꼬박 · 데굴데굴 · 쿨쿨),
   가족 기록을 인용하는 기자 말투(가족 기록에 따르면 ~라고 한다)를 씁니다. 단, 사실은 기록에 있는 것만 쓰고 외모 평가(예쁘다 · 귀엽다)는 쓰지 않습니다.
-- headline: {HEADLINE_MAX}자 이내 한 줄. body: 문단 수는 기록 끝에 적힌 수까지, 문단마다 1~3문장. caption: 사진 설명 한 줄(20자 안팎)."""
+- headline: {HEADLINE_AI_MAX}자 이내 한 줄. body: 문단 수는 기록 끝에 적힌 수까지, 문단마다 1~3문장. caption: 사진 설명 한 줄(20자 안팎)."""
 
 DRAFT_SCHEMA = {
     'type': 'object',
@@ -207,6 +208,23 @@ def _same(a, b):
     return bool(a) and (a == b or (a in b and len(a) >= 0.8 * len(b)))   # 짧은 제목('첫 뒤집기!')이 본문에 들어 있는 건 괜찮음
 
 
+JOSA_AFTER_NAME = re.compile(re.escape(NAME_MARK) + r'(?=에게|한테|처럼|까지|보다|(?:가|는|를|와|랑|야|도|만|의)(?![가-힣])|는요)')
+
+
+def _has_batchim(word):
+    ch = word[-1:] if word else ''
+    return '가' <= ch <= '힣' and (ord(ch) - 0xAC00) % 28 != 0
+
+
+def put_name(text, child_name):
+    """○○ → 아이 이름 · 받침 있는 이름은 조사 앞에 '이' (서준가 → 서준이가 · 서준는 → 서준이는) · 이름만 있을 땐 그대로 ('오늘의 서준')"""
+    name = child_name or '아이'
+    text = str(text)
+    if _has_batchim(name):
+        text = JOSA_AFTER_NAME.sub(name + '이', text)
+    return text.replace(NAME_MARK, name).strip()
+
+
 MEMO_LINES = (('첫 순간 메모', '가족의 기록에 따르면 "{}"라고 한다.'), ('하루 메모', '하루 메모에는 "{}"라고 적혀 있다.'))
 
 
@@ -239,7 +257,7 @@ def _keep_memos(paras, facts, limit):
 def clean(draft, child_name, facts=None):
     """AI · 문장 틀 결과 정리: 지어낸 말 거르기(facts 가 있을 때) · 길이 자르기 · ○○ → 아이 이름"""
     def back(text):
-        return str(text).replace(NAME_MARK, child_name or '아이').strip()
+        return put_name(text, child_name)
 
     paras = [str(p) for p in draft.get('body', []) if str(p).strip()]
     limit = BODY_MAX_PARAS
@@ -250,7 +268,8 @@ def clean(draft, child_name, facts=None):
         with_people = WITH_PEOPLE in facts.get('사진 속 모습', '')
         paras = [q for q in (_filter(p, known, feel, few, with_people) for p in paras) if q]
         head = str(draft.get('headline', ''))
-        if not _ok_sentence(head, known, feel, with_people) or HEADLINE_SENTENCE_RE.search(head):
+        if not _ok_sentence(head, known, feel, with_people) or HEADLINE_SENTENCE_RE.search(head) \
+                or len(put_name(head, child_name)) > HEADLINE_AI_MAX:
             draft = dict(draft, headline=template_draft(facts)['headline'])   # 제목만 문장 틀 제목으로 (본문은 살림 · 4차 시험)
         if paras and _same(str(draft.get('headline', '')), _sentences(paras[0])[0]):
             draft = dict(draft, headline=template_draft(facts)['headline'])   # 본문 첫 문장을 베낀 제목 → 문장 틀 제목

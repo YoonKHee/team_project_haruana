@@ -1170,3 +1170,23 @@ class NewsFilterTests(TestCase):
         self.assertFalse(N._mentioned('낮잠 안 잤다', '서아는 낮잠을 잤다.'))                  # 뜻이 뒤집히는 메모
         got = N._keep_memos(['서아는 13시간 잤다.'], {'하루 메모': '"맘마"라고 했다'}, 3)
         self.assertEqual(got[-1], '하루 메모에는 "\'맘마\'라고 했다"라고 적혀 있다.')           # 겹따옴표 → 홑따옴표
+
+    def test_name_josa_batchim(self):
+        from album import news_draft as N
+        self.assertEqual(N.put_name('○○가 웃었다. ○○는 잤다. ○○를 안았다.', '서준'), '서준이가 웃었다. 서준이는 잤다. 서준이를 안았다.')
+        self.assertEqual(N.put_name('○○가 웃었다. 오늘의 ○○', '서아'), '서아가 웃었다. 오늘의 서아')     # 받침 없으면 그대로
+        self.assertEqual(N.put_name('[속보] ○○, 첫 뒤집기! 오늘의 ○○', '서준'), '[속보] 서준, 첫 뒤집기! 오늘의 서준')   # 조사 없으면 그대로
+        self.assertEqual(N.put_name('○○가 웃었다', 'Joon'), 'Joon가 웃었다')
+        self.assertEqual(N.put_name('○○에게도 ○○처럼 ○○까지', '서준'), '서준이에게도 서준이처럼 서준이까지')                               # 한글 아닌 이름은 손대지 않음
+        d = N.template_draft(N.build_facts({'first': '첫 뒤집기', 'sleep': '13시간', 'feed': 7}, '서준'))
+        text = ' '.join(N.clean(d, '서준')['body'])
+        self.assertNotIn('서준는', text)
+        self.assertIn('서준이는', text)
+
+    def test_ai_headline_too_long(self):
+        from album import news_draft as N
+        facts = {'첫 순간': '첫 뒤집기', '수면': '13시간', '수유 횟수': '7회'}
+        d = {'headline': '[속보] ○○, 처음으로 혼자 뒤집기 성공!', 'caption': '', 'body': ['○○가 처음으로 혼자 뒤집었다.']}
+        self.assertEqual(N.clean(d, '서아', facts)['headline'], '[속보] 서아, 첫 뒤집기!')          # 24자 → 문장 틀 제목
+        self.assertEqual(N.clean(dict(d, headline='[속보] ○○, 데굴데굴 첫 뒤집기!'), '서아', facts)['headline'],
+                         '[속보] 서아, 데굴데굴 첫 뒤집기!')                                          # 20자 이내는 그대로

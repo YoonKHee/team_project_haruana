@@ -215,7 +215,7 @@ class OcrRuleTests(TestCase):
         import prep
         if not ocr_reader.available():
             self.skipTest('Tesseract 프로그램이 없어 180도 판정을 못 함')
-        img = cv2.imread(str(ocr_reader.OCR_DIR.parent / 'samples' / 'r105.png'))
+        img = cv2.imdecode(np.fromfile(str(ocr_reader.OCR_DIR.parent / 'samples' / 'r105.png'), np.uint8), cv2.IMREAD_COLOR)   # Windows 한글 경로도 (12/28)
         self.assertIs(prep.upright(img), img)
         for rot in (cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_180):
             self.assertTrue(np.array_equal(prep.upright(cv2.rotate(img, rot)), img))

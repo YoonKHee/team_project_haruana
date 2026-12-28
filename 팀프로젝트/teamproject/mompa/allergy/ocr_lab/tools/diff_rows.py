@@ -19,11 +19,12 @@ from pathlib import Path
 
 LAB = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LAB / 'ocr'))
+from imgio import imread_u   # Windows 한글 경로 (12/28)
 import hybrid2
 
 names = sys.argv[1:] or ['mast_003_p3', 'r106', 'r101']
 for n in names:
-    out = hybrid2.parse(cv2.imread(str(LAB / 'samples' / f'{n}.png')))
+    out = hybrid2.parse(imread_u(LAB / 'samples' / f'{n}.png'))
     # EasyOCR 이 '<' 로 읽은 값 세기
     lt = Counter(o['val'] for o in out.values() if (o.get('val') or '').startswith('<'))
     # '두 엔진 수치 다름' 이 붙은 줄의 (EasyOCR, Tesseract) 쌍 세기

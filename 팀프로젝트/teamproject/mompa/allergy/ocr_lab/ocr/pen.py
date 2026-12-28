@@ -36,5 +36,6 @@ def pen(img,rects,S=2):
         cv2.polylines(o,[wob([(x+12,y0),(x,y0+10),(x,y1-10),(x+12,y1)],12)],False,col,th,cv2.LINE_AA)
     return o
 if __name__=="__main__":
-    n=sys.argv[1]; img=cv2.imread(n+'.png'); r=json.load(open(n+'_rects.json'))
-    cv2.imwrite(n+'_⑤.jpg',pen(img,r),[cv2.IMWRITE_JPEG_QUALITY,92])
+    from imgio import imread_u, imwrite_u   # Windows 한글 경로 · '⑤' 파일 이름 (12/28)
+    n=sys.argv[1]; img=imread_u(n+'.png'); r=json.load(open(n+'_rects.json',encoding='utf-8'))
+    imwrite_u(n+'_⑤.jpg',pen(img,r),[cv2.IMWRITE_JPEG_QUALITY,92])

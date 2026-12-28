@@ -34,6 +34,7 @@ REPO = LAB.parents[4]                                     # 저장소 맨 위 (d
 DICT = REPO / 'docs' / 'claude' / '결과지_항목사전_v2.csv'
 OUT = LAB / 'data' / 'ocr_forms'
 sys.path.insert(0, str(LAB / 'ocr'))
+from imgio import imread_u, imwrite_u                  # Windows 한글 경로('팀프로젝트') · '①' 파일 이름도 읽고 쓰게 (12/28 PC 오류)
 
 W, H, S = 794, 1123, 2                                    # 논리 좌표(A4 96dpi) × S = 실제 픽셀
 VARS = ['①', '②', '③', '④', '⑤']
@@ -365,7 +366,7 @@ def make_sheet(name, fn, k, n, n_pos, seed, idx, dict_items, ko_font, outdir):
     footer(p)
     p.watermark()
     img = cv2.cvtColor(np.array(p.img), cv2.COLOR_RGB2BGR)
-    cv2.imwrite(str(outdir / f'{name}.png'), img)
+    imwrite_u(str(outdir / f'{name}.png'), img)
     json.dump(rects, open(outdir / f'{name}_rects.json', 'w', encoding='utf-8'), ensure_ascii=False)
     with open(outdir / f'{name}_정답.csv', 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
@@ -379,8 +380,8 @@ def make_sheet(name, fn, k, n, n_pos, seed, idx, dict_items, ko_font, outdir):
     aug.rng = np.random.default_rng(seed * 100 + idx)
     pen.rng = np.random.default_rng(seed * 100 + idx + 50)
     for mark, f in zip(VARS[:4], (aug.tilt, aug.blur, aug.shadow, aug.crumple)):
-        cv2.imwrite(str(outdir / f'{name}_{mark}.jpg'), f(img), [cv2.IMWRITE_JPEG_QUALITY, 92])
-    cv2.imwrite(str(outdir / f'{name}_⑤.jpg'), pen.pen(img, rects, S), [cv2.IMWRITE_JPEG_QUALITY, 92])
+        imwrite_u(str(outdir / f'{name}_{mark}.jpg'), f(img), [cv2.IMWRITE_JPEG_QUALITY, 92])
+    imwrite_u(str(outdir / f'{name}_⑤.jpg'), pen.pen(img, rects, S), [cv2.IMWRITE_JPEG_QUALITY, 92])
 
 
 # ─────────────────────────────────────────────
@@ -394,7 +395,7 @@ def check(outdir):
         rows = list(csv.DictReader(open(gt, encoding='utf-8-sig')))
         coded = [r for r in rows if r['code']]
         rects = json.load(open(outdir / f'{name}_rects.json', encoding='utf-8'))
-        im = cv2.imread(str(outdir / f'{name}.png'))
+        im = imread_u(str(outdir / f'{name}.png'))
         ih, iw = im.shape[:2]
         tot['sheets'] += 1
         tot['rows'] += len(coded)

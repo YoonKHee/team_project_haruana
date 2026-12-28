@@ -21,6 +21,7 @@ from pathlib import Path
 
 LAB = Path(__file__).resolve().parent.parent          # allergy/ocr_lab
 sys.path.insert(0, str(LAB / 'ocr'))                  # hybrid2 · ocr2 · prep2 를 import 할 수 있게
+from imgio import imread_u                            # Windows 한글 경로도 읽게 (12/28)
 import hybrid2                                        # import 하는 순간 EasyOCR 모델을 올림 (처음 수십 초)
 
 # (사진 이름, 정답 파일 이름, 쪽) · mast_003 은 3쪽만 정답이 있음
@@ -68,7 +69,7 @@ if __name__ == '__main__':
         if aug:
             shots += [(f'{m} {name}', folder / f'{img}_{m}.jpg') for m, name in AUGS if (folder / f'{img}_{m}.jpg').exists()]
         for label, path in shots:
-            photo = cv2.imread(str(path))
+            photo = imread_u(path)
             if label != '원본':
                 ck = hybrid2.check_photo(photo)
                 if not ck['ok']:                      # 앱에서는 여기서 멈추고 다시 찍게 함 → 채점 대신 '걸림' 으로 셈

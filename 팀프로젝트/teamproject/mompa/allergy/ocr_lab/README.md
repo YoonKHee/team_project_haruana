@@ -48,6 +48,7 @@ python allergy/ocr_lab/tools/diff_rows.py mast_003_p3 r106
 python allergy/ocr_lab/tools/gen_forms.py                 # (a) 세로표 3 · (b) 가로표 2 · (c) 막대 2 · (d) 두 단 3 → 검사 '문제 없음' 확인
 python allergy/ocr_lab/tools/eval_all.py --dir allergy/ocr_lab/data/ocr_forms            # 10장 채점
 python allergy/ocr_lab/tools/eval_all.py --dir allergy/ocr_lab/data/ocr_forms form_b1 --silent   # 한 장 · silent 줄 보기
+python allergy/ocr_lab/tools/eval_all.py --dir allergy/ocr_lab/data/ocr_forms --aug   # 변형 ①~⑤ 도 채점 + 변형별 합계 (6배 오래 걸림 · 흐린 사진은 선명도 검사에서 걸림으로 셈)
 ```
 - `--seed N` 으로 다른 값 (같은 seed 면 같은 결과) · 한글 글꼴을 못 찾으면 `--font C:/Windows/Fonts/malgun.ttf`
 

@@ -1041,7 +1041,7 @@ class NewsFilterTests(TestCase):
              'body': ['○○는 오늘 6번 수유를 했다. 바쁜 하루였겠지만, 맛있는 시간을 보냈다.']}
         got = N.clean(d, '서아', facts)
         self.assertEqual(got['body'], ['서아는 오늘 6번 수유를 했다.'])          # 추측하는 말 빠짐
-        self.assertEqual(got['caption'], '오늘의 서아 (2장 중 한 장)')           # 사진 분석 없으면 사진 설명은 코드가
+        self.assertEqual(got['caption'], '오늘의 서아 (2장 중 엄선한 한 장)')           # 사진 분석 없으면 사진 설명은 코드가
         facts2 = dict(facts, **{'사진 속 모습': '노는 모습'})
         self.assertEqual(N.clean(dict(d, caption='노는 ○○'), '서아', facts2)['caption'], '노는 서아')
         self.assertFalse(N._ok_sentence('큰 즐거움이 되었을 것 같다.', ''))
@@ -1055,7 +1055,7 @@ class NewsFilterTests(TestCase):
         self.assertTrue(N._ok_sentence('졸린 것 같다고 적었다.', '졸린 것 같다'))      # 부모가 적은 말은 그대로
         facts = {'사진 속 장면': '거실', '사진 장수': '3장', '수면': '12시간'}             # 장면만 있음 → AI 사진 설명 안 씀
         got = N.clean({'headline': '거실의 하루', 'caption': '웃는 ○○', 'body': ['○○는 12시간 잤다.']}, '서아', facts)
-        self.assertEqual(got['caption'], '오늘의 서아 (3장 중 한 장)')
+        self.assertEqual(got['caption'], '오늘의 서아 (3장 중 엄선한 한 장)')
 
     def test_emotion_needs_evidence_and_headline_not_copy(self):
         from album import news_draft as N
@@ -1079,3 +1079,20 @@ class NewsFilterTests(TestCase):
         got = N.clean(d, '서아', facts)
         self.assertEqual(got['headline'], '서아, 드디어 첫 뒤집기!')              # 짧은 제목은 그대로
         self.assertEqual(got['caption'], '오늘의 서아')                           # 자는 모습뿐 → '즐거운' 사진 설명 안 씀
+
+    def test_template_has_sense(self):
+        from album import news_draft as N
+        t = lambda r: N.template_draft(N.build_facts(r, '서아'))['headline']
+        self.assertEqual(t({'first': '첫 뒤집기'}), '[속보] ○○, 첫 뒤집기!')
+        self.assertEqual(t({'first': '첫 이'}), '[속보] ○○, 첫 이!')                 # '첫 이 성공' 같은 어색한 말 없음
+        self.assertEqual(t({'photo_moments': ['곤히 자는 모습']}), '쉿! ○○, 꿈나라 출장 중')
+        self.assertEqual(t({'sleep': '13시간'}), '13시간 쿨쿨, 꿈나라 출장 완료')
+        self.assertEqual(t({'feed': 6}), '하루 6번, 꼬박꼬박 냠냠')
+        self.assertEqual(t({'feed': 2}), '오늘의 냠냠 일지, 수유 2번')              # 적으면 '꼬박꼬박' 안 씀
+        self.assertEqual(t({'sleep': '45분'}), '○○ 일보, 오늘의 하루 소식')          # '45분' 을 45시간으로 읽지 않음
+        self.assertEqual(t({}), '○○ 일보, 오늘의 하루 소식')
+        for r in ({'first': '첫 뒤집기', 'memo': '외할머니 오심', 'feed': 7}, {'feed': 6}, {'photo_moments': ['웃는 얼굴']}):
+            d = N.template_draft(N.build_facts(r, '서아'))
+            text = ' '.join([d['headline'], *d['body'], d['caption']])
+            self.assertIsNone(N.HEALTH_RE.search(text))                              # 센스 있어도 건강 · 추측 말 없음
+            self.assertIsNone(N.GUESS_RE.search(text))

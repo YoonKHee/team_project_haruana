@@ -57,7 +57,9 @@ SYSTEM_PROMPT = f"""당신은 가족끼리만 돌려 보는 아기 신문의 기
 - 본문 문체는 '~했다' 한 가지로만 씁니다 ('~했어요', '~답니다' 섞지 않기).
 - 즐겁다 · 밝다 · 행복하다 같은 감정 말은 '사진 속 모습'에 웃는 얼굴이나 노는 모습이 있을 때만 씁니다.
 - headline 은 15자 안팎의 신문 제목입니다. 명사나 '!'로 끝내고 '~했다'로 끝내지 않습니다. 본문 첫 문장을 그대로 쓰지 않습니다.
-  좋은 예: '하루 여섯 번, 꼬박꼬박 수유' · '{NAME_MARK}, 드디어 첫 뒤집기!' · '비 오는 날의 블록 놀이'
+  좋은 예: '[속보] {NAME_MARK}, 데굴데굴 첫 뒤집기 성공!' · '하루 일곱 번, 꼬박꼬박 냠냠' · '오늘의 블록 공사 현장' · '13시간 쿨쿨, 꿈나라 출장 완료'
+- 센스 있게 씁니다: 신문 꼭지([속보] · [단독] · 현장 취재), 숫자(하루 7번 · 13시간), 흉내말(꼬박꼬박 · 데굴데굴 · 쿨쿨),
+  가족 기록을 인용하는 기자 말투(가족 기록에 따르면 ~라고 한다)를 씁니다. 단, 사실은 기록에 있는 것만 쓰고 외모 평가(예쁘다 · 귀엽다)는 쓰지 않습니다.
 - headline: {HEADLINE_MAX}자 이내 한 줄. body: 문단 수는 기록 끝에 적힌 수까지, 문단마다 1~3문장. caption: 사진 설명 한 줄(20자 안팎)."""
 
 DRAFT_SCHEMA = {
@@ -104,7 +106,7 @@ def photo_moments(details):
 
 def _plain_caption(facts):
     """사진 내용을 모를 때 쓰는 사진 설명"""
-    return f'오늘의 {NAME_MARK}' + (f" ({facts['사진 장수']} 중 한 장)" if facts.get('사진 장수') else '')
+    return f'오늘의 {NAME_MARK}' + (f" ({facts['사진 장수']} 중 엄선한 한 장)" if facts.get('사진 장수') else '')
 
 
 def para_limit(facts):
@@ -173,37 +175,66 @@ def ai_draft(facts):
                         DRAFT_SCHEMA, 'news_draft', tag='AI 초안')
 
 
+# 문장 틀 제목 · 문장 (AI 없이 · 12/25 '센스 있게') — 사실은 기록 그대로, 말투만 신문 기자처럼
+MOMENT_HEADLINES = (('곤히 자는 모습', '쉿! {n}, 꿈나라 출장 중'), ('먹는 모습', '오늘의 먹방 주인공은 {n}'),
+                    ('노는 모습', '{n}의 놀이 현장 취재'), ('웃는 얼굴', '오늘의 미소 담당, {n}'),
+                    ('바깥 나들이 모습', '{n}의 바깥 나들이 동행 취재'), ('품에 안긴 모습', '포근한 품속 현장, {n}'))
+
+
+def _number(text, unit=''):
+    """'13시간' → 13 · '7회' → 7 (unit 을 주면 그 단위 앞 숫자만: '45분' 은 시간이 아님) · 못 읽으면 None"""
+    m = re.search(r'(\d+)\s*' + unit, str(text or ''))
+    return int(m.group(1)) if m else None
+
+
+FEED_MANY = 3     # 수유가 이만큼 이상일 때만 '꼬박꼬박' (reviewer)
+
+
+def _template_headline(facts):
+    first, n = facts.get('첫 순간'), NAME_MARK
+    if first:
+        return f'[속보] {n}, {first}!'      # '첫 이' · '첫 외출' 도 있어 '성공'은 붙이지 않음
+    moments = facts.get('사진 속 모습', '')
+    for word, title in MOMENT_HEADLINES:
+        if word in moments:
+            return title.format(n=n)
+    h = _number(facts.get('수면'), '시간')
+    if h:
+        return f'{h}시간 쿨쿨, 꿈나라 출장 완료'
+    feed = _number(facts.get('수유 횟수'))
+    if feed:
+        return f'하루 {feed}번, 꼬박꼬박 냠냠' if feed >= FEED_MANY else f'오늘의 냠냠 일지, 수유 {feed}번'
+    if facts.get('사진 속 장면'):
+        return f"{facts['사진 속 장면'].split(', ')[0]}에서 전해 온 {n} 소식"
+    return f'{n} 일보, 오늘의 하루 소식'
+
+
 def template_draft(facts):
-    """문장 틀 초안 (AI 없이) — 기록에 있는 칸만 문장으로 이어 붙임"""
+    """문장 틀 초안 (AI 없이) — 기록에 있는 칸만 기자 말투로 이어 붙임"""
     first, memo = facts.get('첫 순간'), facts.get('하루 메모')
     first_memo = facts.get('첫 순간 메모')
-
-    if first:
-        headline = f'{NAME_MARK}, 오늘 {first}!'
-    elif facts.get('사진 속 장면'):
-        headline = f"{facts['사진 속 장면'].split(', ')[0]}에서 보낸 {NAME_MARK}의 하루"
-    else:
-        headline = f'{NAME_MARK}의 평범하고 소중한 하루'
+    n = NAME_MARK
 
     body = []
     if first:
-        body.append(f'오늘 {NAME_MARK}가 {first}에 성공했다.'
-                    + (f' 가족 기록에는 "{first_memo}"라고 남아 있다.' if first_memo else ''))
+        body.append(f"오늘 {n}의 '{first}' 소식이 전해졌다."
+                    + (f' 가족의 기록에 따르면 "{first_memo}"라고 한다.' if first_memo else ''))
     if memo and memo != first_memo:          # 같은 글을 두 번 싣지 않기
-        body.append(f'하루 메모: "{memo}"')
+        body.append(f'하루 메모에는 "{memo}"라고 적혀 있다.')
     sleep, feed = facts.get('수면'), facts.get('수유 횟수')
+    many = ' 꼬박꼬박' if (_number(feed) or 0) >= FEED_MANY else ''
     if sleep and feed:
-        body.append(f'{NAME_MARK}는 오늘 {sleep} 잤고, 수유는 {feed} 했다.')
+        body.append(f'{n}는 오늘 {sleep} 쿨쿨 자고, 수유는 {feed}{many} 챙겼다.')
     elif sleep:
-        body.append(f'{NAME_MARK}는 오늘 {sleep} 잤다.')
+        body.append(f'{n}는 오늘 {sleep} 쿨쿨 잤다.')
     elif feed:
-        body.append(f'{NAME_MARK}는 오늘 수유를 {feed} 했다.')
+        body.append(f'{n}는 오늘 수유를 {feed}{many} 챙겼다.')
     if facts.get('사진 속 모습'):
-        body.append(f"사진에는 {facts['사진 속 모습']}이 담겼다.")
+        body.append(f"현장 사진에는 {facts['사진 속 모습']}이 담겼다.")
     if not body:
-        body.append(f'오늘도 {NAME_MARK}는 하루를 보냈다.')
+        body.append(f'오늘의 {n} 소식을 전한다.')
 
-    return {'headline': headline, 'body': body, 'caption': _plain_caption(facts)}
+    return {'headline': _template_headline(facts), 'body': body, 'caption': _plain_caption(facts)}
 
 
 def make_draft(records, child_name):

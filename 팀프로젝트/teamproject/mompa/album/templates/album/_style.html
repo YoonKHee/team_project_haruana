@@ -1,5 +1,11 @@
 {# album 공통 스타일 — 팀 가이드: CSS는 extra_css 블록 안에 (여러 화면이 같이 쓰므로 조각 하나로 두고 include) #}
+{% load static %}
 <style>
+/* 신문 글꼴 (12/28 C안: 제목 명조 + 본문 고운바탕) · 우리 서버 파일 · 한글 2,350자만 남긴 서브셋 · OFL (static/album/fonts/OFL-*.txt) */
+@font-face { font-family: 'Paper Title'; font-weight: 600 900; font-display: swap; src: url("{% static 'album/fonts/NotoSerifKR-ExtraBold-sub.woff2' %}") format('woff2'); }
+@font-face { font-family: 'Paper Body'; font-weight: 400; font-display: swap; src: url("{% static 'album/fonts/GowunBatang-Regular-sub.woff2' %}") format('woff2'); }
+@font-face { font-family: 'Paper Body'; font-weight: 700; font-display: swap; src: url("{% static 'album/fonts/GowunBatang-Bold-sub.woff2' %}") format('woff2'); }
+
 /* ─────────────────────────────────────────────
    앨범 화면 공통 CSS (B안: 스크랩북 느낌 + 가이드 색)
    - 그림자는 약하게, 애니메이션 없음
@@ -1357,6 +1363,14 @@
    A06 오늘의 신문 — 종이 신문 느낌 (굵은 선 · 칸 나눔), 색은 가이드 초록
    ───────────────────────────────────────────── */
 .album-news { gap: 10px; }
+/* 신문 글꼴: 신문 이름 · 헤드라인 · 본문 · 사진 설명만 (숫자 칸 · 띠 · 버튼은 Pretendard 그대로) · 없는 글자는 Pretendard 로 */
+.paper {
+  --paper-title: 'Paper Title', 'Pretendard', serif;
+  --paper-body: 'Paper Body', 'Pretendard', serif;
+}
+.paper .masthead h2, .paper .headline, .paper .edit-headline { font-family: var(--paper-title); }
+.paper .lead-text p, .paper .edit-body, .paper .lead-photo figcaption { font-family: var(--paper-body); }
+.paper .lead-text p { font-size: 16px; }     /* 고운바탕은 같은 크기에서 조금 작아 보여서 +1px */
 
 /* ⑧ 지난 신문 · 모아보기 줄 */
 .news-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; font-size: 15px; }

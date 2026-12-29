@@ -1,7 +1,7 @@
 # mompa(맘빠) — 윤건희 개발 공간 (Claude Code)
 
 새 대화는 먼저 `docs/claude/00_최신기준_먼저읽기_1218.md` → `docs/claude/작업현황_1218.md` 순서로 읽기.
-메모끼리 다르면 00_최신기준 → 날짜가 최근인 메모 순서로 따르기. 실제 코드는 저장소 맨 바깥 `mompa_merged/`(팀 통합본 · 12/28~)가 기준 (이소윤 님 코드 바탕 + community · record · album · allergy, 설정 `mompa/settings.py`, requirements는 Django 5.2.18 · 6.1.2에서도 테스트 통과). 통합 때 바꾼 줄은 `mompa_merged/통합_임시_메모_1228.md`. 예전 `팀프로젝트/teamproject/mompa/`는 기록으로만 두고 고치지 않기.
+메모끼리 다르면 00_최신기준 → 날짜가 최근인 메모 순서로 따르기. 실제 코드는 저장소의 `팀프로젝트/teamproject/mompa/`가 기준 (혼자 작업하던 판 · 팀 공통 구조: 설정 `mompa/settings.py`, Django 6.1.2). 저장소 맨 바깥 `mompa_merged/`(팀원 코드와 합쳐 본 임시 통합본 · 12/28)는 참고용 — 합친 뒤 한 알레르기 DB 연결은 혼자 판으로 옮김 (12/29). 팀 합치기는 팀 GitHub(teammompa)에서 소윤 님 main + 각자 브랜치로.
 
 ## 나는 누구
 - 윤건희, 팀장. 서비스 이름 "하루안아" → mompa(맘빠) (같은 프로젝트, 새로 쓰는 건 모두 mompa)

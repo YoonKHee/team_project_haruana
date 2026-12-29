@@ -9,7 +9,7 @@
     {% for f in excluded %}
       <li class="ex-card is-{{ f.reason }}">
         <strong>{{ f.name }}</strong>
-        <span>{{ f.reason_name }} · {{ f.detail }}</span>
+        <span>{{ f.reason_name }}{% if f.detail %} · {{ f.detail }}{% endif %}</span>
         <small>{{ f.start|date:"m.d" }}부터</small>
       </li>
     {% endfor %}

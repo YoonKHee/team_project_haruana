@@ -107,7 +107,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const mark = /^[<>]/.test(raw) ? raw[0] : '';
       let v = parseFloat(raw.slice(mark.length));
       if (mark === '<') v = Math.max(v - 1e-9, 0);
-      if (!Number.isNaN(v) && v >= 0 && !select.dataset.manual) {
+      const isTotal = /^(total|총|t)?ige$/i.test(row.querySelector('.rs-name').value.replace(/[\s\-_()]/g, ''));   // Total IgE 는 Class 없음
+      if (!Number.isNaN(v) && v >= 0 && !select.dataset.manual && !isTotal) {
         select.value = toClass(v);
         paint(select);
       }
@@ -199,7 +200,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <!-- ② 가린 사본 (누르면 크게 · 직접 입력한 검사는 없음) -->
       {% if result.ocr and result.masked %}
       <a href="#masked-view" class="rs-masked" aria-label="가린 사본 크게 보기">
-        <img src="data:image/jpeg;base64,{{ result.masked }}" alt="개인정보를 가린 결과지 사본" class="masked-photo">
+        <img src="{{ result.masked }}" alt="개인정보를 가린 결과지 사본" class="masked-photo">
         <small>가린 사본만 보여 줘요 · 누르면 크게 보고 결과지와 비교할 수 있어요</small>
       </a>
       {% elif not result.manual %}
@@ -244,6 +245,11 @@ document.addEventListener('DOMContentLoaded', () => {
           <h3>{% if result.manual %}입력한 결과{% else %}읽은 결과{% endif %} <b>{{ items|length }}</b></h3>
           <small>숫자를 누르면 고칠 수 있어요 · 수치를 고치면 Class도 바뀌어요</small>
         </div>
+        {% if result.db and result.ocr %}
+          {# 12/28: 글자 읽기는 날짜를 읽지 않아요 → 올린 날로 넣어 두고 결과지 날짜로 고쳐요 #}
+          <label class="rs-day">검사 날짜 <input type="date" name="day" value="{{ result.day|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required>
+            <small>결과지에 적힌 검사일로 맞춰 주세요</small></label>
+        {% endif %}
         <table class="rs-table">
           <thead>
             <tr><th scope="col">재료</th><th scope="col">수치 <small>kU/L</small></th><th scope="col">Class</th></tr>
@@ -277,7 +283,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 </td>
                 <td>
                   <select name="klass" class="rs-class c{{ it.klass }}" aria-label="{{ it.name }} Class">
-                    {% if it.klass == '' or it.klass is None %}<option value="" selected>?</option>{% endif %}
+                    {% if it.total %}<option value="" selected>—</option>   {# Total IgE 는 Class 없음 (12/28) #}
+                    {% elif it.klass == '' or it.klass is None %}<option value="" selected>?</option>{% endif %}
                     {% for c in class_numbers %}<option value="{{ c }}"{% if c == it.klass %} selected{% endif %}>{{ c }}</option>{% endfor %}
                   </select>
                   <small class="rs-manual" hidden>직접 바꿈</small>
@@ -328,7 +335,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="modal-box masked-box">
       <h3 id="masked-title">가린 사본</h3>
       {% if result.ocr and result.masked %}
-      <div class="masked-photo-big"><img src="data:image/jpeg;base64,{{ result.masked }}" alt="개인정보를 가린 결과지 사본 (크게)"></div>
+      <div class="masked-photo-big"><img src="{{ result.masked }}" alt="개인정보를 가린 결과지 사본 (크게)"></div>
       <p class="modal-hint">이름 · 생년월일 · 등록번호 줄을 자동으로 가렸어요. 덜 가려진 곳이 있으면 저장하지 말고 다시 찍어 주세요. 원본은 저장하지 않아요.</p>
       {% else %}
       <span class="masked-sample is-big" aria-hidden="true">

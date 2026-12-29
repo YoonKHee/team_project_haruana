@@ -17,7 +17,6 @@
     로그인 · 아이가 붙으면 setUp 에서 회원 · 아이를 만들고 self.client.force_login(member)
 """
 import importlib.util
-import time
 import uuid
 from unittest import mock, skipUnless
 
@@ -26,7 +25,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from . import ocr_reader, views
+from . import access, ocr_reader, views
 
 
 # ── 가짜 OCR · 가짜 스레드 ───────────────────────────
@@ -66,6 +65,21 @@ class FakeThread:
         while cls.made:
             t = cls.made.pop(0)
             t.target(*t.args)
+
+
+def login_parent(client, email='up@example.com'):
+    """부모 회원 + 아이 1명을 만들고 이 브라우저(client)를 로그인 상태로 (12/28 · 올리기는 부모만)"""
+    from datetime import date
+    from django.contrib.auth.hashers import make_password
+    from child.models import Child
+    from member.models import Member
+    me = Member.objects.create(email=email, password=make_password('x'), nickname=email.split('@')[0],
+                               signup_type='mother')
+    child = Child.objects.create(member=me, name='하루', birth_date=date(2026, 9, 16), gender='female')
+    session = client.session
+    session['session_id'] = str(me.member_id)
+    session.save()
+    return me, child
 
 
 def png(name='sheet.png'):
@@ -110,6 +124,7 @@ class UploadFlowTests(TestCase):
     def setUp(self):
         cache.clear()
         FakeThread.made.clear()
+        self.me, self.child = login_parent(self.client)
 
     def upload(self, *files):
         res = self.client.post(reverse('allergy:upload'), {'files': list(files) or [png()]})
@@ -158,10 +173,12 @@ class UploadFlowTests(TestCase):
 
     @mock.patch.object(views.ocr_reader, 'read_sheet', fake_read_ok)
     def test_stuck_job_becomes_failed(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import AllergyTest
         pid = self.upload()
-        job = cache.get(views.job_key(pid))
-        job['started'] = time.time() - views.OCR_STUCK_SECONDS - 1   # 5분 넘게 '읽는 중'
-        cache.set(views.job_key(pid), job)
+        AllergyTest.objects.filter(public_id=pid).update(          # 5분 넘게 '읽는 중'
+            created_at=timezone.now() - timedelta(seconds=views.OCR_STUCK_SECONDS + 1))
         self.assertEqual(self.status(pid)['status'], 'failed')
 
     @mock.patch.object(views.ocr_reader, 'read_sheet', fake_read_ok)
@@ -170,7 +187,7 @@ class UploadFlowTests(TestCase):
         files = FakeThread.made[0].args[1]
         FakeThread.run_all()
         self.assertTrue(all(f.closed for f in files))           # 원본(메모리 복사본)은 읽은 뒤 버림
-        self.assertNotIn('files', cache.get(views.job_key(pid)))
+        self.assertEqual(set(cache.get(views.job_key(pid))), {'step', 'pages'})   # 캐시엔 단계 · 쪽 수만
 
     def test_example_result_still_opens(self):
         res = self.client.get(reverse('allergy:result', args=[views.EXAMPLE_RESULT_ID]))
@@ -185,6 +202,7 @@ class OwnerTests(TestCase):
     def setUp(self):
         cache.clear()
         FakeThread.made.clear()
+        login_parent(self.client)
 
     def test_other_browser_gets_404(self):
         res = self.client.post(reverse('allergy:upload'), {'files': [png()]})
@@ -193,6 +211,8 @@ class OwnerTests(TestCase):
         other = Client()                                          # 번호만 아는 다른 브라우저
         self.assertEqual(other.get(reverse('allergy:result', args=[pid])).status_code, 404)
         self.assertEqual(other.get(reverse('allergy:result_status', args=[pid])).status_code, 404)
+        login_parent(other, 'other@example.com')                  # 로그인한 다른 부모도
+        self.assertEqual(other.get(reverse('allergy:result', args=[pid])).status_code, 404)
         self.assertEqual(self.client.get(reverse('allergy:result', args=[pid])).status_code, 200)
 
     def test_unknown_id_404(self):
@@ -388,7 +408,442 @@ class PdfTests(TestCase):
     @mock.patch.object(views.ocr_reader, 'read_sheet', fake_read_ok)
     def test_pdf_upload_goes_to_reading(self):
         cache.clear(); FakeThread.made.clear()
+        login_parent(self.client)
         res = self.client.post(reverse('allergy:upload'), {'files': [self.pdf(2)]})
         self.assertEqual(res.status_code, 302)                                 # 이제 PDF 도 읽기 시작
-        job = cache.get(views.job_key(res['Location'].rstrip('/').split('/')[-1]))
-        self.assertEqual(job['pages'], 2)                                      # 쪽 수로 기다림 안내
+        pid = res['Location'].rstrip('/').split('/')[-1]
+        self.assertEqual(views.job_info(pid)['pages'], 2)                      # 쪽 수로 기다림 안내
+        from .models import AllergyTest
+        self.assertEqual(AllergyTest.objects.get(public_id=pid).source, 'pdf')
+
+
+# ─────────────────────────────────────────────
+# 12/28 DB 연결 ①: 부모만 · 홈 · 쉬는 재료 · 검사 / 반응 목록 · 진료 요약 · 시연 명령
+# ─────────────────────────────────────────────
+class DbScreenTests(TestCase):
+    fixtures = ['allergy_seed']
+
+    def setUp(self):
+        from datetime import date
+        from django.contrib.auth.hashers import make_password
+        from child.models import Child
+        from member.models import Member
+        self.me = Member.objects.create(email='p@example.com', password=make_password('x'), nickname='하루엄마',
+                                        signup_type='mother')
+        self.other = Member.objects.create(email='o@example.com', password=make_password('x'), nickname='남',
+                                           signup_type='mother')
+        self.child = Child.objects.create(member=self.me, name='하루', birth_date=date(2026, 9, 16), gender='female')
+        self.other_child = Child.objects.create(member=self.other, name='남의아이', birth_date=date(2026, 1, 1),
+                                                gender='male')
+        session = self.client.session
+        session['session_id'] = str(self.me.member_id)
+        session.save()
+
+    def demo(self):
+        from django.core.management import call_command
+        call_command('allergy_demo', email='p@example.com', stdout=open(__import__('os').devnull, 'w'))
+
+    def test_login_needed(self):
+        c = Client()
+        for name in ('home', 'tests', 'reactions', 'excluded', 'clinic'):
+            res = c.get(reverse(f'allergy:{name}'))
+            self.assertEqual(res.status_code, 302, name)
+            self.assertIn(access.login_url(), res['Location'])
+
+    def test_other_child_404(self):
+        res = self.client.get(reverse('allergy:home'), {'child_id': self.other_child.child_id})
+        self.assertEqual(res.status_code, 404)
+
+    def test_no_child_goes_to_register(self):
+        session = self.client.session
+        session['session_id'] = str(self.other.member_id)
+        session.save()
+        self.other_child.delete()
+        res = self.client.get(reverse('allergy:home'))
+        self.assertRedirects(res, access.child_register_url(), fetch_redirect_response=False)
+
+    def test_empty_screens(self):
+        res = self.client.get(reverse('allergy:home'))
+        self.assertContains(res, '아직 저장된 검사가 없어요')
+        self.assertContains(res, '아직 반응 기록이 없어요')
+        self.assertContains(self.client.get(reverse('allergy:tests')), '아직 올린 검사가 없어요')
+        self.assertEqual(self.client.get(reverse('allergy:reactions')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('allergy:clinic')).status_code, 200)
+
+    def test_add_excluded_once(self):
+        from .models import ExcludedFood
+        for _ in range(2):
+            self.client.post(reverse('allergy:home'), {'name': '달걀', 'reason': 'etc', 'start_date': '2026-12-01'})
+        rows = ExcludedFood.objects.filter(child=self.child)
+        self.assertEqual(rows.count(), 1)                        # 같은 이름은 한 번만
+        self.assertEqual(rows[0].allergen.name_ko, '알류')       # 다른 이름(달걀)으로 사전 연결
+        self.assertEqual(rows[0].created_by, self.me)
+
+    def test_excluded_end_again_delete(self):
+        from .models import ExcludedFood
+        self.client.post(reverse('allergy:home'), {'name': '땅콩', 'reason': 'etc', 'start_date': '2026-12-01'})
+        f = ExcludedFood.objects.get(child=self.child)
+        url = reverse('allergy:excluded')
+        self.client.post(url, {'action': 'end', 'id': f.public_id})
+        f.refresh_from_db()
+        self.assertIsNotNone(f.end_date)
+        self.client.post(url, {'action': 'again', 'id': f.public_id})
+        self.assertEqual(ExcludedFood.objects.filter(child=self.child, end_date__isnull=True).count(), 1)
+        self.client.post(url, {'action': 'delete', 'id': f.public_id})
+        self.assertFalse(ExcludedFood.objects.filter(pk=f.pk).exists())
+        self.assertEqual(self.client.post(url, {'action': 'delete', 'id': 'not-a-uuid'}).status_code, 302)
+
+    def test_other_parent_cannot_touch(self):
+        from .models import ExcludedFood
+        f = ExcludedFood.objects.create(child=self.other_child, name='우유', reason='etc', start_date='2026-12-01')
+        self.client.post(reverse('allergy:excluded'), {'action': 'delete', 'id': f.public_id})
+        self.assertTrue(ExcludedFood.objects.filter(pk=f.pk).exists())
+
+    def test_demo_and_lists(self):
+        from .models import AllergyTest, Reaction
+        self.demo()
+        res = self.client.get(reverse('allergy:home'))
+        self.assertContains(res, '양성 2개')                    # 최근 검사: 달걀흰자 Class 3 · 땅콩 Class 3
+        self.assertContains(res, '땅콩버터 빵')
+        res = self.client.get(reverse('allergy:tests'))
+        self.assertContains(res, '검사 2건')
+        self.assertContains(res, '&lt;0.35')
+        self.assertContains(self.client.get(reverse('allergy:reactions')), '반응 4건')
+        self.assertContains(self.client.get(reverse('allergy:reactions'), {'food': '땅콩'}), '땅콩 반응 2건')
+        self.assertContains(self.client.get(reverse('allergy:clinic'), {'period': 'all'}), '하루')
+        # 지우기 → 휴지통 (목록에서 빠짐 · 줄은 남음)
+        t = AllergyTest.objects.filter(child=self.child).first()
+        self.client.post(reverse('allergy:tests'), {'delete': t.public_id})
+        t.refresh_from_db()
+        self.assertIsNotNone(t.deleted_at)
+        self.assertContains(self.client.get(reverse('allergy:tests')), '검사 1건')
+        r = Reaction.objects.filter(child=self.child).first()
+        self.client.post(reverse('allergy:reactions'), {'delete': r.public_id})
+        self.assertContains(self.client.get(reverse('allergy:reactions')), '반응 3건')
+
+    def test_demo_refuses_twice(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        self.demo()
+        with self.assertRaises(CommandError):
+            self.demo()
+        call_command('allergy_demo', email='p@example.com', reset=True, stdout=open(__import__('os').devnull, 'w'))
+
+
+# 12/28 DB 연결 ②: 반응 기록 저장 · 사진(EXIF 지운 사본 · 부모만) · 쉬는 재료 근거 연결
+class ReactionSaveTests(DbScreenTests):
+    def setUp(self):
+        import shutil, tempfile
+        from django.test import override_settings
+        super().setUp()
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, True)
+        over = override_settings(MEDIA_ROOT=self.media)
+        over.enable()
+        self.addCleanup(over.disable)
+
+    def post(self, **extra):
+        data = {'food': '땅콩', 'ate_at': '2026-12-20T10:00', 'occurred_at': '2026-12-20T10:30',
+                'symptom': ['rash'], 'memo': '입 주변'}
+        data.update(extra)
+        return self.client.post(reverse('allergy:reaction'), data)
+
+    def jpeg_with_gps(self):
+        import io
+        from PIL import Image
+        im = Image.new('RGB', (2400, 1200), (200, 120, 120))
+        exif = Image.Exif()
+        from PIL.TiffImagePlugin import IFDRational
+        exif[0x8825] = {1: 'N', 2: (IFDRational(37), IFDRational(30), IFDRational(0))}   # GPS 위도
+        exif[0x0110] = 'PhoneModel'
+        out = io.BytesIO()
+        im.save(out, 'JPEG', exif=exif)
+        return SimpleUploadedFile('rash.jpg', out.getvalue(), content_type='image/jpeg')
+
+    def test_save_and_ask_links_source(self):
+        from .models import ExcludedFood, Reaction
+        res = self.post(is_new='1')
+        self.assertTrue(res['Location'].endswith('#add-ask'))
+        r = Reaction.objects.get(child=self.child)
+        self.assertEqual((r.food_name, r.allergen.name_ko, r.is_new_food, r.created_by), ('땅콩', '땅콩', True, self.me))
+        self.assertEqual([s.code for s in r.symptoms.all()], ['rash'])
+        saved = self.client.session['allergy_saved']
+        self.assertEqual(saved['source'], str(r.public_id))
+        self.assertContains(self.client.get(reverse('allergy:home')), 'name="ask_source"')
+        self.client.post(reverse('allergy:home'), {'ask_name': '땅콩', 'ask_reason': 'reaction', 'ask_source': saved['source']})
+        f = ExcludedFood.objects.get(child=self.child)
+        self.assertEqual((f.source_reaction, str(f.start_date), f.reason), (r, '2026-12-20', 'reaction'))
+        # 다음에 B05 를 열면 전에 적은 재료 칩
+        self.assertContains(self.client.get(reverse('allergy:reaction')), 'value="땅콩"')
+
+    def test_many_foods_no_allergen_guess(self):
+        from .models import Reaction
+        self.post(food='땅콩버터 빵', pick=['밀'])
+        r = Reaction.objects.get(child=self.child)
+        self.assertEqual((r.food_name, r.allergen), ('땅콩버터 빵, 밀', None))
+
+    def test_errors_not_saved(self):
+        from .models import Reaction
+        res = self.post(food='가' * 31)
+        self.assertContains(res, '30자까지')
+        res = self.post(symptom=[])
+        self.assertContains(res, '증상을 하나 이상')
+        self.assertFalse(Reaction.objects.exists())
+
+    def test_emergency_shown_before_save(self):
+        from .models import Reaction
+        res = self.post(symptom=['breath'])
+        self.assertEqual(res.status_code, 200)               # JS 없이 → 저장 전에 119 안내
+        self.assertFalse(Reaction.objects.exists())
+        self.post(symptom=['breath'], seen_em='1')
+        self.assertTrue(Reaction.objects.exists())
+
+    def test_photo_exif_removed_and_parent_only(self):
+        from PIL import Image
+        from .models import Reaction
+        self.post(photo=self.jpeg_with_gps())
+        r = Reaction.objects.get(child=self.child)
+        with Image.open(self.jpeg_with_gps()) as src:
+            self.assertTrue(src.getexif().get_ifd(0x8825))   # 올린 사진에는 GPS 가 있었음
+        with Image.open(r.photo.path) as im:
+            self.assertEqual(len(im.getexif()), 0)           # GPS · 기기 정보 없음
+            self.assertEqual(max(im.size), 1600)
+        url = reverse('allergy:reaction_photo', args=[r.public_id])
+        self.assertContains(self.client.get(reverse('allergy:reactions')), url)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(Client().get(url).status_code, 404)    # 로그인 안 함
+        session = self.client.session
+        session['session_id'] = str(self.other.member_id)
+        session.save()
+        self.assertEqual(self.client.get(url).status_code, 404)  # 다른 부모
+
+    def test_broken_photo(self):
+        from .models import Reaction
+        res = self.post(photo=SimpleUploadedFile('x.jpg', b'not an image', content_type='image/jpeg'))
+        self.assertContains(res, '사진을 열 수 없어요')
+        self.assertFalse(Reaction.objects.exists())
+
+
+# 12/28 DB 연결 ③: 직접 입력(B04) → 확인(B03) → 저장 · 빠진 재료 추가 · 부모만
+class ManualSaveTests(DbScreenTests):
+    def new_test(self, **extra):
+        data = {'kind': 'blood', 'day': '2026-12-01', 'name': ['달걀', '밀', ''], 'value': ['5.12', '<0.35', ''],
+                'klass': ['', '', '']}
+        data.update(extra)
+        return self.client.post(reverse('allergy:manual'), data)
+
+    def test_new_then_check_then_done(self):
+        from .models import AllergyTest, ExcludedFood
+        res = self.new_test()
+        t = AllergyTest.objects.get(child=self.child)
+        self.assertRedirects(res, reverse('allergy:result', args=[t.public_id]), fetch_redirect_response=False)
+        self.assertEqual((t.source, t.status, t.kind, str(t.test_date)), ('manual', 'check', '혈액 검사', '2026-12-01'))
+        rows = {r.item_name: r for r in t.results.all()}
+        self.assertEqual((rows['달걀'].klass, rows['달걀'].allergen.name_ko), (3, '알류'))
+        self.assertEqual((rows['밀'].value_mark, str(rows['밀'].value), rows['밀'].klass), ('<', '0.35', 0))
+        # 확인 전에는 목록 · 홈에 안 나옴
+        self.assertContains(self.client.get(reverse('allergy:tests')), '아직 올린 검사가 없어요')
+        page = self.client.get(reverse('allergy:result', args=[t.public_id]))
+        self.assertContains(page, '입력한 결과 확인')
+        self.assertContains(page, 'value="&lt;0.35"')
+        # B03 저장 (부모가 달걀 수치를 고침)
+        res = self.client.post(reverse('allergy:result', args=[t.public_id]),
+                               {'name': ['달걀', '밀'], 'value': ['6.0', '<0.35'], 'klass': ['', ''], 'manual': ['0', '1']})
+        self.assertTrue(res['Location'].endswith('#add-ask'))
+        t.refresh_from_db()
+        self.assertEqual(t.status, 'done')
+        self.assertEqual(str(t.results.get(item_name='달걀').value), '6.00')
+        saved = self.client.session['allergy_saved']
+        self.assertEqual((saved['ask'], saved['source']), (['달걀'], str(t.public_id)))
+        self.client.post(reverse('allergy:home'), {'ask_name': '달걀', 'ask_reason': 'test', 'ask_source': saved['source']})
+        f = ExcludedFood.objects.get(child=self.child)
+        self.assertEqual((f.source_test, str(f.start_date), f.reason), (t, '2026-12-01', 'test'))
+        self.assertContains(self.client.get(reverse('allergy:tests')), '검사 1건')
+
+    def test_add_missing_rows(self):
+        from .models import AllergyTest
+        self.new_test()
+        t = AllergyTest.objects.get(child=self.child)
+        url = reverse('allergy:manual') + f'?to={t.public_id}'
+        res = self.client.post(url, {'name': ['밀'], 'value': ['1.0'], 'klass': ['']})
+        self.assertContains(res, '이미 결과에 있는 재료예요')
+        self.client.post(url, {'name': ['땅콩'], 'value': [''], 'klass': ['2']})
+        self.assertEqual(t.results.get(item_name='땅콩').klass, 2)
+        self.assertEqual(AllergyTest.objects.count(), 1)
+
+    def test_errors_and_future_day(self):
+        from .models import AllergyTest
+        self.assertContains(self.new_test(day='2099-01-01'), '오늘이나 지난 날')
+        self.assertContains(self.new_test(name=['달걀'], value=['abc'], klass=['']), '수치는 0 이상 숫자로')
+        self.assertFalse(AllergyTest.objects.exists())
+
+    def test_other_parent_cannot_open(self):
+        from .models import AllergyTest
+        self.new_test()
+        t = AllergyTest.objects.get(child=self.child)
+        session = self.client.session
+        session['session_id'] = str(self.other.member_id)
+        session.save()
+        self.assertEqual(self.client.get(reverse('allergy:result', args=[t.public_id])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('allergy:manual') + f'?to={t.public_id}').status_code, 404)
+        self.client.post(reverse('allergy:result', args=[t.public_id]), {'name': ['x'], 'value': ['1'], 'klass': ['']})
+        t.refresh_from_db()
+        self.assertEqual(t.status, 'check')
+
+
+# 12/28 DB 연결 ④: 사진 올리기 → 뒤에서 읽기(DB) → 확인 · 날짜 고치기 · 저장 · 가린 사본은 부모만
+def tiny_jpeg_b64():
+    import base64, io
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new('RGB', (40, 60), (240, 240, 240)).save(out, 'JPEG')
+    return base64.b64encode(out.getvalue()).decode()
+
+
+def fake_read_with_mask(files, on_step=None):
+    res = fake_read_ok(files, on_step)
+    res['masked_jpeg_b64'] = tiny_jpeg_b64()
+    res['items'].append({'name': 'Total IgE', 'value': '120', 'klass': 6, 'unsure': False, 'reason': ''})
+    return res
+
+
+@mock.patch.object(views.threading, 'Thread', FakeThread)
+@mock.patch.object(views.ocr_reader, 'available', lambda: True)
+@mock.patch.object(views.ocr_reader, 'read_sheet', fake_read_with_mask)
+class OcrDbTests(TestCase):
+    def setUp(self):
+        import shutil, tempfile
+        from django.test import override_settings
+        cache.clear()
+        FakeThread.made.clear()
+        self.me, self.child = login_parent(self.client)
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, True)
+        over = override_settings(MEDIA_ROOT=self.media)
+        over.enable()
+        self.addCleanup(over.disable)
+
+    def upload(self):
+        res = self.client.post(reverse('allergy:upload'), {'files': [png()]})
+        return res['Location'].rstrip('/').split('/')[-1]
+
+    def test_login_needed(self):
+        res = Client().post(reverse('allergy:upload'), {'files': [png()]})
+        self.assertIn(access.login_url(), res['Location'])
+
+    def test_read_check_save(self):
+        from .models import AllergyTest
+        pid = self.upload()
+        t = AllergyTest.objects.get(public_id=pid)
+        self.assertEqual((t.status, t.source, t.created_by), ('reading', 'photo', self.me))
+        FakeThread.run_all()
+        t.refresh_from_db()
+        self.assertEqual(t.status, 'check')
+        self.assertTrue(t.masked_file)
+        self.assertEqual(t.results.get(item_name='밀').needs_check, True)
+        self.assertIsNone(t.results.get(item_name='Total IgE').klass)     # 읽을 때부터 Class 없음
+        page = self.client.get(reverse('allergy:result', args=[pid]))
+        masked = reverse('allergy:result_masked', args=[pid])
+        self.assertContains(page, f'src="{masked}"')
+        self.assertContains(page, 'name="day"')
+        self.assertEqual(self.client.get(masked).status_code, 200)
+        self.assertEqual(Client().get(masked).status_code, 404)
+        # 확인 전에는 목록에 없음
+        self.assertContains(self.client.get(reverse('allergy:tests')), '아직 올린 검사가 없어요')
+        # 저장: 날짜를 결과지 날짜로 · 달걀흰자 수치 고침 · orig 를 꾸며 보내도 DB 와 비교
+        res = self.client.post(reverse('allergy:result', args=[pid]), {
+            'day': '2026-11-20',
+            'name': ['달걀흰자', '밀', 'Total IgE'], 'value': ['6.0', '0.32', '120'], 'klass': ['', '', ''],
+            'orig': ['달걀흰자|6|3', '밀|0.32|0', 'Total IgE|120|'], 'unsure': [], 'reason': ['', '', '']})
+        self.assertTrue(res['Location'].endswith('#add-ask'))
+        t.refresh_from_db()
+        self.assertEqual((t.status, str(t.test_date)), ('done', '2026-11-20'))
+        egg, wheat, ige = (t.results.get(item_name=n) for n in ('달걀흰자', '밀', 'Total IgE'))
+        self.assertTrue(egg.edited)                         # DB 의 처음 값(5.12)과 다름
+        self.assertFalse(wheat.edited)
+        self.assertFalse(wheat.needs_check)                 # 부모가 '다시 봐 주세요' 를 풂
+        self.assertIsNone(ige.klass)                        # Total IgE 는 Class 없음
+        self.assertEqual(self.client.session['allergy_saved']['ask'], ['달걀흰자'])   # Total IgE 는 안 물어봄
+        self.assertContains(self.client.get(reverse('allergy:tests')), '검사 1건')
+
+    def test_future_day_refused(self):
+        from .models import AllergyTest
+        pid = self.upload()
+        FakeThread.run_all()
+        res = self.client.post(reverse('allergy:result', args=[pid]), {
+            'day': '2099-01-01', 'name': ['달걀흰자'], 'value': ['5.12'], 'klass': [''], 'orig': [''], 'reason': ['']})
+        self.assertContains(res, '오늘이나 지난 날')
+        self.assertEqual(AllergyTest.objects.get(public_id=pid).status, 'check')
+
+    def test_failed_reason_saved(self):
+        from .models import AllergyTest
+        pid = self.upload()
+        with mock.patch.object(views.ocr_reader, 'read_sheet', fake_read_fail):
+            FakeThread.run_all()
+        t = AllergyTest.objects.get(public_id=pid)
+        self.assertEqual((t.status, t.fail_reason), ('failed', '사진이 흐려요. 다시 찍어 주세요.'))
+        self.assertContains(self.client.get(reverse('allergy:result', args=[pid])), '사진이 흐려요')
+
+    def test_add_missing_row_to_read_test(self):
+        from .models import AllergyTest
+        pid = self.upload()
+        FakeThread.run_all()
+        self.client.post(reverse('allergy:manual') + f'?to={pid}', {'name': ['땅콩'], 'value': ['4'], 'klass': ['']})
+        self.assertEqual(AllergyTest.objects.get(public_id=pid).results.get(item_name='땅콩').klass, 3)
+
+
+# 12/28 커밋 전 점검(reviewer)에서 나온 것
+class ReviewFixTests(ManualSaveTests):
+    def test_too_big_value_refused(self):
+        from .models import AllergyTest
+        self.assertContains(self.new_test(name=['달걀'], value=['100000'], klass=['']), '수치는 0 이상 숫자로')
+        self.assertFalse(AllergyTest.objects.exists())
+
+    def test_ocr_too_big_value_left_blank(self):
+        row = views.result_fields({'name': '달걀', 'value': '123456', 'klass': 6, 'reason': ''})
+        self.assertEqual((row['value'], row['needs_check']), (None, True))
+
+    def test_saved_test_child_becomes_selected(self):
+        from datetime import date
+        from child.models import Child
+        from .models import AllergyTest, ExcludedFood
+        self.new_test()                                           # 첫째(하루)의 검사
+        t = AllergyTest.objects.get(child=self.child)
+        second = Child.objects.create(member=self.me, name='둘째', birth_date=date(2026, 10, 1), gender='male')
+        session = self.client.session
+        session['selected_child_id'] = second.child_id            # 그사이 둘째를 고름
+        session.save()
+        self.client.post(reverse('allergy:result', args=[t.public_id]),
+                         {'name': ['달걀', '밀'], 'value': ['5.12', '<0.35'], 'klass': ['', ''], 'manual': ['0', '1']})
+        saved = self.client.session['allergy_saved']
+        self.client.post(reverse('allergy:home'), {'ask_name': '달걀', 'ask_reason': 'test', 'ask_source': saved['source']})
+        f = ExcludedFood.objects.get()
+        self.assertEqual((f.child, f.source_test, f.detail), (self.child, t, 'Class 3'))   # 둘째가 아니라 검사의 아이
+
+    @mock.patch.object(views.threading, 'Thread', FakeThread)
+    @mock.patch.object(views.ocr_reader, 'available', lambda: True)
+    def test_add_rows_to_reading_test_404(self):
+        cache.clear(); FakeThread.made.clear()
+        res = self.client.post(reverse('allergy:upload'), {'files': [png()]})
+        pid = res['Location'].rstrip('/').split('/')[-1]
+        self.assertEqual(self.client.get(reverse('allergy:manual') + f'?to={pid}').status_code, 404)
+        FakeThread.made.clear()
+
+
+class DevLoginTests(TestCase):
+    """혼자 판 전용 시연 계정 들어가기 (12/29 · DEBUG 일 때만 · 팀 저장소에 합칠 때 지움)"""
+
+    def test_off_without_debug(self):
+        self.assertEqual(self.client.get(reverse('allergy:dev_login')).status_code, 404)
+
+    def test_login_and_child_once(self):
+        from django.test import override_settings
+        from child.models import Child
+        with override_settings(DEBUG=True):
+            self.assertRedirects(self.client.get(reverse('allergy:dev_login')), reverse('allergy:home'))
+            self.client.get(reverse('allergy:dev_login'))                       # 두 번 들어가도 아이는 한 명
+        self.assertEqual(Child.objects.filter(member__email=access.DEV_EMAIL).count(), 1)
+        self.assertEqual(self.client.get(reverse('allergy:home')).status_code, 200)
+
+    def test_login_url_falls_back(self):
+        self.assertEqual(access.login_url(), reverse('allergy:dev_login'))     # 혼자 판엔 member 주소가 없음

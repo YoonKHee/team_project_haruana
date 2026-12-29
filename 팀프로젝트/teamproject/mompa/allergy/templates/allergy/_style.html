@@ -431,6 +431,9 @@
 .rs-table-head h3 { margin: 0; font-family: var(--font-title); font-weight: 800; font-size: 19px; }
 .rs-table-head h3 b { color: var(--deep-green); }
 .rs-table-head small { font-size: 14px; color: var(--gray-green); }
+.rs-day { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; font-size: 15px; font-weight: 700; }   /* 12/28 검사 날짜 */
+.rs-day input { height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-weight: 400; }
+.rs-day small { font-size: 14px; font-weight: 400; color: var(--gray-green); }
 .rs-table { width: 100%; border-collapse: collapse; }
 .rs-table th { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: center; font-size: 14px; font-weight: 600; color: var(--gray-green); }
 .rs-table th:nth-child(3), .rs-table td:nth-child(3) { width: 96px; text-align: center; }
@@ -749,6 +752,7 @@
 .ls-body { padding: 14px 16px; background: #FAFBF8; border-top: 1px solid var(--line); }
 .ls-res { background: var(--white); }
 .ls-del { display: inline-block; margin-top: 10px; font-size: 14px; color: var(--gray-green) !important; text-decoration: underline; }
+button.ls-del { padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; }   /* 12/28 지우기는 POST 버튼 */
 .ls-empty { padding: 14px; background: var(--box); border-radius: 8px; font-size: 15px; color: var(--gray-green); }
 .ls-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .ls-repeat { font-style: normal; font-weight: 700; color: #A33C32; }

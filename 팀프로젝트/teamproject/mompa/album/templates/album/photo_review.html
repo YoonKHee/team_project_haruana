@@ -6,7 +6,7 @@
   - 업로드 검사에 걸린 사진은 기본이 '나만 보기'
   - 부모가 가족과 공유 · 나만 보기 · 삭제 중에서 고름
   - '나중에'를 누르면 나만 보기로 둔 채 목록에 남고, A01 홈에도 계속 표시
-  - 지금은 views.py의 예시 데이터로 모양만 확인
+  - DB 연결 ③ (12/29): 확인 필요(flagged) 사진 · 나중에 = 세션
 {% endcomment %}
 
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
@@ -32,7 +32,7 @@
     {% for item in items %}
       <li>
         <a href="?n={{ forloop.counter }}" class="review-thumb{% if forloop.counter == current_no %} is-current{% endif %}">
-          <span class="thumb-img">예시</span>
+          <span class="thumb-img"><img src="{{ item.thumb_url }}" alt="" loading="lazy"></span>
           <span class="thumb-reason">{{ item.reason_title }}</span>
           {% if item.later %}<span class="thumb-later">나중에</span>{% endif %}
         </a>
@@ -40,19 +40,26 @@
     {% endfor %}
   </ol>
 
+  {% if not current %}
+  <div class="review-done">
+    <p>확인할 사진이 없어요. 모두 정리했어요.</p>
+    <a href="{% url 'album:home' %}" class="btn btn-outline">앨범 홈으로</a>
+  </div>
+  {% else %}
   <!-- 고른 사진 크게 -->
   <div class="review-body">
 
     <!-- ① 걸린 사진 -->
     <figure class="polaroid review-photo">
       <span class="tape"></span>
-      <div class="photo-empty">사진 자리<br><small>예시</small></div>
+      <img class="photo-img" src="{{ current.image_url }}" alt="확인이 필요한 사진">
       <figcaption>{{ current.date }} · {{ current.uploader }} 올림</figcaption>
       <span class="private-label">지금은 나만 보여요</span>
     </figure>
 
-    <form class="review-form" method="post">
+    <form class="review-form" method="post" action="{% url 'album:review' %}">
       {% csrf_token %}
+      <input type="hidden" name="photo" value="{{ current.public_id }}">
 
       <!-- ② 멈춘 이유 (쉬운 말로) -->
       <div class="reason-box">
@@ -93,8 +100,9 @@
       </div>
     </form>
   </div>
+  {% endif %}
 
-  <p class="footnote">사진은 AI로 만든 예시 이미지예요 · 검사 점수는 보여주지 않아요</p>
+  <p class="footnote">검사 점수는 보여주지 않아요</p>
 
 </section>
 {% endblock content %}

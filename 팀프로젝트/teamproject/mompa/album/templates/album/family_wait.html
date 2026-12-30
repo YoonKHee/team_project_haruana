@@ -9,7 +9,7 @@
   (권한 안내는 부모만 보는 A05 에만 둠)
   ④ 다시 확인하기 · 요청 취소 (취소는 확인 창, A04 · A05 와 같은 방식)
   - 거절되면 같은 화면에서 안내 (이유는 보여주지 않음)
-  - 승인 전에는 이 화면만 열림 · 지금은 views.py 의 예시 데이터
+  - 승인 전에는 이 화면만 열림 · DB 연결 ⑤ (12/29): 내 FamilyMember 가장 최근 줄
 {% endcomment %}
 
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
@@ -23,12 +23,18 @@
 
   <div class="page-head">
     <div>
-      <h2>{% if state == 'no' %}승인 요청 결과{% else %}승인을 기다리고 있어요{% endif %}</h2>
+      <h2>{% if state == 'no' %}승인 요청 결과{% elif state == 'off' %}앨범 보기가 꺼져 있어요{% else %}승인을 기다리고 있어요{% endif %}</h2>
       <p>{{ req.group_name }} 앨범</p>
     </div>
   </div>
 
-  {% if state == 'no' %}
+  {% if state == 'off' %}
+    <!-- 승인됐지만 부모가 '앨범 보기' 권한을 끔 -->
+    <div class="wait-card is-no">
+      <p class="wait-big">지금은 앨범을 볼 수 없어요</p>
+      <p>{{ req.to }}가 '앨범 보기'를 다시 켜면 볼 수 있어요.</p>
+    </div>
+  {% elif state == 'no' %}
     <!-- 거절: 이유는 보여주지 않고, 다시 들어오는 방법만 -->
     <div class="wait-card is-no">
       <p class="wait-big">이번에는 함께하지 못했어요</p>
@@ -65,7 +71,7 @@
   </div>
 
   <!-- ④ 다시 확인 · 취소 (가운데) -->
-  {% if state != 'no' %}
+  {% if state == 'wait' %}
     <form method="post" class="wait-actions">
       {% csrf_token %}
       <button type="submit" name="go" value="check" class="btn btn-primary wait-btn">다시 확인하기</button>
@@ -73,7 +79,7 @@
     </form>
   {% endif %}
 
-  <p class="footnote">알림은 팀 공통 알림 기능과 연결할 예정이에요 · 이름 · 시각은 예시예요</p>
+  <p class="footnote">알림은 팀 공통 알림 기능과 연결할 예정이에요</p>
 
   <!-- 요청 취소 확인 창 -->
   <div id="cancel-confirm" class="modal" role="dialog" aria-labelledby="cancel-title">

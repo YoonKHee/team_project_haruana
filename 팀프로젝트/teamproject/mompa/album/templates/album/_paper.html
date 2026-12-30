@@ -44,8 +44,12 @@
       {% endif %}
     </div>
     <figure class="lead-photo">
-      <div class="photo-empty">오늘의 사진<br><small>예시</small></div>
-      <figcaption>{{ news.caption }}</figcaption>
+      {% if news.photo_url %}
+        <img src="{{ news.photo_url }}" alt="{{ news.caption|default:'오늘의 사진' }}" class="lead-img">
+        {% if news.caption %}<figcaption>{{ news.caption }}</figcaption>{% endif %}
+      {% else %}
+        <div class="photo-empty">오늘의 사진 없음</div>
+      {% endif %}
     </figure>
   </div>
 

@@ -11,7 +11,7 @@
   ⑦ 아래 고정 버튼: 글 고치기(?edit=1) · 사진 바꾸기(#photo-pick) · 가족에게 보내기(#send-confirm)
   ⑨ AI 초안 만들기(글 고치기 화면 · #draft-confirm) → 글자 기록만 AI 에 보냄 · 실패하면 기본 문장 (album/news_draft.py)
   - 데이터가 없는 칸은 숨김 · 외부 링크 공유 없음, 가족 그룹에만
-  - 사진 자리는 예시 (실제 아기 사진 대신)
+  - DB 연결 ④ (12/29): Newspaper · 사진 바꾸기는 가족 모두 · 검사 통과 사진만
 {% endcomment %}
 
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
@@ -117,7 +117,7 @@
         {% for p in photos %}
           <label class="pick-cell{% if p.scope %} is-locked{% endif %}">
             <input type="radio" name="photo" value="{{ p.public_id }}"{% if p.is_best %} checked{% endif %}{% if p.scope %} disabled{% endif %}>
-            <span class="photo-empty">{{ p.time }}<br><small>{% if p.scope %}{{ p.scope }}{% else %}예시{% endif %}</small></span>
+            <span class="photo-empty"><img src="{{ p.thumb_url }}" alt="{{ p.time }} 사진" loading="lazy"><small>{{ p.time }}{% if p.scope %} · {{ p.scope }}{% endif %}</small></span>
             {% if p.is_best %}<em>지금 사진</em>{% endif %}
           </label>
         {% endfor %}

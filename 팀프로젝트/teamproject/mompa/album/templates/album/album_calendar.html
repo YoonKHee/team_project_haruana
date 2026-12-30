@@ -8,7 +8,7 @@
   - 위아래로 넘기면 한 주씩 움직이고, 11월 · 1월도 이어서 보임
   - 지금 보이는 달이 아닌 칸은 연하게 → 위쪽 달 · 요약도 같이 바뀜 (album_calendar.js)
   - 사진 있는 날만 누를 수 있음 → A03-1 날짜별 보기
-  - 지금은 views.py 의 예시 데이터로 모양만 확인
+  - 12/29 DB 연결 ②: 날짜별 장수 · 대표 사진 · 첫 순간은 실제 기록
 {% endcomment %}
 
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
@@ -213,7 +213,7 @@ document.addEventListener('DOMContentLoaded', function () {
             {% if cell.count and not cell.is_off %}
               <!-- 사진 있는 날: 베스트 컷 + 장수 (누르면 날짜별 보기) -->
               <a href="{% url 'album:day' cell.iso %}" class="day has-photo{% if cell.is_today %} is-today{% endif %}" data-ym="{{ cell.ym }}">
-                <span class="day-thumb">예시</span>
+                <span class="day-thumb">{% if cell.thumb_url %}<img src="{{ cell.thumb_url }}" alt="" loading="lazy">{% endif %}</span>
                 <span class="day-num">{% if cell.day == 1 %}{{ cell.month }}.{% endif %}{{ cell.day }}</span>
                 <span class="day-count">{{ cell.count }}장</span>
                 {% if cell.first %}<span class="first-stamp" title="{{ cell.first }}">첫</span>{% endif %}
@@ -240,7 +240,7 @@ document.addEventListener('DOMContentLoaded', function () {
         <span class="empty-text">아직 없어요</span>
       {% endfor %}
     </span>
-    <span class="first-note">사진은 AI로 만든 예시 이미지예요 · 개월은 아이 생년월일 기준</span>
+    <span class="first-note">개월은 아이 생년월일 기준</span>
   </div>
 
   <!-- 달마다 요약 데이터 (JS가 읽음) -->

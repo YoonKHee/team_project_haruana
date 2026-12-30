@@ -10,7 +10,7 @@
      이미 회원이면 로그인만 하고 연결 (FAM-002)
   ⑤ 승인 요청: 부모에게 알림 → A09 승인 대기
   - 어르신이 쓰기 쉽게 글씨 · 입력칸을 크게
-  - 지금은 views.py 의 예시 데이터로 모양만 확인
+  - DB 연결 ⑤ (12/29): 코드 해시 확인 · 5번 틀리면 10분 잠금(세션) · 승인 요청 → FamilyMember(wait)
 {% endcomment %}
 
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
@@ -108,6 +108,8 @@ document.addEventListener('DOMContentLoaded', function () {
       </div>
       {% if code_state == 'ok' %}
         <p class="code-msg is-ok">✓ 확인된 코드예요</p>
+      {% elif code_state == 'locked' %}
+        <p class="code-msg is-wrong">여러 번 틀려서 {{ lock_minutes }}분 동안 입력할 수 없어요. 잠시 뒤 다시 해 주세요.</p>
       {% elif code_state == 'wrong' %}
         <p class="code-msg is-wrong">
           코드가 맞지 않거나 쓸 수 있는 시간이 지났어요. 초대한 가족에게 새 코드를 받아 주세요.
@@ -160,12 +162,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     <!-- ⑤ 승인 요청: 로그인한 뒤에만 누를 수 있음 -->
     <div class="join-submit">
+      {% if error %}<p class="code-msg is-wrong" role="alert">{{ error }}</p>{% endif %}
       <p>{% if invite %}{{ invite.from }}{% else %}초대한 가족{% endif %}에게 승인 요청이 가요.<br>승인되면 알림으로 알려드려요.</p>
       <button type="submit" name="go" value="request" class="btn btn-primary"{% if not logged_in %} disabled title="회원가입이나 로그인을 먼저 해 주세요"{% endif %}>승인 요청 보내기</button>
     </div>
   </form>
 
-  <p class="footnote">회원가입 · 로그인 화면은 팀 공통 화면을 써요 (주소는 정해지면 연결) · 이름 · 코드는 예시예요</p>
+  <p class="footnote">회원가입 · 로그인 화면은 팀 공통 화면을 써요</p>
 
   {{ relation_side|json_script:"relation-side" }}
 </section>

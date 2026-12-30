@@ -3,10 +3,10 @@ from django.shortcuts import render, redirect
 from django.conf import settings   # ALBUM_REASON_GPT (베스트 컷 이유 GPT 켜기 · 기본 꺼짐)
 from django.urls import reverse   # 이름으로 주소 만들기 (초대 링크)
 from django.http import Http404, FileResponse   # 없는 페이지(404) 알리기 · 파일 내려주기 (A04 저장)
-from django.contrib.staticfiles import finders   # static 폴더 안 파일 찾기 (예시 저장 그림)
+from django.core.exceptions import ValidationError   # UUID 모양이 아닌 값
+from django.db import transaction
 
 import calendar             # 달력 칸 만들기 (파이썬 기본 모듈)
-import uuid                 # 예시 사진 주소용 UUID (실제는 Photo.public_id)
 from datetime import date, timedelta   # 날짜 계산 · 하루씩 더하기
 from urllib.parse import urlencode     # 돌아올 주소(next) 만들기
 
@@ -50,6 +50,77 @@ def render_page(request, template, context, **base):
 
 
 # ─────────────────────────────────────────────
+# DB 연결 ② 공통 (12/29) — 홈 · 달력 · 날짜별 · 상세가 같이 씀
+# - 사진은 access.visible_photos(acc) 로만 꺼냄 (부모 = 전부 · 가족 = 통과 + 공개 범위)
+# - 날짜 = 찍은 날(없으면 올린 날) · DB 시간은 UTC 라 한국 날짜로 바꿔서 셈
+# - 화면에 넘기는 사진 한 장 모양 (예시 데이터와 같은 키 → 템플릿은 그대로)
+#   public_id · no(그날 몇 번째 · 주소 ?p= 에 씀, DB 번호 아님) · time · place/activity(+_name)
+#   uploader · is_mine · is_best · is_ai_best · image_url · thumb_url
+# ─────────────────────────────────────────────
+SCENE_NAMES = {'home': '집', 'out': '외출', 'meal': '식사', 'play': '놀이', 'sleep': '잠', 'etc': '기타', 'bath': '목욕'}
+PLACE_WORDS = {'home': '집에서', 'out': '밖에서'}
+
+
+def local_day(photo):
+    from django.utils import timezone
+    return timezone.localtime(photo.shown_date()).date()
+
+
+def photos_by_day(acc, start=None, end=None):
+    """볼 수 있는 사진 → {날짜: [사진, …(시간순)]} · start ~ end 날짜만 (없으면 전부)"""
+    from .access import visible_photos
+    days = {}
+    qs = (visible_photos(acc).select_related('uploader', 'photo_group').prefetch_related('tags'))
+    for p in sorted(qs, key=lambda x: (x.shown_date(), x.photo_id)):
+        d = local_day(p)
+        if (start and d < start) or (end and d > end):
+            continue
+        days.setdefault(d, []).append(p)
+    return days
+
+
+def photo_row(p, acc, no):
+    """Photo → 화면 한 장 (위 키 모양)"""
+    from django.utils import timezone
+    tags = {t.kind: t for t in p.tags.all()}
+    place, act = tags.get('place'), tags.get('activity')
+    pg = p.photo_group
+    is_best = bool(pg and pg.best_photo_id == p.photo_id)
+    url = reverse('album:photo_file', args=[p.public_id])
+    return {
+        'public_id': p.public_id, 'no': no,
+        'time': timezone.localtime(p.shown_date()).strftime('%H:%M'),
+        'place': place.code if place else '', 'place_name': SCENE_NAMES.get(place.code, '미분류') if place else '미분류',
+        'activity': act.code if act else '', 'activity_name': SCENE_NAMES.get(act.code, '미분류') if act else '미분류',
+        'uploader': p.uploader.nickname if p.uploader else '알 수 없음',
+        'is_mine': p.uploader_id == acc.me.member_id,
+        'is_best': is_best, 'is_ai_best': is_best and not pg.is_user_pick,
+        'image_url': url, 'thumb_url': url + '?size=thumb',
+        'review_status': p.review_status, 'visibility': p.visibility, 'group_id': p.photo_group_id,
+    }
+
+
+def day_rows(acc, photos):
+    """그날 사진 목록 → 화면 줄 · 대표가 안 보이면(가족이 못 보는 사진 · 아직 안 묶음) 첫 사진을 대표로 보여 줌"""
+    rows = [photo_row(p, acc, i) for i, p in enumerate(photos, start=1)]
+    if rows and not any(r['is_best'] for r in rows):
+        rows[0]['is_best'] = True
+    return rows
+
+
+def day_best(rows):
+    """그날 대표 한 장 (사진이 가장 많은 묶음의 대표)"""
+    if not rows:
+        return None, []
+    groups = {}
+    for r in rows:
+        groups.setdefault(r['group_id'], []).append(r)
+    group = max(groups.values(), key=len)
+    best = next((r for r in group if r['is_best']), None) or next((r for r in rows if r['is_best']), group[0])
+    return best, group
+
+
+# ─────────────────────────────────────────────
 # A01 앨범 홈  (주소: /album/)
 #
 # 화면이 뜨는 순서
@@ -61,88 +132,75 @@ def render_page(request, template, context, **base):
 # 지금은 모델이 없어서 예시 데이터로 화면 모양만 확인
 # (Photo · PhotoGroup 모델을 만든 뒤 DB에서 꺼내 오도록 바꿈)
 # ─────────────────────────────────────────────
-# ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) child = get_child(request) · today = timezone.localdate()  (지금 today 는 예시로 12/7 고정)
-#   2) 오늘 베스트 컷: pg = PhotoGroup.objects.filter(child=child, group_date=today)
-#          .annotate(n=Count('photos')).order_by('-n').select_related('best_photo').first()  ← 사진이 가장 많은 묶음
-#      group = pg.photos.filter(deleted_at=None) 
-#   3) 다른 컷 POST (부모만 · is_parent 아니면 403)
-#      바꾸기:   chosen = group.get(public_id=request.POST['photo']) → pg.best_photo = chosen
-#               pg.is_user_pick = True → pg.save(update_fields=['best_photo', 'is_user_pick'])
-#      되돌리기: pg.is_user_pick = False → 베스트 컷 다시 계산 (ML 함수) → save()
-#   4) 숫자: 오늘 사진 = visible_photos(...).filter(taken_at__date=today).count()
-#           보는 가족 = FamilyMember.objects.filter(group__child=child, status='ok').count()
-#   5) 정리할 사진 = Photo.objects.filter(child=child, review_status='flagged', deleted_at=None).count() (부모만)
-#   6) 필름: 이번 달 PhotoGroup 의 best_photo 를 날짜별 1장씩 (6칸 + 나머지 '+N')
-#   7) 첫 순간 도장 · 신문 카드: FirstMoment · Newspaper.objects.filter(child=child, day=today).first() → 없으면 None
-#      (가족이면 sent_at 있는 신문만 · Newspaper 칸은 docs/claude/DB_관계도_1221.md)
+# DB 연결 ② (12/29): 오늘 사진 · 베스트 컷 바꾸기(부모만) · 숫자 · 이번 달 필름 (신문 카드는 ④ 에서)
 def album_home(request):     # request: 브라우저가 보낸 요청 정보 (로그인한 사람 등)
+    from django.utils import timezone
+    from . import photo_jobs
+    from .access import album_access
+    from .models import FamilyMember, FirstMoment, Photo, PhotoGroup
 
-    # 오늘의 신문 미리보기 (예시: 12/7 신문 → 실제는 Newspaper 모델에서 오늘 것)
-    today = date(2026, 12, 7)
+    acc, go = album_access(request)
+    if go:
+        return go
+    today = timezone.localdate()
+    month = photos_by_day(acc, start=today.replace(day=1), end=today)
+    rows = day_rows(acc, month.get(today, []))
+    best, group = day_best(rows)
 
-    # ①② 오늘의 베스트 컷 묶음 (다른 컷으로 바꾸기 창 #swap-best 에서 씀)
-    photos = day_photos(request, today, EXAMPLE_PHOTOS.get((today.year, today.month), {}).get(today.day, 0))
-    if not photos:
-        # 예시 화면이 깨지지 않게: 그날 사진을 모두 휴지통에 보냈으면 휴지통 전 사진으로 보여 줌
-        # (실제는 오늘 사진이 없으면 best=None → 카드 대신 '오늘 사진을 올려 보세요' 안내)
-        photos = example_day_photos(today, EXAMPLE_PHOTOS.get((today.year, today.month), {}).get(today.day, 1), best_pick(request, today))
-    best_photo, group = best_group(photos)
+    # ② 다른 컷으로 바꾸기 (부모만 · 같은 묶음 사진만 · 'reset' = AI 가 다시 고르기)
     if request.method == 'POST':
-        # 'pick' = 고른 사진으로 바꾸기 · 'reset' = AI 가 고른 사진으로 되돌리기 (부모만 · 모델 연결 후 권한 확인)
-        if request.POST.get('action') == 'reset':
-            set_best_pick(request, today, None)
-        else:
-            chosen = next((p for p in group if str(p['public_id']) == request.POST.get('photo')), None)
-            if chosen:                                   # 같은 묶음 사진만 받음 (다른 묶음 · 틀린 값은 무시)
-                set_best_pick(request, today, chosen['no'])
+        if acc.is_parent and best and best['group_id']:
+            pg = PhotoGroup.objects.get(pk=best['group_id'])
+            if request.POST.get('action') == 'reset':
+                pg.is_user_pick = False
+                pg.save(update_fields=['is_user_pick'])
+                photo_jobs.enqueue(photo_jobs.regroup_day, acc.child, today)      # 뒤에서 다시 고름
+            else:
+                chosen = next((r for r in group if str(r['public_id']) == request.POST.get('photo')), None)
+                if chosen:
+                    pg.best_photo = Photo.objects.get(public_id=chosen['public_id'])
+                    pg.is_user_pick, pg.best_reason = True, ''
+                    pg.save(update_fields=['best_photo', 'is_user_pick', 'best_reason'])
         return redirect('album:home')
-    news = EXAMPLE_NEWS.get(today)
-    news_card = None
-    if news:
-        news_card = {
-            'public_id': news_id(today),
-            'extra': news.get('first'),                     # 호외 (첫 순간이 있는 날만)
-            'paper_name': f'{EXAMPLE_CHILD_NAME}일보',
-            'date': f'{today:%Y.%m.%d} {WEEKDAYS[today.weekday()]}',
-            'issue_no': (today - EXAMPLE_BIRTH).days,       # 호수 = 생후 일수
-            'headline': news['headline'],
-            'lead': news['body'][0],
-            'sent': bool(news.get('sent_at')),
-        }
 
-    # context: 템플릿에 넘길 데이터 묶음 (딕셔너리)
-    # 템플릿에서는 {{ best.time }} 처럼 '이름.키' 로 꺼내 씀
+    first = FirstMoment.objects.filter(child=acc.child, day=today).first()
+    paper = news_papers(acc).filter(day=today).select_related('photo').first()   # ⑤ 오늘의 신문 (가족은 보낸 신문만)
+    news_card = None
+    if paper:
+        view = paper_view(paper, acc)
+        news_card = {
+            'public_id': paper.public_id, 'extra': view['first'],
+            'paper_name': f'{acc.child.name}일보', 'date': f'{today:%Y.%m.%d} {WEEKDAYS[today.weekday()]}',
+            'issue_no': (today - acc.child.birth_date).days, 'headline': paper.headline,
+            'lead': view['body'][0] if view['body'] else '', 'sent': bool(paper.sent_at),
+            'thumb_url': view['photo_url'] + '?size=thumb' if view['photo_url'] else '',
+        }
+    can_make_news = acc.is_parent and paper is None and bool(rows)      # 오늘 사진이 있으면 '오늘 신문 만들기'
+    flagged = Photo.objects.filter(child=acc.child, review_status='flagged', deleted_at=None).count() if acc.is_parent else 0
+
+    film_days = sorted(month)[-6:]               # 최근 6일 (날짜순)
+    month_total = sum(len(v) for v in month.values())
     context = {
-        # ①② 오늘의 베스트 컷 (오늘 사진을 비슷한 것끼리 묶고 그중 제일 잘 나온 한 장)
-        # group_size: 그 묶음 사진 수 / image_url이 없으면 빈 사진 자리
-        # group: 같이 묶인 사진 (창에서 고름) · is_user_pick: 부모가 직접 고른 사진인지
-        'best': {'date': f'{today:%m.%d}', 'place': '거실에서' if best_photo['place'] == 'home' else '밖에서', 'time': best_photo['time'],
-                 'activity_name': best_photo['activity_name'], 'group_size': len(group), 'image_url': None,
-                 'is_user_pick': not best_photo['is_ai_best']},
+        # ①② 오늘의 베스트 컷 (없으면 None → '오늘 사진을 올려 보세요')
+        'best': {'date': f'{today:%m.%d}', 'place': PLACE_WORDS.get(best['place'], ''), 'time': best['time'],
+                 'activity_name': best['activity_name'], 'group_size': len(group), 'image_url': best['image_url'],
+                 'is_user_pick': not best['is_ai_best'] and bool(best['group_id'])} if best else None,
         'best_group': group,
-        # ③ 첫 순간 도장 (없는 날은 None → 도장이 안 보임)
-        'first_moment': {'name': '첫 뒤집기', 'date': '12.07'},
-        # ④ 오늘 숫자
-        'stats': {'photos': 12, 'firsts': 1, 'family': 4},
-        # ⑤ 오늘의 신문 미리보기 (신문이 없는 날은 None → 카드 안 보임)
+        'is_parent': acc.is_parent,
+        'first_moment': {'name': first.name, 'date': f'{today:%m.%d}'} if first else None,   # ③ 첫 순간 도장
+        'stats': {'photos': len(rows),
+                  'firsts': FirstMoment.objects.filter(child=acc.child, day=today).count(),
+                  'family': FamilyMember.objects.filter(group__child=acc.child, status='ok').count()},
         'news': news_card,
-        # ⑥ 정리할 사진 (A08 확인이 필요한 사진으로)
-        'cleanup': {'total': 4, 'scene': 3, 'check': 1},
-        # ⑦ 이번 달 필름 (iso: A03-1 날짜별 보기 주소 · 6칸까지 보이고 나머지는 +N)
-        'month': 12,
-        'month_total': 55,
-        'month_days': 10,
-        'film': [
-            {'date': '12.01', 'iso': '2026-12-01', 'image_url': None},
-            {'date': '12.02', 'iso': '2026-12-02', 'image_url': None},
-            {'date': '12.05', 'iso': '2026-12-05', 'image_url': None},
-            {'date': '12.07', 'iso': '2026-12-07', 'image_url': None},
-            {'date': '12.09', 'iso': '2026-12-09', 'image_url': None},
-            {'date': '12.10', 'iso': '2026-12-10', 'image_url': None},
-        ],
-        'film_more': 49,      # 필름에 안 보인 나머지 사진 수 (55 - 6)
-        # ⑧ 앨범 메뉴 (폴더 탭 · color: 탭 색 · icon: album/_icon.html 선 아이콘 이름)
+        'can_make_news': can_make_news,
+        'today_iso': today.isoformat(),
+        'cleanup': {'total': flagged, 'scene': 0, 'check': flagged},   # ⑥ 장면 고르기는 ③ 에서
+        'month': today.month,
+        'month_total': month_total,
+        'month_days': len(month),
+        'film': [{'date': f'{d:%m.%d}', 'iso': d.isoformat(),
+                  'image_url': (day_best(day_rows(acc, month[d]))[0] or {}).get('thumb_url')} for d in film_days],
+        'film_more': max(0, len(month) - len(film_days)),     # 필름에 안 보인 나머지 날 수
         'tabs': [
             {'name': '달력', 'desc': '개월별로 보기', 'icon': 'calendar', 'color': 'blue', 'url': 'album:calendar'},
             {'name': '장면별', 'desc': '장소 · 활동', 'icon': 'scene', 'color': 'green', 'url': 'album:scenes'},
@@ -151,124 +209,110 @@ def album_home(request):     # request: 브라우저가 보낸 요청 정보 (�
             {'name': '휴지통', 'desc': '30일 보관', 'icon': 'trash', 'color': 'peach', 'url': 'album:trash'},
         ],
     }
-    # 템플릿 파일 위치: album/templates/ 아래의 album/album_home.html
     return render_page(request, 'album/album_home.html', context)
 
 
 # ─────────────────────────────────────────────
-# A02 사진 담기  (주소: /album/upload/)
-# 지금은 예시 데이터로 화면 모양만 확인
-# (실제 업로드 저장은 Photo 모델 연결 후 POST 처리로 추가)
+# A02 사진 담기  (주소: /album/upload/) — DB 연결 ① (12/29)
+# - 부모 또는 올리기 권한(perm_album_upload)이 있는 승인 가족만 · 아니면 404
+# - 브라우저 JS 가 사진을 한 장씩 POST (fetch) → JSON {state: done | dup | fail, msg}
+#   진행 막대가 실제로 움직이고, 실패한 사진만 다시 올림 · JS 가 꺼져 있으면 여러 장 한 번에 (form)
+# - 저장: GPS · 기기 정보 지운 사본 + 512px 사본 · 찍은 날(EXIF) · 같은 사진은 '이미 있는 사진이에요'
+#   → 뒤에서 검사 · 하루 묶기 (album/photo_jobs.py) · AI 패키지가 없으면 '검사 중' 그대로 (부모만 보임)
 # ─────────────────────────────────────────────
-# ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) 권한: 부모 또는 perm_album_upload=True 인 가족만 (아니면 403)
-#   2) POST: files = request.FILES.getlist('photos') → 형식(jpg · png · heic) · 장당 10MB 검사
-#      (heic 는 pillow-heif 를 설치해야 읽힘 · requirements-ai.txt · 없으면 heic 는 받지 않기)
-#   3) 사진마다
-#      - file_hash(SHA-256) 가 이미 있으면 건너뛰고 '이미 있는 사진이에요' (12/21 중복 사진 규칙)
-#      - EXIF 촬영일 → taken_at (없으면 None) · GPS 지운 사본만 저장 · 512px thumbnail
-#      - Photo.objects.create(child=child, uploader=me, image=…, visibility=고른 범위,
-#                             review_status='checking', file_hash=…, dhash=…)
-#        가족이 올리면 visibility = 그 가족의 side (paternal / maternal) 로 자동
-#   4) 뒤에서 (백그라운드) · 함수는 album/ml/pipeline.py (12/24 · DB 는 안 건드림 → 아래 저장 코드는 직접)
-#      예시 (사진 한 장 올릴 때 · 요청 안에서)
-#        from django.core.files.base import ContentFile
-#        from django.utils import timezone
-#        from album.ml import pipeline
-#        data = f.read()
-#        got = pipeline.prepare(data)
-#        if got is None: 실패 목록에 넣고 continue                 # 못 읽는 파일 → '사진을 읽지 못했어요'
-#        if Photo.objects.filter(child=child, file_hash=got['file_hash'], deleted_at=None).exists(): continue   # 이미 있는 사진
-#        photo = Photo(child=child, uploader=me, visibility=…, review_status='checking',
-#                      file_hash=got['file_hash'], dhash=got['dhash'],
-#                      taken_at=timezone.make_aware(got['taken_at']) if got['taken_at'] else None)
-#        photo.image.save(f'{photo.public_id}.jpg', ContentFile(got['image_bytes']), save=False)     # GPS 지운 사본
-#        photo.thumbnail.save(f'{photo.public_id}.jpg', ContentFile(got['thumb_bytes']), save=False)
-#        photo.save()
-#      예시 (뒤에서 · 사진마다 1~2초)
-#        r = pipeline.inspect(photo.image.read())
-#        photo.review_status, photo.review_reason = r['review_status'], r['review_reason']   # 목욕 → flagged · exposure → A08
-#        photo.face_score, photo.sharpness = r['face_score'], r['sharpness']
-#        photo.save(update_fields=['review_status', 'review_reason', 'face_score', 'sharpness'])
-#        if r['scene']:
-#            PhotoTag.objects.update_or_create(photo=photo, kind='activity', is_auto=True,       # 다시 검사해도 한 줄
-#                                              defaults={'code': r['scene'], 'confidence': r['scene_conf']})
-#      예시 (뒤에서 · 그날 사진을 다시 묶기 · 아이 + 날짜마다)
-#        day = timezone.localtime(photo.shown_date()).date()            # DB 시간은 UTC → 한국 날짜로 (아니면 0~9시 사진이 전날로)
-#        ps = [p for p in Photo.objects.filter(child=child, deleted_at=None)
-#              if timezone.localtime(p.shown_date()).date() == day]
-#        from album.ml import detail
-#        w = detail.weights_for(child.family_group.bestcut_moments or None)   # 부모가 고른 순간 (A03-1 · 없으면 기본)
-#        groups = pipeline.group_day([{'key': str(p.public_id), 'data': p.image.path, 'taken_at': p.taken_at} for p in ps], weights=w)
-#        for k, s in ((k, s) for g in groups for k, s in g['scores'].items()):     # 세부 점수 저장 → 기준을 바꿔도 사진을 다시 안 읽음
-#            Photo.objects.filter(public_id=k).update(detail_scores=s['detail'])
-#        by_key = {str(p.public_id): p for p in ps}
-#        → 부모가 직접 고른 묶음(is_user_pick=True)은 그대로 둠: 그 묶음 사진은 다시 묶지 않고 빼기
-#          (새 사진이 그 묶음과 같은 묶음으로 나오면 → 그 PhotoGroup 에 photo_group 만 연결 · best_photo 는 그대로)
-#        → 그날 자동 묶음(is_user_pick=False)은 지우고 groups 로 새로 만들기
-#            PhotoGroup.objects.filter(child=child, group_date=day, is_user_pick=False).delete()   # 사진의 photo_group 은 SET_NULL
-#            for g in groups:
-#                pg = PhotoGroup.objects.create(child=child, group_date=day, best_photo=by_key[g['best']])
-#                Photo.objects.filter(public_id__in=g['keys']).update(photo_group=pg)
-#                if g['close']:     # 1 · 2등이 비슷 → 선정 이유 (7단계 · album/ml/reason.py)
-#                    from album.ml import reason
-#                    consent = child.family_group.ai_photo_consent        # 12/24 models.py 에 칸 있음
-#                    one = lambda k: dict(g['scores'][k], key=k, data=by_key[k].image.path,
-#                                         review_status=by_key[k].review_status,    # 꼭 넣기: 통과한 사진만 · 목욕(exposure)은
-#                                         review_reason=by_key[k].review_reason)    #   동의해도 밖으로 안 보냄 (reason.can_send)
-#                    r = reason.best_reason(one(g['best']), one(g['second']), consent=consent, weights=g['weights'])   # 동의 없으면 밖으로 안 보냄
-#                    pg.best_photo = by_key[r['best']]; pg.best_reason = r['reason']; pg.save()
-#      뒤에서 돌리는 방법: 처음엔 threading.Thread(target=…, daemon=True).start() 로 간단히 (서버가 꺼지면 멈춤)
-#                         → 남은 'checking' 사진은 관리 명령으로 다시 돌리기 (설계 미정)
-#   5) need_consent: child.family_group.ai_photo_consent_at is None  (한 번도 안 고른 부모만 · 거절도 다시 안 물음)
-#      저장은 photo_consent 의 ✍ (그룹 주인 · 부모만)
-#   6) 진행 상태(states)는 실제로는 브라우저 JS 가 올리면서 바꿈 (지금 예시 값)
 def photo_upload(request):
+    from django.http import JsonResponse
+    from django.utils import timezone
+    from . import photo_jobs
+    from .access import album_access, family_group
 
-    # 사진별 상태 예시: done(완료) · uploading(올리는 중) · wait(대기) · fail(실패)
-    states = ['done'] * 8 + ['uploading', 'uploading', 'fail', 'wait']
-    items = [{'state': s} for s in states]
+    acc, go = album_access(request)
+    if go:
+        return go
+    if not acc.can_upload:
+        raise Http404
+    group = family_group(acc.child)
 
-    # 숫자 계산 (리스트에서 상태별 개수 세기)
-    total = len(items)
-    done_count = states.count('done')
-    fail_count = states.count('fail')
+    if request.method == 'POST':
+        visibility = request.POST.get('visibility', 'family')
+        files = request.FILES.getlist('image') or request.FILES.getlist('images')
+        rows = [photo_jobs.save_upload(acc, f, visibility)[:2] for f in files[:photo_jobs.UPLOAD_MAX_COUNT]]
+        if request.headers.get('x-requested-with') == 'fetch':           # 화면 JS (한 장씩)
+            state, msg = rows[0] if rows else ('fail', '사진을 골라 주세요')
+            return JsonResponse({'state': state, 'msg': msg})
+        done = sum(1 for st, _ in rows if st == 'done')                    # JS 가 꺼진 브라우저 (여러 장 한 번에)
+        request.session['album_upload_msg'] = f'{done}장 올렸어요' + (
+            f' · {len(rows) - done}장은 올리지 못했어요' if len(rows) > done else '')
+        return redirect('album:upload')
 
     context = {
-        'items': items,
-        'total': total,
-        'done_count': done_count,
-        'fail_count': fail_count,
-        'percent': done_count * 100 // total,   # 진행 막대 길이 (%)
-        # 베스트 컷 이유 AI 동의를 아직 안 골랐으면 True → 동의 카드 (지금은 세션 임시 저장 · photo_consent)
-        # 12/24: GPT 선정 이유는 기본 꺼짐 (settings.ALBUM_REASON_GPT) → 꺼져 있으면 동의 카드도 안 보임
-        'need_consent': getattr(settings, 'ALBUM_REASON_GPT', False) and 'ai_photo_consent' not in request.session,
-        'is_parent': True,       # 부모만 공개 범위 칩이 보임 (가족은 자기 그룹으로 자동)
+        'need_consent': acc.is_parent and getattr(settings, 'ALBUM_REASON_GPT', False)
+                        and group.ai_photo_consent_at is None,           # 한 번도 안 고른 부모만 (거절도 다시 안 물음)
+        'is_parent': acc.is_parent,          # 부모만 공개 범위 칩 (가족은 자기 쪽으로 자동)
         'sides': SIDES,
-        # 다 올린 뒤 갈 날짜별 보기 (예시: 사진 있는 가장 최근 날 → 실제는 오늘)
-        'done_day': max(date(y, m, d) for (y, m), days in EXAMPLE_PHOTOS.items()
-                        for d in days if date(y, m, d) <= date.today()).isoformat(),
+        'done_day': timezone.localdate().isoformat(),
+        'max_mb': photo_jobs.UPLOAD_MAX_MB,
+        'max_count': photo_jobs.UPLOAD_MAX_COUNT,
+        'upload_msg': request.session.pop('album_upload_msg', ''),
     }
     return render_page(request, 'album/photo_upload.html', context)
 
 
 # ─────────────────────────────────────────────
-# A02 베스트 컷 이유 AI 동의 (주소: /album/upload/consent/ · POST 만)
-# 동의 카드의 '좋아요' / '괜찮아요' → 저장 → 사진 담기로 돌아감
-# ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) 그룹 주인(부모)만: group = child.family_group · if group.owner != member: 403
-#   2) 세션 대신 DB 에 저장 (12/24 models.py 에 칸 넣음):
-#        group.ai_photo_consent = (choice == 'yes')
-#        group.ai_photo_consent_at = timezone.now()            # 동의 · 거절한 때 (거절도 '물어봤음' 기록)
-#        group.save(update_fields=['ai_photo_consent', 'ai_photo_consent_at'])
-#   3) photo_upload 의 need_consent → group.ai_photo_consent_at is None (한 번도 안 고름)
-#   4) 사진 올릴 때 reason.best_reason(..., consent=group.ai_photo_consent)
+# A02 베스트 컷 이유 AI 동의 (주소: /album/upload/consent/ · POST 만) — DB 연결 ① (12/29)
+# '좋아요' / '괜찮아요' → FamilyGroup 에 저장 (거절도 '물어봤음' 기록) → 사진 담기로 · 부모만
+# 사진 묶을 때 reason.best_reason(..., consent=group.ai_photo_consent) (album/photo_jobs.regroup_day)
+# ─────────────────────────────────────────────
 def photo_consent(request):
-    if request.method == 'POST':
-        choice = request.POST.get('consent')
-        if choice in ('yes', 'no'):
-            request.session['ai_photo_consent'] = (choice == 'yes')     # 지금은 화면 확인용 임시 저장
+    from django.utils import timezone
+    from .access import album_access, family_group, parent_required
+
+    acc, go = album_access(request)
+    if go:
+        return go
+    parent_required(acc)
+    choice = request.POST.get('consent') if request.method == 'POST' else None
+    if choice in ('yes', 'no'):
+        group = family_group(acc.child)
+        group.ai_photo_consent = (choice == 'yes')
+        group.ai_photo_consent_at = timezone.now()
+        group.save(update_fields=['ai_photo_consent', 'ai_photo_consent_at'])
     return redirect('album:upload')
+
+
+# ─────────────────────────────────────────────
+# 사진 파일 (주소: /album/photo/<UUID>/file/ · 512px 는 ?size=thumb) — DB 연결 ① (12/29)
+# /media/photo/ 주소는 막아 둠 (mompa/urls.py) → 볼 수 있는 사람만 여기로 (부모 · 공개된 사진의 승인 가족)
+# ─────────────────────────────────────────────
+def photo_file(request, public_id):
+    from .access import photo_for
+    photo = trash_photo_for(request, public_id) if request.GET.get('trash') else photo_for(request, public_id)[0]
+    field = photo.thumbnail if request.GET.get('size') == 'thumb' and photo.thumbnail else photo.image
+    try:
+        res = FileResponse(field.open('rb'), content_type='image/jpeg')
+    except (FileNotFoundError, ValueError):
+        raise Http404
+    res['Cache-Control'] = 'private, max-age=3600'      # 이 브라우저에만 (가족끼리 함께 쓰는 캐시에 안 남김)
+    res['X-Content-Type-Options'] = 'nosniff'
+    return res
+
+
+def trash_photo_for(request, public_id):
+    """휴지통 사진 파일 · 부모(내 아이 사진) 또는 내가 지운 사진(아직 승인된 가족)만 · 아니면 404"""
+    from .access import current_member, family_memberships
+    from .models import Photo
+    me = current_member(request)
+    try:
+        photo = Photo.objects.select_related('child').filter(public_id=public_id, deleted_at__isnull=False).first()
+    except ValidationError:
+        photo = None
+    if me is None or photo is None:
+        raise Http404
+    if photo.child.member_id == me.member_id:
+        return photo
+    if photo.deleted_by_id == me.member_id and any(f.group.child_id == photo.child_id for f in family_memberships(me)):
+        return photo
+    raise Http404
 
 
 # ─────────────────────────────────────────────
@@ -288,39 +332,68 @@ REVIEW_REASONS = {
 }
 
 
-# ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) 부모만 (is_parent 아니면 403)
-#   2) items = Photo.objects.filter(child=child, review_status='flagged', deleted_at=None).order_by('-uploaded_at')
-#      reason = photo.review_reason (REVIEW_REASONS 의 키: no_face · exposure · blurry)
-#   3) 버튼 POST (사진 public_id 로 찾기)
-#      공유하기  → review_status='pass'
-#      나만 보기 → visibility='private', review_status='pass'
-#      지우기    → deleted_at=timezone.now(), deleted_by=me  (휴지통 30일)
-#   4) '나중에'(later) 칸은 지금 모델에 없음 → 필요하면 Photo 에 칸 추가 (설계 미정)
+# DB 연결 ③ (12/29): 부모만 (가족 404) · 확인 필요(flagged) 사진 · 세 가지 선택 · '나중에'는 세션에 (모델 칸 없음)
+REVIEW_LATER_KEY = 'album_review_later'      # '나중에' 누른 사진 public_id → 목록 맨 뒤로
+
+
 def photo_review(request):
-    # 걸린 사진 예시 3장 (later=True: 전에 '나중에'를 누른 사진)
-    photos = [
-        {'reason': 'exposure', 'date': '12.07 19:05', 'uploader': '서아 엄마', 'later': False},
-        {'reason': 'no_face', 'date': '12.07 16:20', 'uploader': '외할머니', 'later': True},
-        {'reason': 'blurry', 'date': '12.06 10:41', 'uploader': '서아 아빠', 'later': False},
-    ]
+    from django.utils import timezone
+    from .access import album_access, parent_required
+    from .models import Photo
+    from .photo_jobs import enqueue, regroup_day
+    acc, go = album_access(request)
+    if go:
+        return go
+    parent_required(acc)
+    later = request.session.get(REVIEW_LATER_KEY, [])
+    qs = (Photo.objects.filter(child=acc.child, review_status='flagged', deleted_at=None)
+          .select_related('uploader').order_by('-uploaded_at'))
+    photos = sorted(qs, key=lambda x: str(x.public_id) in later)          # 나중에 = 뒤로 (그 안은 최근 올린 것부터)
 
-    # 코드 → 쉬운 말 붙이기
-    for p in photos:
-        p['reason_title'], p['reason_text'] = REVIEW_REASONS[p['reason']]
+    if request.method == 'POST':
+        pid, choice = request.POST.get('photo', ''), request.POST.get('choice')
+        photo = next((x for x in photos if str(x.public_id) == pid), None)
+        if photo is not None:
+            if request.POST.get('later'):
+                request.session[REVIEW_LATER_KEY] = [i for i in later if i != pid] + [pid]
+            elif choice == 'share':                                       # 가족과 공유 (나만 보기였으면 가족 모두로)
+                photo.review_status = 'pass'
+                if photo.visibility == 'private':
+                    photo.visibility = 'family'
+                photo.save(update_fields=['review_status', 'visibility'])
+            elif choice == 'private':
+                photo.review_status, photo.visibility = 'pass', 'private'
+                photo.save(update_fields=['review_status', 'visibility'])
+            elif choice == 'delete':                                      # 휴지통 30일
+                photo.deleted_at, photo.deleted_by = timezone.now(), acc.me
+                photo.save(update_fields=['deleted_at', 'deleted_by'])
+                regroup_after_trash(acc.child, local_day(photo))
+            if choice in ('share', 'private', 'delete') and not request.POST.get('later'):
+                request.session[REVIEW_LATER_KEY] = [i for i in later if i != pid]
+                if choice != 'delete':
+                    enqueue(regroup_day, acc.child, local_day(photo))     # 통과 사진도 그날 묶음에 넣기
+        return redirect('album:review')
 
-    # 주소의 ?n=2 처럼 몇 번째 사진을 볼지 (없거나 잘못되면 1번)
+    items = []
+    for x in photos:
+        title, text = REVIEW_REASONS.get(x.review_reason, ('한 번 확인해 주세요', '자동 검사에서 멈춘 사진이에요. 공유할지 골라 주세요.'))
+        url = reverse('album:photo_file', args=[x.public_id])
+        items.append({
+            'public_id': x.public_id, 'reason': x.review_reason, 'reason_title': title, 'reason_text': text,
+            'date': timezone.localtime(x.shown_date()).strftime('%m.%d %H:%M'),
+            'uploader': x.uploader.nickname if x.uploader else '알 수 없음',
+            'later': str(x.public_id) in later, 'image_url': url, 'thumb_url': url + '?size=thumb',
+        })
     try:
         current_no = int(request.GET.get('n', 1))
     except ValueError:
         current_no = 1
-    if not 1 <= current_no <= len(photos):
+    if not 1 <= current_no <= len(items):
         current_no = 1
-
     context = {
-        'items': photos,
+        'items': items,
         'current_no': current_no,
-        'current': photos[current_no - 1],
+        'current': items[current_no - 1] if items else None,
     }
     return render_page(request, 'album/photo_review.html', context)
 
@@ -333,22 +406,6 @@ def photo_review(request):
 # (모델 연결 후: 내 아이 사진만 → child__member=me,
 #  날짜별 장수는 TruncDate + Count 로 한 번에 가져옴)
 # ─────────────────────────────────────────────
-# 예시: 아이 생년월일
-EXAMPLE_BIRTH = date(2026, 8, 25)
-
-# 예시 사진 데이터: {(연, 월): {일: 장수}}
-EXAMPLE_PHOTOS = {
-    (2026, 11): {3: 4, 8: 6, 12: 2, 18: 7, 22: 3, 29: 5},
-    (2026, 12): {1: 3, 2: 5, 5: 9, 7: 12, 9: 3, 10: 7, 13: 4, 15: 6, 16: 2},
-}
-# 예시 첫 순간: {(연, 월, 일): 이름}
-EXAMPLE_FIRSTS = {
-    (2026, 11, 18): '첫 옹알이',
-    (2026, 12, 7): '첫 뒤집기',
-    (2026, 12, 15): '첫 소리 내 웃기',
-}
-
-
 def months_between(birth, day):
     """생후 몇 개월인지 (생일 날짜가 안 지났으면 1 빼기)"""
     months = (day.year - birth.year) * 12 + (day.month - birth.month)
@@ -376,22 +433,30 @@ def next_month(y, m):
     return (y + 1, 1) if m == 12 else (y, m + 1)
 
 
-# ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) birth = child.birth_date (children 앱 칸 이름 확인)  ← EXAMPLE_BIRTH 자리
-#   2) 날짜별 장수 (EXAMPLE_PHOTOS 자리, 모양 {(연, 월): {일: 장수}} 그대로 만들면 아래 코드는 안 바꿔도 됨)
-#      rows = visible_photos(me, child)
-#             .annotate(d=TruncDate(Coalesce('taken_at', 'uploaded_at')))
-#             .values('d').annotate(n=Count('photo_id'))
-#      for r in rows: photos.setdefault((r['d'].year, r['d'].month), {})[r['d'].day] = r['n']
-#   3) 첫 순간 (EXAMPLE_FIRSTS 자리): 첫 순간 표 (설계 미정)
+# DB 연결 ② (12/29): 생년월일 = 아이 · 날짜별 장수 · 대표 사진 · 첫 순간 = DB
 def album_calendar(request):
     """
     주 단위로 이어지는 달력: 위아래로 넘기면 11월 → 12월 → 1월이 이어서 보임
     - 서버: 태어난 달 ~ 다음 달까지 '주' 목록 + 달마다 요약 데이터를 한 번에 넘김
     - 화면(JS): 지금 보이는 주의 달을 찾아서 위쪽 달 · 요약을 바꿔 끼움
     """
-    today = date.today()
-    birth = EXAMPLE_BIRTH
+    from django.utils import timezone
+    from .access import album_access
+    from .models import FirstMoment
+
+    acc, go = album_access(request)
+    if go:
+        return go
+    today = timezone.localdate()
+    birth = acc.child.birth_date
+    by_day = photos_by_day(acc)
+    counts, thumbs = {}, {}
+    for d, ps in by_day.items():
+        counts.setdefault((d.year, d.month), {})[d.day] = len(ps)
+        thumbs[d] = (day_best(day_rows(acc, ps))[0] or {}).get('thumb_url')
+    firsts_db = {}
+    for f in FirstMoment.objects.filter(child=acc.child).order_by('day', 'created_at'):
+        firsts_db.setdefault((f.day.year, f.day.month, f.day.day), f.name)
 
     # 보여줄 달 목록: 태어난 달 ~ 다음 달 (다음 달은 미래라 연하게)
     month_list = []
@@ -429,8 +494,9 @@ def album_calendar(request):
                 'iso': day.isoformat(),          # 날짜별 보기 주소용 (2026-12-07)
                 'month': day.month,
                 'day': day.day,
-                'count': EXAMPLE_PHOTOS.get((day.year, day.month), {}).get(day.day, 0),
-                'first': EXAMPLE_FIRSTS.get((day.year, day.month, day.day)),   # ④ 첫 순간 도장
+                'count': counts.get((day.year, day.month), {}).get(day.day, 0),
+                'thumb_url': thumbs.get(day),                                 # 그날 대표 사진 (512px)
+                'first': firsts_db.get((day.year, day.month, day.day)),       # ④ 첫 순간 도장
                 'is_today': day == today,                                     # ⑤ 오늘 동그라미
                 'is_off': day > today or day < birth,                         # 미래 · 태어나기 전
             })
@@ -443,9 +509,9 @@ def album_calendar(request):
     for i, (my, mm) in enumerate(month_list):
         start, end = month_span(birth, today, my, mm)
         age_from, age_to = age_range(birth, today, my, mm)
-        photos = EXAMPLE_PHOTOS.get((my, mm), {})
+        photos = counts.get((my, mm), {})
         firsts = [{'date': f'{fm}.{fd:02d}', 'name': name}
-                  for (fy, fm, fd), name in sorted(EXAMPLE_FIRSTS.items()) if (fy, fm) == (my, mm)]
+                  for (fy, fm, fd), name in sorted(firsts_db.items()) if (fy, fm) == (my, mm)]
         months[f'{my}-{mm:02d}'] = {
             'year': my,
             'month': mm,
@@ -482,211 +548,69 @@ def album_calendar(request):
 PLACES = {'home': '집', 'out': '외출'}
 ACTIVITIES = {'meal': '식사', 'play': '놀이', 'sleep': '잠', 'etc': '기타'}
 
-# 예시 하루 메모 (아이 1명 · 하루 1개)
-EXAMPLE_MEMOS = {
-    date(2026, 12, 7): '처음으로 혼자 뒤집었어요! 외할머니도 영상 통화로 같이 봤어요.',
-}
-# 예시: 확인이 필요한 사진 수 (A08 에 있는 사진)
-EXAMPLE_REVIEW = {date(2026, 12, 7): 1}
-
-
-# ✍ 모델 연결 후 이 함수는 지움 → visible_photos(...).filter(taken_at__date=day).order_by('taken_at')
-#   화면이 쓰는 키: public_id · time · place/activity(+_name) · uploader · is_mine · is_best · is_ai_best
-#   place · activity = 장면 분류 결과 → Photo 에 scene_place · scene_activity 칸 필요 (설계 미정)
-#   is_best = (photo == photo.photo_group.best_photo) · is_ai_best 는 is_user_pick=False 일 때의 best_photo
-def example_day_photos(day, count, pick=None):
-    """그날 예시 사진 만들기 (시간순) — 모델 연결 후 DB 조회로 바꿈
-    pick: 부모가 고른 대표 사진 번호 (예) 3 · None 이면 AI 가 고른 사진이 대표)"""
-    pattern = [
-        ('08:05', 'home', 'meal', '엄마'), ('09:12', 'home', 'meal', '엄마'),
-        ('10:30', 'home', 'play', '아빠'), ('11:48', 'home', 'sleep', '엄마'),
-        ('13:40', 'home', 'play', '엄마'), ('14:15', 'out', 'etc', '외할머니'),
-        ('15:02', 'out', 'play', '엄마'), ('16:25', 'out', 'etc', '아빠'),
-        ('17:30', 'home', 'meal', '엄마'), ('18:10', 'home', 'play', '외할머니'),
-        ('19:40', 'home', 'etc', '엄마'), ('20:30', 'home', 'sleep', '아빠'),
-    ]
-    photos = []
-    for no, (time, place, act, who) in enumerate(pattern[:count], start=1):
-        photos.append({
-            # 예시용 고정 UUID (같은 날 · 같은 번호면 항상 같은 값) → 실제는 Photo.public_id
-            'public_id': uuid.uuid5(uuid.NAMESPACE_URL, f'haruana-example/{day.isoformat()}/{no}'),
-            'no': no, 'time': time,
-            'place': place, 'place_name': PLACES[place],
-            'activity': act, 'activity_name': ACTIVITIES[act],
-            'uploader': who, 'is_mine': who == '엄마',   # 내가 올린 사진엔 이름 표시 안 함
-            'is_best': False,       # 지금 대표 (PhotoGroup.best_photo 자리)
-            'is_ai_best': False,    # AI 가 고른 사진 (부모가 바꿔도 'AI 추천' 표시는 남김)
-        })
-    if photos:
-        photos[min(4, len(photos) - 1)]['is_ai_best'] = True   # 예시: 5번째를 AI 베스트 컷으로
-        chosen = next((p for p in photos if p['no'] == pick), None)
-        (chosen or photos[min(4, len(photos) - 1)])['is_best'] = True
-    return photos
-
-
-# ─────────────────────────────────────────────
-# 베스트 컷 바꾸기 (A01 '다른 컷으로 바꾸기' 창 · A04 '이 사진을 대표로')
-# - 부모가 고른 사진은 PhotoGroup.best_photo + is_user_pick=True (다음 자동 계산에도 그대로)
-# - 'AI가 고른 사진으로 되돌리기' → is_user_pick=False 로 다시 AI 가 고름
-# - 모델 전까지는 세션에 날짜별 번호로 둠 (예) {'2026-12-07': 3})
-# ─────────────────────────────────────────────
-BEST_SESSION_KEY = 'album_best'
-
-
-# ✍ 모델 연결 후 best_pick · set_best_pick · day_photos 는 지움 (세션 대신 PhotoGroup.best_photo · is_user_pick)
-def best_pick(request, day):
-    """그날 부모가 고른 대표 사진 번호 (없으면 None)"""
-    return request.session.get(BEST_SESSION_KEY, {}).get(day.isoformat())
-
-
-def set_best_pick(request, day, no):
-    """그날 대표 사진 번호 저장 (no=None 이면 지워서 AI 사진으로 되돌림)"""
-    picks = request.session.get(BEST_SESSION_KEY, {})
-    if no is None:
-        picks.pop(day.isoformat(), None)
-    else:
-        picks[day.isoformat()] = no
-    request.session[BEST_SESSION_KEY] = picks
-
-
-def day_photos(request, day, count):
-    """그날 사진 + 부모가 고른 대표 반영 (A01 · A03-1 · A04 · A06 · A10 · A11 이 같이 씀)
-    휴지통에 있거나 완전히 지운 사진은 빼고 돌려줌 (예) 12장 중 2장 휴지통 → 10장)"""
-    photos = example_day_photos(day, count, best_pick(request, day))
-    hidden = hidden_ids(request)
-    if hidden:
-        photos = [p for p in photos if str(p['public_id']) not in hidden]
-        # 대표 사진이 휴지통에 가면 → AI 가 고른 사진 → 그것도 없으면 첫 사진이 대표
-        if photos and not any(p['is_best'] for p in photos):
-            (next((p for p in photos if p['is_ai_best']), photos[0]))['is_best'] = True
-    return photos
-
-
-# ─────────────────────────────────────────────
-# A12 휴지통 (세션 임시 저장)
-# - 휴지통에 간 사진은 30일 보관 (12/22 결정 · 전에는 7일) → 그동안 다른 화면(홈 · 날짜별 · 장면별 · 상세 · 신문)에서 안 보임
-# - 30일이 지나거나 '바로 지우기' → 완전히 지움 (되살릴 수 없음)
-# - 세션 모양
-#   album_trash: [{'id': 사진 public_id, 'day': '2026-12-05', 'no': 그날 몇 번째, 'deleted': '2026-12-15', 'by': '엄마'}]
-#   album_gone : ['사진 public_id', ...]   ← 완전히 지운 사진 (예시 데이터라 실제 파일은 없음)
-# ─────────────────────────────────────────────
-TRASH_SESSION_KEY = 'album_trash'
-GONE_SESSION_KEY = 'album_gone'
+# 휴지통 (A12 · DB 연결 ③) — 화면 알림 한 줄 · 보관 일수
 TRASH_MSG_KEY = 'album_trash_msg'    # 알림 한 줄 (예) '3장 되살렸어요' · 한 번 보여 주고 지움
 TRASH_KEEP_DAYS = 30                 # 보관 일수 (12/22 한 달로 · 예: 12/1 에 지우면 12/31 에 완전히 지워짐) · purge_trash 명령도 이 값을 씀
 
-# 예시 휴지통: (사진 날짜, 그날 몇 번째, 며칠 전에 지웠나, 지운 사람)
-#   대표 사진(5번째) · 첫 순간 사진은 일부러 넣지 않음
-EXAMPLE_TRASH = [
-    (date(2026, 11, 8), 2, 29, '아빠'), (date(2026, 11, 8), 3, 29, '아빠'),   # 12/22 보관 30일 → '내일 지워져요' 예시
-    (date(2026, 12, 5), 2, 6, '엄마'), (date(2026, 12, 5), 3, 6, '엄마'), (date(2026, 12, 5), 4, 6, '엄마'),
-    (date(2026, 12, 7), 8, 2, '엄마'), (date(2026, 12, 7), 9, 2, '엄마'),
-    (date(2026, 12, 2), 1, 1, '아빠'),
-    (date(2026, 12, 10), 6, 0, '엄마'),
-]
 
-
-# ✍ 모델 연결 후 trash_rows · trash_save · hidden_ids · trash_add 는 지움
-#   → Photo 의 deleted_at(휴지통에 넣은 때) · deleted_by 칸으로
-#     휴지통 목록 = Photo.objects.filter(child=child, deleted_at__isnull=False)
-#     다른 화면   = visible_photos(...) 안에서 .filter(deleted_at=None) 로 한 번에 빼기
-def trash_rows(request):
-    """휴지통 목록 (처음이면 예시로 채움) — 날짜는 'YYYY-MM-DD' 글자"""
-    rows = request.session.get(TRASH_SESSION_KEY)
-    if rows is None:
-        today = date.today()
-        rows = []
-        for day, no, ago, who in EXAMPLE_TRASH:
-            if day > today:
-                continue
-            count = EXAMPLE_PHOTOS[(day.year, day.month)][day.day]
-            photo = example_day_photos(day, count)[no - 1]
-            rows.append({'id': str(photo['public_id']), 'day': day.isoformat(), 'no': no,
-                         'deleted': (today - timedelta(days=ago)).isoformat(), 'by': who})
-    return rows
-
-
-def trash_save(request, rows):
-    request.session[TRASH_SESSION_KEY] = rows
-
-
-def hidden_ids(request):
-    """다른 화면에서 뺄 사진 id (휴지통 + 완전히 지운 사진)"""
-    return {r['id'] for r in trash_rows(request)} | set(request.session.get(GONE_SESSION_KEY, []))
-
-
-def trash_add(request, day, photos, by='엄마'):
-    """사진을 휴지통으로 (by: 지운 사람 이름 자리 · 실제는 me) → 넣은 장수"""
-    rows = trash_rows(request)
-    have = {r['id'] for r in rows}
-    today = date.today().isoformat()
-    added = 0
-    for p in photos:
-        if str(p['public_id']) not in have:
-            rows.append({'id': str(p['public_id']), 'day': day.isoformat(), 'no': p['no'],
-                         'deleted': today, 'by': by})
-            added += 1
-    trash_save(request, rows)
-    return added
-
-
-def best_group(photos):
-    """대표 사진과 같이 묶인 사진 (예시: 같은 활동끼리 한 묶음 · 실제는 PhotoGroup)"""
-    best = next(p for p in photos if p['is_best'])
-    return best, [p for p in photos if p['activity'] == best['activity']]
-
-
-# ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) 사진 없는 날 404: visible_photos(...).filter(taken_at__date=day).exists() 가 False 면
-#   2) photos = 그날 사진 시간순 (example_day_photos 자리 · 위 키 모양 그대로 dict 로 만들거나 템플릿을 모델 칸에 맞춤)
-#   3) 이전 · 다음 날: 사진 있는 날만 → .dates('taken_at', 'day') 로 날짜 목록
-#   4) 하루 메모 (ALB-008): DayMemo(child, day, text) 표 (12/22 확정) · 부모만 저장 (can_edit_memo = is_parent)
-#      DayMemo.objects.update_or_create(child=child, day=day, defaults={'text': text, 'written_by': me})
-#      빈 글자로 저장하면 지우기: DayMemo.objects.filter(child=child, day=day).delete()
-#   5) 확인 필요 수: Photo.objects.filter(child=child, review_status='flagged', taken_at__date=day).count() (부모만)
-#   6) 여러 장 고르기 POST (공개 범위 · 휴지통): 부모만 · 고른 public_id 목록으로 update()
-#      휴지통: Photo.objects.filter(child=child, taken_at__date=day, public_id__in=request.POST.getlist('photos'),
-#                                   deleted_at=None).update(deleted_at=timezone.now(), deleted_by=me)
-#      (가족이 고르면 자기가 올린 사진만: .filter(uploader=me) 더 붙이기)
+# DB 연결 ② (12/29): 그날 사진 · 이전/다음 날 · 하루 메모(부모만 씀) · 태그 고치기(부모만) · 여러 장 공개 범위 / 휴지통
 def album_day(request, day):
-    # 주소의 날짜 읽기 (잘못된 날짜면 404)
+    from django.utils import timezone
+    from .access import album_access
+    from .models import DayMemo, Photo, PhotoTag
+
+    acc, go = album_access(request)
+    if go:
+        return go
     try:
         day = date.fromisoformat(day)
     except ValueError:
         raise Http404('날짜가 올바르지 않아요')
-
-    count = EXAMPLE_PHOTOS.get((day.year, day.month), {}).get(day.day, 0)
-    if count == 0 or day > date.today():
+    by_day = photos_by_day(acc)
+    objs = by_day.get(day, [])
+    if not objs:
+        if request.method == 'POST':
+            return redirect('album:calendar')
         raise Http404('이 날은 사진이 없어요')   # 사진 없는 날은 달력에서 누를 수 없음
+    back = reverse('album:day', args=[day.isoformat()])
 
-    birth = EXAMPLE_BIRTH
-    photos = day_photos(request, day, count)
-
-    # ⑥ 여러 장 고르기 → '휴지통으로' (부모만 · 그날 사진만 받음 · 틀린 값은 무시)
-    if request.method == 'POST' and request.POST.get('trash') == '1':
-        picked = set(request.POST.getlist('photos'))
-        chosen = [p for p in photos if str(p['public_id']) in picked]
-        if chosen:
-            n = trash_add(request, day, chosen)
-            request.session[TRASH_MSG_KEY] = f'{n}장을 휴지통으로 보냈어요. {TRASH_KEEP_DAYS}일 안에는 되살릴 수 있어요.'
+    if request.method == 'POST':
+        if not acc.is_parent:                     # 메모 · 태그 · 공개 범위 · 휴지통은 부모만 (가족은 보기만)
+            raise Http404
+        mine = {str(p.public_id): p for p in objs}
+        if 'memo' in request.POST:               # ② 하루 메모 (빈 칸이면 지우기)
+            text = request.POST['memo'].strip()[:100]
+            if text:
+                DayMemo.objects.update_or_create(child=acc.child, day=day, defaults={'text': text, 'written_by': acc.me})
+            else:
+                DayMemo.objects.filter(child=acc.child, day=day).delete()
+            return redirect(back)
+        picked = [mine[k] for k in dict.fromkeys(request.POST.getlist('photos')) if k in mine]   # 그날 사진만 (틀린 값은 무시)
+        if request.POST.get('trash') == '1' and picked:          # ⑥ 휴지통으로 (30일 보관)
+            Photo.objects.filter(pk__in=[p.pk for p in picked]).update(deleted_at=timezone.now(), deleted_by=acc.me)
+            request.session[TRASH_MSG_KEY] = f'{len(picked)}장을 휴지통으로 보냈어요. {TRASH_KEEP_DAYS}일 안에는 되살릴 수 있어요.'
+            regroup_after_trash(acc.child, day)
             return redirect('album:trash')
-        return redirect(reverse('album:day', args=[day.isoformat()]) + '?select=1')
+        if request.POST.get('visibility') in dict(Photo.VISIBILITY_CHOICES) and picked:   # ⑥ 공개 범위 한 번에
+            Photo.objects.filter(pk__in=[p.pk for p in picked]).update(visibility=request.POST['visibility'])
+            return redirect(back)
+        try:                                     # ⑦ 태그 고치기 (photo = 그날 몇 번째)
+            target = objs[int(request.POST.get('photo', '')) - 1]
+        except (ValueError, IndexError):
+            target = None
+        if target is not None:
+            for kind, choices in (('place', PLACES), ('activity', ACTIVITIES)):
+                code = request.POST.get(kind)
+                if code in choices:
+                    PhotoTag.objects.filter(photo=target, kind=kind).delete()
+                    PhotoTag.objects.create(photo=target, kind=kind, code=code, name=choices[code],
+                                            is_auto=False, edited=True)       # 부모가 고친 태그 (다음 분류 참고)
+            return redirect(f"{back}?p={request.POST['photo']}")
+        return redirect(back + '?select=1')
 
-    # 그날 사진을 모두 휴지통에 보냈으면 → 달력으로
-    if not photos:
-        return redirect('album:calendar')
-
-    # ① 사진 있는 이전 · 다음 날 (빈 날 · 사진을 모두 휴지통에 보낸 날은 건너뜀)
-    photo_days = sorted(
-        date(y, m, d)
-        for (y, m), days in EXAMPLE_PHOTOS.items()
-        for d, n in days.items()
-        if date(y, m, d) <= date.today()
-        and (date(y, m, d) == day or day_photos(request, date(y, m, d), n))
-    )
-    idx = photo_days.index(day)
-    prev_day = photo_days[idx - 1] if idx > 0 else None
-    next_day = photo_days[idx + 1] if idx < len(photo_days) - 1 else None
+    photos = day_rows(acc, objs)
+    days = sorted(by_day)
+    idx = days.index(day)
 
     # ④ 장면 칩: ?scene=meal 처럼 고르면 그 장면만 (all = 전체)
     scene = request.GET.get('scene', 'all')
@@ -706,17 +630,18 @@ def album_day(request, day):
     except (ValueError, StopIteration):
         current = best
 
+    memo = DayMemo.objects.filter(child=acc.child, day=day).first()
     weekday = '월화수목금토일'[day.weekday()]
     context = {
         'day': day,
         'day_label': f'{day.month}월 {day.day}일 {weekday}요일',
-        'age_days': (day - birth).days + 1,          # 생후 일수 (태어난 날 = 1일)
+        'age_days': (day - acc.child.birth_date).days + 1,     # 생후 일수 (태어난 날 = 1일)
         'calendar_ym': f'{day.year}-{day.month:02d}',
-        'prev_day': prev_day,
-        'next_day': next_day,
-        'memo': EXAMPLE_MEMOS.get(day, ''),          # ② 하루 메모
-        'can_edit_memo': True,                       # 부모만 True (가족은 읽기만)
-        'review_count': EXAMPLE_REVIEW.get(day, 0),  # ③ 확인 필요
+        'prev_day': days[idx - 1] if idx > 0 else None,
+        'next_day': days[idx + 1] if idx < len(days) - 1 else None,
+        'memo': memo.text if memo else '',
+        'can_edit_memo': acc.is_parent,
+        'review_count': sum(1 for p in objs if p.review_status == 'flagged') if acc.is_parent else 0,
         'scenes': scenes,
         'scene': scene,
         'photos': shown,
@@ -724,13 +649,21 @@ def album_day(request, day):
         'current': current,
         'places': PLACES,
         'activities': ACTIVITIES,
-        # 여러 장 고르기: ?select=1 이면 썸네일에 체크박스 + 아래 막대 (부모만)
-        'is_parent': True,
-        'select_mode': request.GET.get('select') == '1',
+        'is_parent': acc.is_parent,
+        'select_mode': acc.is_parent and request.GET.get('select') == '1',
         'sides': SIDES,
-        **moment_context(request),                   # 베스트 고르는 기준 모달 (부모만)
+        **moment_context(acc),                   # 베스트 고르는 기준 모달 (부모만)
     }
     return render_page(request, 'album/album_day.html', context)
+
+
+def regroup_after_trash(child, day):
+    """휴지통에 보낸 뒤 그날 다시 묶기 (대표가 휴지통에 가면 새 대표) · 부모가 고른 묶음의 대표가 지워지면 그 묶음도 다시"""
+    from . import photo_jobs
+    from .models import PhotoGroup
+    PhotoGroup.objects.filter(child=child, group_date=day, is_user_pick=True,
+                              best_photo__deleted_at__isnull=False).update(is_user_pick=False)
+    photo_jobs.enqueue(photo_jobs.regroup_day, child, day)
 
 
 # ─────────────────────────────────────────────
@@ -739,23 +672,15 @@ def album_day(request, day):
 # - 안 고르면 웃는 얼굴 + 눈 맞춤 · '기본으로' 누르면 처음 값
 # - 지금은 세션에 임시 저장 (화면 확인용)
 # ─────────────────────────────────────────────
-BEST_MOMENTS_KEY = 'best_moments'
+def picked_moments(group):
+    """가족 그룹에 저장된 '보고 싶은 순간' (순서대로) · 없으면 기본값"""
+    return M.clean(group.bestcut_moments or []) or list(M.DEFAULT_MOMENTS)
 
 
-def picked_moments(request):
-    """고른 순간 (순서대로) · 없으면 기본값
-
-    ✍ 직접 쓸 부분: 세션 대신 가족 그룹에 저장된 값 읽기
-        # models.py (직접): FamilyGroup.bestcut_moments = models.JSONField(default=list, blank=True)
-        group = FamilyGroup.objects.get(child=child)
-        return M.clean(group.bestcut_moments) or list(M.DEFAULT_MOMENTS)
-    """
-    return M.clean(request.session.get(BEST_MOMENTS_KEY, [])) or list(M.DEFAULT_MOMENTS)
-
-
-def moment_context(request):
+def moment_context(acc):
     """모달에 쓸 값: 두 줄 · 칸마다 순서(rank) · 폴라로이드에 붙일 목록"""
-    picked = picked_moments(request)
+    from .access import family_group
+    picked = picked_moments(family_group(acc.child))
     rows = [{'title': title, 'items': [{'code': c, 'name': M.MOMENTS[c][0], 'sub': M.MOMENTS[c][2],
                                          'rank': picked.index(c) + 1 if c in picked else 0} for c in codes]}
             for title, codes in M.MOMENT_ROWS]
@@ -766,42 +691,48 @@ def moment_context(request):
 
 
 def best_moments(request):
-    """POST: 고른 순간 저장 → 그 날짜 화면으로 · '기본으로'는 지우기 · GET 은 그냥 돌아감
-
-    ✍ 직접 쓸 부분
-      1) 부모만 (그룹 주인 아니면 403)
-            if not FamilyGroup.objects.filter(child=child, owner=request.user).exists():
-                return HttpResponseForbidden()
-      2) 세션 대신 그룹에 저장
-            group.bestcut_moments = [] if request.POST.get('reset') else picked
-            group.save(update_fields=['bestcut_moments'])
-      3) 베스트 다시 고르기 (직접 고른 묶음 is_user_pick 은 빼고 · 사진 많으면 백그라운드로)
-            # models.py (직접): Photo.detail_scores = models.JSONField(null=True, blank=True)  ← 올릴 때 detail.scores 저장
-            from album.ml import detail
-            w = detail.weights_for(group.bestcut_moments or None)
-            for g in PhotoGroup.objects.filter(child=child, is_user_pick=False):
-                members = [{'key': p.pk, 'detail': p.detail_scores or {}} for p in g.photos.filter(deleted_at=None)]
-                if len(members) < 2 or not any(m['detail'] for m in members): continue   # 세부 점수 없는 묶음(예전 사진 · 얼굴 없음)은 그대로 (reviewer)
-                r = detail.pick(members, w)
-                g.best_photo_id = r['best']; g.save(update_fields=['best_photo'])
-                # 선정 이유도 새 가중치로: detail.reason(best, second, r['weights']) → g.best_reason
-    """
+    """POST: 고른 순간 저장(부모만 · FamilyGroup.bestcut_moments) → 베스트 다시 고르기 → 그 날짜 화면으로
+    '기본으로'는 지우기 · GET 은 그냥 돌아감 (DB 연결 ② · 12/29)
+    다시 고르기: 저장해 둔 세부 점수(detail_scores)로 → 사진을 다시 읽지 않음 · 부모가 직접 고른 묶음은 그대로"""
+    from .access import album_access, family_group, parent_required
+    acc, go = album_access(request)
+    if go:
+        return go
     try:
         back = reverse('album:day', args=[date.fromisoformat(request.POST.get('day', '')).isoformat()])
     except ValueError:
         back = reverse('album:calendar')       # 날짜가 틀리면 달력으로
     if request.method == 'POST':
+        parent_required(acc)
+        group = family_group(acc.child)
         if request.POST.get('reset'):
-            request.session.pop(BEST_MOMENTS_KEY, None)
+            picked = []
         else:
-            checked = [v for v in dict.fromkeys(request.POST.getlist('moment')) if v in M.MOMENTS]   # 체크된 칸이 기준 (reviewer)
+            checked = [v for v in dict.fromkeys(request.POST.getlist('moment')) if v in M.MOMENTS]   # 체크된 칸이 기준
             order = [c for c in request.POST.get('order', '').split(',') if c in checked]      # 누른 순서 (화면 JS)
             picked = M.clean(order + [c for c in checked if c not in order])                 # JS 가 없으면 칸 순서
-            if picked:
-                request.session[BEST_MOMENTS_KEY] = picked
-            else:
-                request.session.pop(BEST_MOMENTS_KEY, None)         # 하나도 안 고름 → 기본값
+        group.bestcut_moments = picked or []
+        group.save(update_fields=['bestcut_moments'])
+        repick_best(acc.child, group.bestcut_moments)
     return redirect(back)
+
+
+def repick_best(child, moments):
+    """새 기준으로 대표 다시 고르기 (세부 점수가 있는 2장 이상 묶음만 · 부모가 고른 묶음 빼고)"""
+    try:
+        from .ml import detail
+    except ImportError:                         # opencv 가 없는 PC → 다음에 사진을 올릴 때 새 기준으로
+        return
+    from .models import PhotoGroup
+    w = detail.weights_for(moments or None)
+    for g in PhotoGroup.objects.filter(child=child, is_user_pick=False):
+        members = [{'key': p.pk, 'detail': p.detail_scores or {}} for p in g.photos.filter(deleted_at=None)]
+        if len(members) < 2 or not any(m['detail'] for m in members):
+            continue                            # 세부 점수 없는 묶음은 그대로
+        r = detail.pick(members, w)
+        if r['best'] != g.best_photo_id:
+            g.best_photo_id, g.best_reason = r['best'], ''
+            g.save(update_fields=['best_photo', 'best_reason'])
 
 
 # ─────────────────────────────────────────────
@@ -824,21 +755,15 @@ SCENE_COLORS = {
 }
 
 
-# ✍ 모델 연결 후 이 함수는 지움 → visible_photos(me, child) 를 그대로 씀
-#   날짜 · 시간이 필요하면 .annotate(shown=Coalesce('taken_at', 'uploaded_at')).order_by('-shown')
-def example_all_photos(request):
-    """예시: 사진 있는 날 전체를 최근 날짜부터 (그날 안에서는 시간순) — 오늘 이후 날짜는 뺌"""
-    photos = []
-    days = sorted(
-        (date(y, m, d), n)
-        for (y, m), month in EXAMPLE_PHOTOS.items()
-        for d, n in month.items()
-        if date(y, m, d) <= date.today()
-    )
-    for day, count in reversed(days):
-        for p in day_photos(request, day, count):
-            photos.append({**p, 'day': day})
-    return photos
+def all_photo_rows(acc):
+    """볼 수 있는 사진 전체 → 화면 줄 · 최근 날짜부터 (그날 안은 시간순) · 장면 폴더에 없는 활동(목욕 등)은 '기타'로"""
+    rows = []
+    for day, photos in sorted(photos_by_day(acc).items(), reverse=True):
+        for r in day_rows(acc, photos):
+            if r['activity'] and r['activity'] not in ACTIVITIES:
+                r['activity'] = 'etc'
+            rows.append({**r, 'day': day})
+    return rows
 
 
 def scene_choice(value, choices):
@@ -848,22 +773,14 @@ def scene_choice(value, choices):
     return value if value in choices else 'all'
 
 
-# ✍ 직접 쓸 부분 (모델 연결 후)
-#   0) models.py 에 PhotoTag 먼저 (작업현황 메모: photo · kind(place/activity/first) · code · is_auto · confidence · edited)
-#   1) child = get_child(request) · photos = visible_photos(me, child)
-#   2) 거르기:  if place != 'all': photos = photos.filter(tags__kind='place', tags__code=place)
-#              if act != 'all':   photos = photos.filter(tags__kind='activity', tags__code=act)
-#      (두 번 filter 하면 '외출이면서 식사' 인 사진만 남음 · .distinct() 붙이기)
-#   3) 폴더 장수: PhotoTag.objects.filter(photo__in=다른 쪽만 거른 사진, kind='place')
-#                 .values('code').annotate(n=Count('photo', distinct=True))   ← 쿼리 2번(장소 · 활동)
-#      폴더 최근 날짜: 같은 쿼리에 .annotate(last=Max('photo__taken_at'))
-#   4) 30장씩: from django.core.paginator import Paginator
-#              page = Paginator(photos.order_by('-taken_at'), SCENE_PAGE_SIZE).get_page(request.GET.get('page'))
-#   5) 베스트 표시: is_best = photo.photo_group 의 best_photo 가 이 사진인지
-#      (best_ids = set(PhotoGroup.objects.filter(child=child).values_list('best_photo', flat=True)))
+# DB 연결 ③ (12/29): 볼 수 있는 사진(부모 전부 · 가족은 통과 + 공개 범위) · 태그(PhotoTag)로 폴더 · 태그 없는 사진은 폴더에 안 들어감
 def album_scenes(request):
-    birth = EXAMPLE_BIRTH
-    photos = example_all_photos(request)
+    from .access import album_access
+    acc, go = album_access(request)
+    if go:
+        return go
+    birth = acc.child.birth_date
+    photos = all_photo_rows(acc)
 
     # ① 고른 장소 · 활동 (all = 안 고름)
     place = scene_choice(request.GET.get('place'), PLACES)
@@ -876,8 +793,9 @@ def album_scenes(request):
     if place is None and act is None:
         folders = [('place', c, count_in('place', c, photos)) for c in PLACES]
         folders += [('activity', c, count_in('activity', c, photos)) for c in ACTIVITIES]
-        kind, code, _ = max(folders, key=lambda f: f[2])
-        place, act = (code, 'all') if kind == 'place' else ('all', code)
+        kind, code, n = max(folders, key=lambda f: f[2])
+        if n:                                                         # 태그 붙은 사진이 없으면 전체
+            place, act = (code, 'all') if kind == 'place' else ('all', code)
     place, act = place or 'all', act or 'all'
 
     # 다른 쪽에서 고른 것 안에서 폴더 장수 세기 (예) 외출을 고르면 식사 폴더 = 밖에서 먹은 사진 수)
@@ -951,7 +869,6 @@ def album_scenes(request):
 #    카드마다 [고치기] (창 #edit-<id>: 이름 · 날짜 · 메모 고치기, 지우기)
 # 지금은 세션에 임시 저장 (브라우저 쿠키 · 모델 연결 후 DB 로)
 # ─────────────────────────────────────────────
-FIRSTS_SESSION_KEY = 'album_firsts'     # 세션에 저장하는 첫 순간 목록
 FIRSTS_MSG_KEY = 'album_firsts_msg'     # 저장 · 오류 알림 한 줄 (한 번 보여 주고 지움)
 FIRST_NAME_MAX = 20                     # 이름 글자 수 (예) '첫 소리 내 웃기' 8자
 FIRST_MEMO_MAX = 100                    # 메모 글자 수 (하루 메모와 같게)
@@ -960,42 +877,9 @@ FIRST_NAME_CHIPS = ['첫 옹알이', '첫 뒤집기', '첫 소리 내 웃기', '
 # 폴라로이드 기울기 (도) — 카드 순서대로 돌려 씀
 FIRST_TILTS = [-1.5, 1.2, -0.8, 1.0, -1.2, 0.8]
 
-# 예시 첫 순간 (photo: 그날 몇 번째 사진인지 · None = 사진 없이 남김)
-EXAMPLE_FIRST_MOMENTS = [
-    {'day': date(2026, 11, 18), 'name': '첫 옹알이', 'memo': '', 'by': '엄마', 'photo': 5},
-    {'day': date(2026, 11, 29), 'name': '첫 외출 산책', 'memo': '동네 공원 한 바퀴', 'by': '외할머니', 'photo': None},
-    {'day': date(2026, 12, 7), 'name': '첫 뒤집기',
-     'memo': '처음으로 혼자 뒤집었어요! 외할머니도 영상 통화로 같이 봤어요.', 'by': '엄마', 'photo': 5},
-    {'day': date(2026, 12, 15), 'name': '첫 소리 내 웃기', 'memo': '아빠가 까꿍 하니까 소리 내서 웃었어요.', 'by': '아빠', 'photo': 5},
-]
-
-
-# ✍ 모델 연결 후 이 함수 3개는 지움 → FirstMoment.objects.filter(child=child).order_by('day')
-def firsts_all(request):
-    """세션의 첫 순간 목록 (처음이면 예시로 채움) — 날짜는 'YYYY-MM-DD' 글자로 저장"""
-    rows = request.session.get(FIRSTS_SESSION_KEY)
-    if rows is None:
-        rows = []
-        for f in EXAMPLE_FIRST_MOMENTS:
-            photo = ''
-            if f['photo']:
-                count = EXAMPLE_PHOTOS[(f['day'].year, f['day'].month)][f['day'].day]
-                photo = str(example_day_photos(f['day'], count)[f['photo'] - 1]['public_id'])
-            rows.append({
-                'id': str(uuid.uuid5(uuid.NAMESPACE_URL, f"haruana-example-first/{f['day']}")),
-                'day': f['day'].isoformat(), 'name': f['name'], 'memo': f['memo'],
-                'by': f['by'], 'photo': photo,
-            })
-    return rows
-
-
-def firsts_save(request, rows):
-    request.session[FIRSTS_SESSION_KEY] = sorted(rows, key=lambda r: r['day'])
-
-
-def recent_photos(request, limit=12):
+def recent_photos(acc, limit=12):
     """창에서 고를 최근 사진 (예) 12장 · 최근 날짜부터"""
-    return example_all_photos(request)[:limit]
+    return all_photo_rows(acc)[:limit]
 
 
 def check_first(post, birth, today):
@@ -1020,35 +904,31 @@ def check_first(post, birth, today):
     return {'name': name, 'memo': memo, 'day': day.isoformat()}, ''
 
 
-# ✍ 직접 쓸 부분 (모델 연결 후)
-#   0) models.py: 사진 없는 첫 순간도 남기려면 PhotoTag(사진에 붙는 태그) 로는 안 됨 → FirstMoment 표 따로
-#        public_id(UUID) · child(FK) · photo(FK, null=True, on_delete=SET_NULL) · name(20) · day(DateField)
-#        · memo(100, blank) · created_by(FK member.Member) · created_at
-#      (PhotoTag 의 kind 'first' 는 빼거나, 장면 태그만 쓰기)
-#   1) child = get_child(request) · birth = child.birth_date · today = timezone.localdate()
-#   2) 목록: firsts = FirstMoment.objects.filter(child=child).select_related('photo', 'created_by').order_by('day')
-#      사진이 휴지통에 가면 카드엔 사진 없이 보이게: photo.deleted_at 이 있으면 photo 없음으로
-#   3) 남기기 · 고치기 · 지우기 POST: 부모만 (가족은 보기만 · is_parent 아니면 403)
-#      남기기: photo = visible_photos(...).filter(public_id=request.POST.get('photo')).first()  ← 없으면 None
-#              FirstMoment.objects.create(child=child, photo=photo, created_by=me, **값)
-#      고치기: fm = get_object_or_404(FirstMoment, public_id=..., child=child) → 값 넣고 save()
-#      지우기: fm.delete()  (사진은 그대로 · 첫 순간 표시만 없어짐)
-#   4) 신문 호외: 첫 순간이 있는 날의 신문(Newspaper.day == fm.day) 이 있으면 링크
-#   5) A03 달력 도장 · A06 호외도 EXAMPLE_FIRSTS 대신 FirstMoment 를 읽게 바꾸기
+# DB 연결 ③ (12/29): FirstMoment · 남기기 · 고치기 · 지우기는 부모만 (가족 POST 는 404) · 신문 호외 링크는 ④ 에서
 def album_firsts(request):
-    birth = EXAMPLE_BIRTH
-    today = date.today()
-    rows = firsts_all(request)
+    from django.utils import timezone
+    from .access import album_access, parent_required, visible_photos
+    from .models import FirstMoment
+    acc, go = album_access(request)
+    if go:
+        return go
+    birth = acc.child.birth_date
+    today = timezone.localdate()
 
     # 남기기 · 고치기 · 지우기 (POST → 저장 → 같은 화면으로 다시 GET)
     if request.method == 'POST':
+        parent_required(acc)
         action = request.POST.get('action')
         target = request.POST.get('id', '')
+        try:
+            fm = FirstMoment.objects.filter(child=acc.child, public_id=target).first() if target else None
+        except ValidationError:
+            fm = None
         msg = ''
         if action == 'delete':
-            before = len(rows)
-            rows = [r for r in rows if r['id'] != target]
-            msg = '첫 순간을 지웠어요. 사진은 앨범에 그대로 있어요.' if len(rows) < before else ''
+            if fm is not None:
+                fm.delete()
+                msg = '첫 순간을 지웠어요. 사진은 앨범에 그대로 있어요.'
         elif action in ('add', 'edit'):
             values, error = check_first(request.POST, birth, today)
             if error:
@@ -1056,23 +936,22 @@ def album_firsts(request):
                 # 오류면 그 창을 다시 열어 둠 (예) #add-first · #edit-<id>)
                 anchor = '#add-first' if action == 'add' else f'#edit-{target}'
                 return redirect(reverse('album:firsts') + anchor)
+            values['day'] = date.fromisoformat(values['day'])
             if action == 'add':
-                photo = request.POST.get('photo', '')
-                ok_ids = {str(p['public_id']) for p in recent_photos(request)}
-                rows.append({
-                    'id': str(uuid.uuid4()), **values, 'by': '엄마',   # 예시: 로그인한 사람 이름 자리
-                    'photo': photo if photo in ok_ids else '',       # 목록에 없는 값이면 사진 없이
-                })
+                try:                                                   # 목록에 없는 · 볼 수 없는 사진이면 사진 없이
+                    photo = visible_photos(acc).filter(public_id=request.POST.get('photo') or None).first()
+                except ValidationError:
+                    photo = None
+                FirstMoment.objects.create(child=acc.child, photo=photo, created_by=acc.me, **values)
                 msg = f"첫 순간을 남겼어요: {values['name']}"
-            else:
-                for r in rows:
-                    if r['id'] == target:
-                        r.update(values)
-                        msg = '고쳤어요.'
-                if not msg:   # 없는 id (이미 지운 첫 순간 등) → 알림만
-                    request.session[FIRSTS_MSG_KEY] = {'text': '찾을 수 없는 첫 순간이에요.', 'is_error': False}
+            elif fm is not None:
+                for k, v in values.items():
+                    setattr(fm, k, v)
+                fm.save()
+                msg = '고쳤어요.'
+            else:   # 없는 id (이미 지운 첫 순간 등) → 알림만
+                request.session[FIRSTS_MSG_KEY] = {'text': '찾을 수 없는 첫 순간이에요.', 'is_error': False}
         if msg:
-            firsts_save(request, rows)
             request.session[FIRSTS_MSG_KEY] = {'text': msg, 'is_error': False}
         return redirect('album:firsts')
 
@@ -1081,20 +960,24 @@ def album_firsts(request):
     months = int((total - 1) // 30.4)                              # 지난 개월 수 (예) 3
     ticks = [{'label': f'{m}개월', 'x': round(m * 30.4 / total * 100, 1)} for m in range(months + 1)]
 
+    seen = set(visible_photos(acc).values_list('photo_id', flat=True))   # 휴지통 · 못 보는 사진이면 사진 없이
     firsts = []
-    hidden = hidden_ids(request)
     last_x, lift = None, False
-    for no, r in enumerate(sorted(rows, key=lambda r: r['day']), start=1):
-        day = date.fromisoformat(r['day'])
-        age = (day - birth).days + 1
+    rows = FirstMoment.objects.filter(child=acc.child).select_related('photo', 'created_by').order_by('day', 'created_at')
+    for no, r in enumerate(rows, start=1):
+        age = (r.day - birth).days + 1
         x = round(age / total * 100, 1)
         # 가까운 번호끼리 겹치지 않게 위 · 아래로 엇갈림 (예) 12% 안에 붙어 있으면 번갈아 올림 · 390 화면 기준)
         lift = (not lift) if last_x is not None and x - last_x < 12 else False
         last_x = x
+        photo = r.photo if r.photo_id in seen else None
         firsts.append({
-            **r, 'no': no, 'date': day, 'age_days': age, 'x': x, 'lift': lift,
-            'photo': '' if r['photo'] in hidden else r['photo'],   # 사진이 휴지통에 가면 사진 없이 보임
-            'news_id': news_id(day) if day in EXAMPLE_NEWS else None,
+            'id': str(r.public_id), 'day': r.day.isoformat(), 'name': r.name, 'memo': r.memo,
+            'by': r.created_by.nickname if r.created_by else '알 수 없음',
+            'no': no, 'date': r.day, 'age_days': age, 'x': x, 'lift': lift,
+            'photo': str(photo.public_id) if photo else '',
+            'thumb_url': reverse('album:photo_file', args=[photo.public_id]) + '?size=thumb' if photo else '',
+            'news_id': None,                                       # ④ 신문 연결 때
         })
     for i, f in enumerate(reversed(firsts)):   # 벽은 최근 것부터
         f['tilt'] = FIRST_TILTS[i % len(FIRST_TILTS)]
@@ -1102,19 +985,19 @@ def album_firsts(request):
         firsts[-1]['is_new'] = True
 
     context = {
-        'child_name': EXAMPLE_CHILD_NAME,
+        'child_name': acc.child.name,
         'today_age': total,
         'ticks': ticks,
         'pins': firsts,                        # 자: 오래된 것부터
         'wall': list(reversed(firsts)),        # 벽: 최근 것부터
-        'recent': recent_photos(request),
+        'recent': recent_photos(acc) if acc.is_parent else [],
         'chips': FIRST_NAME_CHIPS,
         'birth': birth,
         'today': today,
         'name_max': FIRST_NAME_MAX,
         'memo_max': FIRST_MEMO_MAX,
         'message': request.session.pop(FIRSTS_MSG_KEY, None),
-        'can_edit': True,                      # 부모만 True (가족은 보기만)
+        'can_edit': acc.is_parent,             # 가족은 보기만
     }
     return render_page(request, 'album/album_firsts.html', context)
 
@@ -1140,53 +1023,76 @@ def album_firsts(request):
 #   5) 30일 지난 사진 자동 삭제: 하루 한 번 도는 관리 명령 (album/management/commands/purge_trash.py)
 #      limit = timezone.now() - timedelta(days=TRASH_KEEP_DAYS)
 #      Photo.objects.filter(deleted_at__lt=limit) → 위 4) 처럼 파일 · 행 지우기
-def album_trash(request):
-    today = date.today()
-    rows = trash_rows(request)
+def trash_photos(acc):
+    """휴지통 사진: 부모 = 그 아이 사진 전부 · 가족 = 내가 지운 사진만"""
+    from .models import Photo
+    qs = Photo.objects.filter(child=acc.child, deleted_at__isnull=False)
+    return qs if acc.is_parent else qs.filter(deleted_by=acc.me)
 
-    # 보관 일수가 지난 사진 → 완전히 지움으로 옮김 (실제는 관리 명령이 매일 지움)
-    keep, gone = [], request.session.get(GONE_SESSION_KEY, [])
-    for r in rows:
-        if (date.fromisoformat(r['deleted']) + timedelta(days=TRASH_KEEP_DAYS) - today).days <= 0:
-            gone.append(r['id'])
-        else:
-            keep.append(r)
-    if len(keep) != len(rows):
-        rows = keep
-        trash_save(request, rows)
-        request.session[GONE_SESSION_KEY] = gone
+
+def trash_left(photo, today):
+    """완전히 지워질 때까지 남은 날 (예) 오늘 지움 → 30 · 0 이하 = 오늘 밤 purge_trash 가 지움"""
+    from django.utils import timezone
+    return TRASH_KEEP_DAYS - (today - timezone.localtime(photo.deleted_at).date()).days
+
+
+def purge_photo(photo):
+    """파일 먼저 → DB 줄 (DB 를 먼저 지우면 파일 경로를 잃음) · 첫 순간 · 묶음 대표는 SET_NULL 로 사진 없이 남음"""
+    for f in (photo.image, photo.thumbnail):
+        if f:
+            f.delete(save=False)
+    photo.delete()
+
+
+# DB 연결 ③ (12/29): Photo.deleted_at · 되살리기 · 바로 지우기 (파일까지) · 30일 지난 사진은 purge_trash 명령이 지움
+def album_trash(request):
+    from django.utils import timezone
+    from .access import album_access
+    from .photo_jobs import enqueue, regroup_day
+    acc, go = album_access(request)
+    if go:
+        return go
+    today = timezone.localdate()
+    rows = [p for p in trash_photos(acc).select_related('deleted_by') if trash_left(p, today) > 0]
 
     # 되살리기 · 바로 지우기 (POST → 저장 → 같은 화면으로 다시 GET)
     if request.method == 'POST':
         action = request.POST.get('action')
-        picked = set(request.POST.getlist('photo')) & {r['id'] for r in rows}   # 휴지통에 있는 것만 받음
+        wanted = set(request.POST.getlist('photo'))
+        picked = [p for p in rows if str(p.public_id) in wanted]        # 휴지통에 있는 것만 받음
         if picked and action in ('restore', 'delete'):
-            rows = [r for r in rows if r['id'] not in picked]
-            trash_save(request, rows)
             if action == 'restore':
+                days = set()
+                for p in picked:
+                    p.deleted_at, p.deleted_by = None, None
+                    p.save(update_fields=['deleted_at', 'deleted_by'])
+                    days.add(local_day(p))
+                for d in sorted(days):                                    # 되살린 날 다시 묶기
+                    enqueue(regroup_day, acc.child, d)
                 msg = f'{len(picked)}장 되살렸어요. 앨범에 다시 보여요.'
             else:
-                request.session[GONE_SESSION_KEY] = gone + sorted(picked)
+                for p in picked:
+                    purge_photo(p)
                 msg = f'{len(picked)}장을 완전히 지웠어요.'
             request.session[TRASH_MSG_KEY] = msg
         return redirect('album:trash')
 
     # 남은 날짜별로 묶기 (적게 남은 것부터) · 묶음 안은 사진 날짜 → 시간순
     groups = {}
-    for r in rows:
-        day = date.fromisoformat(r['day'])
-        count = EXAMPLE_PHOTOS[(day.year, day.month)][day.day]
-        photo = example_day_photos(day, count)[r['no'] - 1]
-        left = (date.fromisoformat(r['deleted']) + timedelta(days=TRASH_KEEP_DAYS) - today).days
-        groups.setdefault(left, []).append({
-            'id': r['id'], 'day': day, 'time': photo['time'],
-            'by': r['by'], 'is_mine': r['by'] == '엄마',   # 다른 가족이 지운 사진엔 이름 표시
+    for p in rows:
+        when = timezone.localtime(p.shown_date())
+        url = reverse('album:photo_file', args=[p.public_id])
+        groups.setdefault(trash_left(p, today), []).append({
+            'id': str(p.public_id), 'day': when.date(), 'time': when.strftime('%H:%M'),
+            'by': p.deleted_by.nickname if p.deleted_by else '알 수 없음',
+            'is_mine': p.deleted_by_id == acc.me.member_id,      # 다른 가족이 지운 사진엔 이름 표시
+            'thumb_url': url + '?size=thumb&trash=1',
         })
     trash = [{
         'left': left,
         'title': '내일 지워져요' if left == 1 else f'{left}일 남음',
         'is_soon': left == 1,
-        'photos': sorted(items, key=lambda p: (p['day'], p['time'])),
+        'photos': sorted(items, key=lambda x: (x['day'], x['time'])),
     } for left, items in sorted(groups.items())]
 
     context = {
@@ -1209,136 +1115,94 @@ def album_trash(request):
 # (모델 연결 후: get_object_or_404(Photo, public_id=public_id, child__member=me))
 # ─────────────────────────────────────────────
 
-# 예시 성장 기록 (실제는 팀 공통 growth_measurement 테이블)
-EXAMPLE_GROWTH = [
-    {'date': date(2026, 11, 16), 'height': 63.1, 'weight': 6.8},
-    {'date': date(2026, 11, 30), 'height': 64.8, 'weight': 7.1},
-    {'date': date(2026, 12, 14), 'height': 67.4, 'weight': 7.9},
-]
 # 공개 범위의 친가 · 외가 칩 (그룹은 아이 1명당 1개, 가족마다 side 칸으로 구분)
 # 값은 Photo.visibility 코드와 같게: family / paternal / maternal / private
 SIDES = [{'code': 'paternal', 'name': '친가'}, {'code': 'maternal', 'name': '외가'}]
 
 
-# ✍ 모델 연결 후 이 함수는 지움 → get_object_or_404(visible_photos(me, child), public_id=public_id)
-def find_example_photo(request, public_id):
-    """UUID 로 예시 사진 찾기 → (날짜, 그날 사진 목록, 그 사진). 없으면 None"""
-    for (y, m), days in EXAMPLE_PHOTOS.items():
-        for d, count in days.items():
-            day = date(y, m, d)
-            if day > date.today():
-                continue
-            photos = day_photos(request, day, count)
-            for p in photos:
-                if p['public_id'] == public_id:
-                    return day, photos, p
-    return None
-
-
-# ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) photo = get_object_or_404(visible_photos(me, child), public_id=public_id)  ← 볼 수 없는 사진도 404
-#   2) '이 사진을 대표로' POST (부모만): pg = photo.photo_group
-#      pg.best_photo = photo · pg.is_user_pick = True → pg.save(update_fields=['best_photo', 'is_user_pick'])
-#   3) 같은 날 앞뒤: 그날 사진을 시간순 list 로 → index 로 prev · next
-#   4) 같이 묶인 사진: photo.photo_group.photos.filter(deleted_at=None) · group_best = photo.photo_group.best_photo
-#   5) best_reason: PhotoGroup.best_reason (점수 차가 작을 때 비전 API 가 채운 쉬운 말, 없으면 기본 문구)
-#   6) 성장: 팀 공통 성장 기록 표 (나은철님) 에서 사진 날짜와 가까운 1개 (30일 넘으면 None)
-#   7) 공개 범위 POST (부모만): photo.visibility = 'family' | 'paternal' | 'maternal' | 'private'
-#      휴지통 POST (올린 본인 · 부모만): deleted_at=timezone.now(), deleted_by=me
-#        예) photo.deleted_at = timezone.now(); photo.deleted_by = me
-#            photo.save(update_fields=['deleted_at', 'deleted_by'])
-#        그 사진이 묶음 대표(best_photo)였으면 → 대표 다시 계산 (is_user_pick=False)
-#   8) can_download · can_trash = (photo.uploader == me) or is_parent
+# DB 연결 ② (12/29): 볼 수 있는 사진만 (access.photo_for · 아니면 404)
+# - '이 사진을 대표로' · 공개 범위: 부모만 / 휴지통 · 저장: 부모 또는 올린 본인
+# - 성장 기록은 팀 공통 표(나은철 님)와 연결할 때 · 지금은 안 보임
 def photo_detail(request, public_id):
-    found = find_example_photo(request, public_id)
-    if found is None:
-        raise Http404('사진을 찾을 수 없어요')
-    day, photos, photo = found
+    from django.utils import timezone
+    from .access import photo_for
+    from .models import Photo
 
-    # ⑤ '이 사진을 대표로' (부모만 · 같은 날 사진만) → 세션에 고른 번호 · 앨범 홈 · 달력 · 신문에도 반영
-    if request.method == 'POST' and request.POST.get('make_best') == str(photo['public_id']):
-        set_best_pick(request, day, photo['no'])
-        request.session['album_msg'] = '이 사진을 대표로 바꿨어요. 앨범 홈 · 달력에도 보여요.'
-        return redirect('album:photo', public_id=photo['public_id'])
+    photo_obj, acc = photo_for(request, public_id)
+    day = local_day(photo_obj)
+    objs = photos_by_day(acc, start=day, end=day).get(day, [])
+    photos = day_rows(acc, objs)
+    photo = next(r for r in photos if r['public_id'] == photo_obj.public_id)
+    mine = photo_obj.uploader_id == acc.me.member_id
+    can_trash = acc.is_parent or mine
 
-    # ⑥ 휴지통으로 (올린 본인 · 부모만) → 휴지통 화면으로 (30일 안에는 되살릴 수 있음)
-    if request.method == 'POST' and request.POST.get('trash') == str(photo['public_id']):
-        trash_add(request, day, [photo])
-        request.session[TRASH_MSG_KEY] = f'사진 1장을 휴지통으로 보냈어요. {TRASH_KEEP_DAYS}일 안에는 되살릴 수 있어요.'
-        return redirect('album:trash')
+    if request.method == 'POST':
+        pid = str(photo_obj.public_id)
+        if request.POST.get('make_best') == pid and acc.is_parent and photo_obj.photo_group_id:   # ⑤ 대표로
+            pg = photo_obj.photo_group
+            pg.best_photo, pg.is_user_pick, pg.best_reason = photo_obj, True, ''
+            pg.save(update_fields=['best_photo', 'is_user_pick', 'best_reason'])
+            request.session['album_msg'] = '이 사진을 대표로 바꿨어요. 앨범 홈 · 달력에도 보여요.'
+        elif request.POST.get('trash') == pid and can_trash:                                      # ⑥ 휴지통
+            photo_obj.deleted_at, photo_obj.deleted_by = timezone.now(), acc.me
+            photo_obj.save(update_fields=['deleted_at', 'deleted_by'])
+            regroup_after_trash(acc.child, day)
+            request.session[TRASH_MSG_KEY] = f'사진 1장을 휴지통으로 보냈어요. {TRASH_KEEP_DAYS}일 안에는 되살릴 수 있어요.'
+            return redirect('album:trash')
+        elif acc.is_parent and request.POST.get('visibility') in dict(Photo.VISIBILITY_CHOICES):   # ⑥ 공개 범위
+            photo_obj.visibility = request.POST['visibility']
+            photo_obj.save(update_fields=['visibility'])
+            request.session['album_msg'] = '공개 범위를 바꿨어요.'
+        return redirect('album:photo', public_id=photo_obj.public_id)
 
-    # ① 같은 날 이전 · 다음 사진 (촬영 시간순)
     i = photos.index(photo)
-    prev_photo = photos[i - 1] if i > 0 else None
-    next_photo = photos[i + 1] if i < len(photos) - 1 else None
-
-    # ④ 그 무렵 성장: 사진 날짜와 가장 가까운 기록 1개 (30일 넘게 떨어지면 안 보여줌)
-    growth = min(EXAMPLE_GROWTH, key=lambda g: abs((g['date'] - day).days))
-    if abs((growth['date'] - day).days) > 30:
-        growth = None
-
-    # ⑤ 같이 묶인 사진: 예시로 '같은 활동' 사진을 한 묶음으로 봄
-    group = [p for p in photos if p['activity'] == photo['activity']]
-    group_best = next((p for p in group if p['is_best']), None) or next((p for p in group if p['is_ai_best']), group[0])
-
+    group = [r for r in photos if photo['group_id'] and r['group_id'] == photo['group_id']] or [photo]
+    group_best = next((r for r in group if r['is_best']), group[0])
+    reason = photo_obj.photo_group.best_reason if photo['is_best'] and photo_obj.photo_group_id else ''
     weekday = '월화수목금토일'[day.weekday()]
     context = {
         'photo': photo,
         'day': day,
         'day_label': f'{day.month}월 {day.day}일 {weekday}요일',
-        'age_days': (day - EXAMPLE_BIRTH).days + 1,
+        'age_days': (day - acc.child.birth_date).days + 1,
         'index': i + 1,
         'total': len(photos),
-        'prev_photo': prev_photo,
-        'next_photo': next_photo,
-        # ② 베스트 컷 이유 (점수 대신 쉬운 말, 대표 사진에만)
-        'best_reason': '눈을 뜨고 웃는 얼굴이 제일 또렷해요' if photo['is_best'] else '',
-        'growth': growth,
+        'prev_photo': photos[i - 1] if i > 0 else None,
+        'next_photo': photos[i + 1] if i < len(photos) - 1 else None,
+        'best_reason': reason,                     # ② 베스트 컷 이유 (대표 사진에만 · 비슷한 사진이 있을 때)
+        'growth': None,
         'group': group,
         'group_best': group_best,
         'message': request.session.pop('album_msg', ''),
-        # ⑥ 공개 범위: 가족 모두 / 친가만 / 외가만 / 나만 보기 (family / paternal / maternal / private)
-        'visibility': 'family',
+        'visibility': photo_obj.visibility,
         'sides': SIDES,
-        'is_parent': True,                         # 대표 바꾸기 · 공개 범위는 부모만
-        'can_download': True,                      # 올린 본인 · 부모만 저장 버튼
-        'can_trash': True,                         # 올린 본인 · 부모만 휴지통
+        'is_parent': acc.is_parent,                # 대표 바꾸기 · 공개 범위는 부모만
+        'can_download': can_trash,                 # 올린 본인 · 부모만 저장
+        'can_trash': can_trash,
     }
     return render_page(request, 'album/photo_detail.html', context)
 
 
 # ─────────────────────────────────────────────
-# A04 ⑥ 사진 저장  (주소: /album/photo/<public_id>/download/)
-# - 누르면 사진 파일을 폰 · PC 로 내려받음 (외부 링크 공유 대신 파일로 간직)
-# - 서버를 거쳐 내려줌 → 볼 수 있는 사람인지 확인 · /media/ 파일 주소는 화면에 안 드러남
-# - 파일 이름: 아이 이름_날짜_시간.jpg  (예) 서아_2026-12-07_13-40.jpg
-# - 지금은 실제 사진이 없어서 '예시 사진' 그림(static/album/example_download.jpg)을 내려줌
+# A04 ⑥ 사진 저장  (주소: /album/photo/<public_id>/download/) — DB 연결 ② (12/29)
+# - 외부 링크 공유 대신 파일로 간직 · 서버를 거쳐 내려줌 (볼 수 있는 사람 + 부모 또는 올린 본인만)
+# - 파일 = 위치 정보 지운 사본 · 이름: 아이 이름_날짜_시간.jpg  (예) 서아_2026-12-07_13-40.jpg
+# - 받은 기록은 남기지 않음 (12/21 결정)
 # ─────────────────────────────────────────────
-# ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) photo = get_object_or_404(visible_photos(me, child), public_id=public_id, deleted_at=None)
-#      ← 볼 수 없는 사진 · 휴지통 사진은 404
-#   2) 권한: can_download = (photo.uploader == me) or is_parent(me, child)
-#      (가족 권한에 '사진 저장' 스위치를 따로 둘 거면 FamilyMember.perm_ 칸 추가 · 지금은 설계 미정)
-#      아니면 → raise PermissionDenied (403)
-#   3) 원본(위치 정보 지운 사진) 내려주기:
-#      taken = timezone.localtime(photo.taken_at or photo.uploaded_at)
-#      name = f'{child.name}_{taken:%Y-%m-%d_%H-%M}{os.path.splitext(photo.image.name)[1]}'
-#      return FileResponse(photo.image.open('rb'), as_attachment=True, filename=name)
-#   4) 받은 기록은 남기지 않음 (12/21 결정)
 def photo_download(request, public_id):
-    found = find_example_photo(request, public_id)   # 없는 사진 · 휴지통 사진 → None
-    if found is None:
-        raise Http404('사진을 찾을 수 없어요')
-    day, photos, photo = found
-    can_download = True                              # 예시: 올린 본인 · 부모만 True (A04 화면과 같은 값)
-    if not can_download:
-        raise Http404   # 실제는 PermissionDenied (403)
-
-    path = finders.find('album/example_download.jpg')   # 예시 그림 (실제는 photo.image)
-    if path is None:
-        raise Http404('예시 그림이 없어요')
-    name = f"{EXAMPLE_CHILD_NAME}_{day.isoformat()}_{photo['time'].replace(':', '-')}.jpg"   # (예) 서아_2026-12-07_13-40.jpg
-    return FileResponse(open(path, 'rb'), as_attachment=True, filename=name)
+    from django.utils import timezone
+    from .access import photo_for
+    photo, acc = photo_for(request, public_id)
+    if not (acc.is_parent or photo.uploader_id == acc.me.member_id):
+        raise Http404
+    taken = timezone.localtime(photo.shown_date())
+    name = f'{acc.child.name}_{taken:%Y-%m-%d_%H-%M}.jpg'
+    try:
+        res = FileResponse(photo.image.open('rb'), as_attachment=True, filename=name)
+    except (FileNotFoundError, ValueError):
+        raise Http404
+    res['Cache-Control'] = 'private, no-store'
+    return res
 
 
 # ─────────────────────────────────────────────
@@ -1347,9 +1211,7 @@ def photo_download(request, public_id):
 # ② 승인 기다리는 가족 (승인 · 거절)
 # ③ 함께 보는 가족 (관계 · 친가/외가 · 승인일 · 마지막 방문 · 내보내기)
 # ④ 가족별 권한 스위치 (누르면 바로 저장)   ⑤ 권한 기본값 안내
-# 지금은 예시 데이터로 화면 모양만 확인
-# (모델 연결 후: 부모(그룹 owner)만 들어올 수 있게 막기,
-#  코드는 secrets.token_urlsafe 로 만들고 DB에는 해시만 저장)
+# DB 연결 ⑤ (12/29): 부모만 · 코드 원문은 만들 때 한 번만 (DB 에는 해시만 · invite_backend.hash_code)
 # ─────────────────────────────────────────────
 
 # 가족별 권한 4개 (FamilyMember 의 perm_ 칸 이름 그대로)
@@ -1373,69 +1235,135 @@ RELATION_SIDE = {
 EXPIRE_OPTIONS = [('1h', '1시간'), ('24h', '24시간'), ('7d', '7일')]
 
 
-EXAMPLE_GROUP_NAME = '서아네 가족'   # 예시 (실제는 FamilyGroup 이름)
+# DB 연결 ⑤ (12/29) — FamilyGroup · InviteCode(해시만) · FamilyMember
+FAMILY_MSG_KEY = 'album_family_msg'       # 가족 관리 알림 한 줄 (한 번 보여 주고 지움)
+NEW_CODE_KEY = 'album_new_code'           # 방금 만든 코드 원문 (다음 화면에서 한 번만 꺼내 보여 주고 지움)
+EXPIRE_HOURS = {'1h': 1, '24h': 24, '7d': 168}
+CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'   # 헷갈리는 글자(0 · O · 1 · I) 빼고
 
 
-# ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) 부모(그룹 owner)만: group = get_object_or_404(FamilyGroup, child=child, owner=me)
-#   2) members = group.members.filter(status='ok').select_related('member')
-#      pending = group.members.filter(status='wait')
-#   3) 승인 POST: status='ok', approved_at=timezone.now() · 거절: status='no' (→ 가족은 A09 에서 거절 안내)
-#   4) 권한 스위치 POST: 받은 칸 이름이 PERMS 안에 있을 때만 setattr(fm, 칸이름, True/False)
-#      → fm.save(update_fields=[칸이름])  (아무 칸이나 못 바꾸게 PERMS 로 거름)
-#   5) 친가 · 외가 칩 POST: fm.side = 'paternal' | 'maternal' | 'other'
-#   6) 새 초대 코드: raw = 'HARU-' + secrets.token_urlsafe(...) 모양으로 → group.invite_codes.update(is_active=False)
-#      → InviteCode.objects.create(group=group, code_hash=hash_code(raw)  ← album/invite_backend.py (12/24), expires_at=now + 고른 시간)
-#      raw 는 이번 화면에서 한 번만 보여 줌 (DB 에는 해시만)
-#   7) 내보내기 POST: status='out' (기록은 남김)
+def new_invite_code():
+    """초대 코드 원문 (예) HARU-7K2P-Q9 · 무작위 6글자 · 원문은 저장하지 않음"""
+    import secrets
+    pick = ''.join(secrets.choice(CODE_LETTERS) for _ in range(6))
+    return f'HARU-{pick[:4]}-{pick[4:]}'
+
+
+def short_time(dt):
+    """시각 → 짧은 말 (예) 오늘 09:40 · 어제 · 3일 전 · 12.01 · 없으면 '아직 없음')"""
+    from django.utils import timezone
+    if not dt:
+        return '아직 없음'
+    local = timezone.localtime(dt)
+    days = (timezone.localdate() - local.date()).days
+    if days <= 0:
+        return f'오늘 {local:%H:%M}'
+    if days == 1:
+        return '어제'
+    if days < 7:
+        return f'{days}일 전'
+    return f'{local:%m.%d}'
+
+
 def family_manage(request):
-    # 예시: 승인된 가족 (public_id 는 FamilyMember.public_id 자리)
-    members = [
-        {'id': 'm1', 'name': '박○○', 'relation': '외할머니', 'side': 'maternal',
-         'approved': '11.02', 'last_seen': '오늘 09:40',
-         'perm_album_view': True, 'perm_album_upload': True, 'perm_record_view': True, 'perm_allergy_view': True},
-        {'id': 'm2', 'name': '윤○○', 'relation': '친할아버지', 'side': 'paternal',
-         'approved': '11.05', 'last_seen': '어제',
-         'perm_album_view': True, 'perm_album_upload': False, 'perm_record_view': False, 'perm_allergy_view': False},
-        {'id': 'm3', 'name': '윤○○', 'relation': '친할머니', 'side': 'paternal',
-         'approved': '11.05', 'last_seen': '3일 전',
-         'perm_album_view': True, 'perm_album_upload': True, 'perm_record_view': False, 'perm_allergy_view': True},
-        {'id': 'm4', 'name': '김○○', 'relation': '이모', 'side': 'maternal',
-         'approved': '12.01', 'last_seen': '12.10',
-         'perm_album_view': True, 'perm_album_upload': False, 'perm_record_view': False, 'perm_allergy_view': False},
-    ]
-    for m in members:
-        m['perms'] = [{'field': f, 'name': n, 'on': m[f]} for f, n in PERMS]
+    """A05 가족 관리 (부모만 · 가족이 열면 404)
+    POST: make_code(새 초대 코드) · decide(승인 · 거절) · out(내보내기)
+          fetch: member + perm/value(권한 스위치) · member + side(친가 · 외가) → JSON"""
+    from django.http import JsonResponse
+    from django.utils import timezone
+    from .access import album_access, family_group, parent_required
+    from .invite_backend import hash_code
+    from .models import InviteCode
+    acc, go = album_access(request)
+    if go:
+        return go
+    parent_required(acc)
+    group = family_group(acc.child)
 
-    # 예시: 승인 기다리는 가족
-    pending = [
-        {'id': 'p1', 'name': '박○○', 'relation': '외할아버지', 'requested': '오늘 10:12'},
-    ]
+    if request.method == 'POST':
+        is_fetch = request.headers.get('x-requested-with') == 'fetch'
+        try:
+            fm = group.members.filter(public_id=request.POST.get('member') or request.POST.get('out') or None).first()
+        except ValidationError:
+            fm = None
+        msg = ''
+        if 'make_code' in request.POST:                               # ① 새 초대 코드 (전 코드는 막힘)
+            hours = EXPIRE_HOURS.get(request.POST.get('expires'), 24)
+            raw = new_invite_code()
+            until = timezone.now() + timedelta(hours=hours)
+            with transaction.atomic():
+                group.invite_codes.filter(is_active=True).update(is_active=False)
+                InviteCode.objects.create(group=group, code_hash=hash_code(raw), expires_at=until)
+            request.session[NEW_CODE_KEY] = {'code': raw, 'until': f'{timezone.localtime(until):%m.%d %H:%M}'}
+            return redirect(reverse('album:family') + '?new=1')
+        if fm is None:
+            if is_fetch:
+                return JsonResponse({'ok': False}, status=404)
+            return redirect('album:family')
+        decide = request.POST.get('decide')
+        if decide in ('ok', 'no') and fm.status == 'wait':            # ② 승인 · 거절
+            if decide == 'ok':                                        # 승인하면 앨범 보기 · 쉬는 재료 켜짐 (⑤ 안내 문구와 같게)
+                fm.status, fm.approved_at = 'ok', timezone.now()
+                fm.perm_album_view, fm.perm_allergy_view = True, True
+                msg = f'{fm.relation}님을 승인했어요'
+            else:
+                fm.status = 'no'
+                msg = f'{fm.relation}님의 요청을 거절했어요'
+            fm.save()
+            # ✍ 가족 알림 (이소윤 님 알림 앱): 승인 · 거절 결과
+        elif 'out' in request.POST and fm.status == 'ok':             # ③ 내보내기 (기록은 남김)
+            fm.status = 'out'
+            fm.save(update_fields=['status'])
+            msg = f'{fm.relation}님을 내보냈어요'
+        elif fm.status == 'ok' and request.POST.get('perm') in dict(PERMS):   # ④ 권한 (PERMS 에 있는 칸만)
+            field = request.POST['perm']
+            setattr(fm, field, request.POST.get('value') == '1')
+            fm.save(update_fields=[field])
+            return JsonResponse({'ok': True, 'on': getattr(fm, field)})
+        elif fm.status == 'ok' and request.POST.get('side') in dict(SIDE_CHOICES):
+            fm.side = request.POST['side']
+            fm.save(update_fields=['side'])
+            return JsonResponse({'ok': True, 'side': fm.side})
+        elif is_fetch:
+            return JsonResponse({'ok': False}, status=400)
+        if msg:
+            request.session[FAMILY_MSG_KEY] = msg
+        return redirect('album:family')
 
-    # ① 초대 코드: ?new=1 이면 '방금 만든 코드' 화면 (원문은 이때 한 번만 보임)
-    just_made = request.GET.get('new') == '1'
-    new_code = 'HARU-7K2P-Q9' if just_made else None   # 예시 코드 (실제는 무작위)
-    new_code_until = '12.18 21:00'
-    # 초대 링크: 누르면 코드가 채워진 A07 이 열림 (전체 주소 https://…/album/join/?code=…)
-    share_link = request.build_absolute_uri(
-        reverse('album:join') + '?' + urlencode({'code': new_code})) if just_made else ''
-    # 공유창(카톡 · 문자)에 같이 들어갈 문구
-    share_text = f'[하루안아] {EXAMPLE_GROUP_NAME} 앨범에 초대해요. 링크를 눌러 주세요 ({new_code_until}까지)'
+    rows = group.members.select_related('member').order_by('joined_at')
+    members = []
+    for m in rows.filter(status='ok'):
+        members.append({
+            'id': m.public_id, 'name': m.member.nickname, 'relation': m.relation, 'side': m.side,
+            'approved': f'{timezone.localtime(m.approved_at):%m.%d}' if m.approved_at else '',
+            'last_seen': short_time(m.last_seen_at),
+            'perms': [{'field': f, 'name': n, 'on': getattr(m, f)} for f, n in PERMS],
+        })
+    pending = [{'id': m.public_id, 'name': m.member.nickname, 'relation': m.relation,
+                'requested': short_time(m.joined_at)} for m in rows.filter(status='wait')]
+
+    # ① 초대 코드: 방금 만든 코드는 이번 한 번만 (세션에서 꺼내고 지움 → 새로고침하면 안 보임)
+    made = request.session.pop(NEW_CODE_KEY, None) if request.GET.get('new') == '1' else None
+    active = group.invite_codes.filter(is_active=True, expires_at__gt=timezone.now()).order_by('-created_at').first()
+    share_link = request.build_absolute_uri(reverse('album:join') + '?' + urlencode({'code': made['code']})) if made else ''
     context = {
-        'group_name': '서아네 가족',
+        'group_name': group.name,
         'members': members,
         'pending': pending,
         'perm_names': [n for _, n in PERMS],
         'side_choices': SIDE_CHOICES,
         'expire_options': EXPIRE_OPTIONS,
-        'active_code_until': '12.18 21:00',   # 지금 쓸 수 있는 코드의 만료 시각 (없으면 None)
-        'just_made': just_made,
-        'new_code': new_code,
-        'new_code_until': new_code_until,
+        'active_code_until': f'{timezone.localtime(active.expires_at):%m.%d %H:%M}' if active else None,
+        'just_made': bool(made),
+        'new_code': made['code'] if made else None,
+        'new_code_until': made['until'] if made else '',
         'share_link': share_link,
-        'share_text': share_text,
+        'share_text': f'[mompa] {group.name} 앨범에 초대해요. 링크를 눌러 주세요 ({made["until"]}까지)' if made else '',
+        'message': request.session.pop(FAMILY_MSG_KEY, ''),
     }
-    return render_page(request, 'album/family_manage.html', context)
+    response = render_page(request, 'album/family_manage.html', context)
+    response['Cache-Control'] = 'no-store'                            # 코드 원문이 뒤로 가기 캐시에 남지 않게
+    return response
 
 
 # ─────────────────────────────────────────────
@@ -1443,93 +1371,119 @@ def family_manage(request):
 # ① 초대장 (맞는 코드일 때만 누가 초대했는지 보여줌)  ② 추천 코드 (링크로 오면 자동 채움)
 # ③ 관계 고르기 (친가 · 외가 자동)
 # ④ 회원가입 · 로그인은 팀 공통 화면에서 → 끝나면 이 화면으로 돌아와서 승인 요청
-# ⑤ 승인 요청 (부모에게 알림 → A09 승인 대기)
-# 지금은 예시 데이터로 화면 모양만 확인 (?login=1 이면 로그인한 뒤 돌아온 화면)
-# (모델 연결 후: 다른 화면으로 가기 전에 코드 · 관계를 세션에 맡겨 두고, 돌아오면 꺼내서 채움
-#  → 코드 해시로 InviteCode 찾기 → is_usable() 확인
-#  → FamilyMember(status='wait', side=RELATION_SIDE.get(관계, 'other')) → 부모 알림)
+# ⑤ 승인 요청 → FamilyMember(status='wait') → A09 승인 대기
 # ─────────────────────────────────────────────
-# 팀 공통 회원가입 · 로그인 주소 (12/24 이소윤 님 member 앱 주소 · member/urls.py)
-SIGNUP_URL = '/member/signup/'
-LOGIN_URL = '/member/login/'
 # ③ 자주 쓰는 관계 8개 (나머지는 직접 입력)
 RELATION_CHIPS = ['외할머니', '외할아버지', '친할머니', '친할아버지', '이모', '고모', '삼촌', '외삼촌']
-# 코드 틀림 제한: 5번 틀리면 10분 동안 막음
+# 코드 틀림 제한: 5번 틀리면 10분 동안 막음 (세션 기준 · ✍ 배포 때 캐시 + IP 기준으로 바꾸면 더 단단함)
 CODE_MAX_TRIES = 5
+CODE_LOCK_MINUTES = 10
+JOIN_TRIES_KEY = 'album_join_tries'      # {'n': 틀린 횟수, 'until': 막힌 끝 시각(timestamp)}
 
-EXAMPLE_VALID_CODE = 'HARU-7K2P-Q9'
+
+def join_account_urls(back):
+    """회원가입 · 로그인 주소 (팀 화면 · 없으면 혼자 판 시연 가족 계정) · 끝나면 back 으로 돌아옴"""
+    from allergy.access import team_url
+    q = urlencode({'next': back})
+    signup = team_url('member:signup')
+    login = team_url('member:login')
+    if login == reverse('allergy:dev_login'):                       # 혼자 판: 시연 가족(할머니) 계정
+        q = urlencode({'next': back, 'who': 'family'})
+    return f'{signup}?{q}', f'{login}?{q}'
 
 
-# ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) 코드 확인: ic = FamilyInviteBackend()._usable(code)  ← album/invite_backend.py (12/24 · 해시 · 만료 확인까지)
-#      → ic 가 있으면 'ok' (invite 의 from · group_name · until 도 ic 에서)
-#   2) 틀린 횟수: cache 에 사용자(또는 IP)별 숫자 저장 → 5번이면 10분 막기 (CODE_MAX_TRIES)
-#   3) logged_in = me is not None  (지금 ?login=1 예시 자리)
-#   4) 승인 요청 POST: 로그인 · 코드 다시 확인 →
-#      FamilyInviteBackend().create_pending(me, code, 관계)  ← 회원가입 화면과 같은 함수 (12/24 · 거절 · 내보냄 → 다시 'wait' · 승인된 사람은 그대로) → 부모 알림 (이소윤님 알림 앱)
 def family_join(request):
-    # 가입 · 로그인 화면에 다녀오는 동안 코드 · 관계를 세션에 맡겨 둠
+    import time
+    from django.utils import timezone
+    from .access import current_member
+    from .invite_backend import FamilyInviteBackend, normalize_code
+    backend = FamilyInviteBackend()
+    me = current_member(request)
     saved = request.session.get('album_join', {})
-    code = (request.GET.get('code') or saved.get('code', '')).strip().upper()
-    tries_left = CODE_MAX_TRIES   # 예시 (실제는 세션 · 캐시에 틀린 횟수 저장)
+    code = normalize_code(request.GET.get('code') or saved.get('code', ''))[:20]
 
-    # ② 코드 상태: empty(안 넣음) / ok(맞음) / wrong(틀림)
-    if not code:
+    # 틀린 횟수 · 잠금 (세션)
+    tries = request.session.get(JOIN_TRIES_KEY, {'n': 0, 'until': 0})
+    locked = tries.get('until', 0) > time.time()
+    if not locked and tries.get('until'):
+        tries = {'n': 0, 'until': 0}
+
+    ic = None if locked or not code else backend._usable(code)
+    if locked:
+        code_state = 'locked'
+    elif not code:
         code_state = 'empty'
-    elif code == EXAMPLE_VALID_CODE:
+    elif ic:
         code_state = 'ok'
     else:
         code_state = 'wrong'
-        tries_left -= 1
+        if request.GET.get('typed') == '1' or request.GET.get('code'):           # 새로 넣은 코드만 셈
+            tries['n'] = tries.get('n', 0) + 1
+            if tries['n'] >= CODE_MAX_TRIES:
+                tries['until'] = time.time() + CODE_LOCK_MINUTES * 60
+                code_state = 'locked'
+    request.session[JOIN_TRIES_KEY] = tries
+    tries_left = max(CODE_MAX_TRIES - tries.get('n', 0), 0)
 
-    # 초대 링크로 들어왔는지: 코드 칸에서 '확인'을 누르면 typed=1 이 붙음 → 없으면 링크(또는 돌아온 화면)
-    # 링크로 맞는 코드가 왔으면 코드 칸은 접고 바로 관계 고르기부터
     from_link = code_state == 'ok' and request.GET.get('typed') != '1'
+    back = request.path + '?' + urlencode({'code': code}) if code else request.path
+    signup_url, login_url = join_account_urls(back)
 
-    # 예시: ?login=1 이면 로그인(또는 가입)을 마치고 돌아온 상태 (실제는 me is not None)
-    logged_in = request.GET.get('login') == '1'
-
-    # ④ 가입 · 로그인 뒤 돌아올 주소 (next) — 코드를 붙여서 돌아오면 다시 채워짐
-    back = request.path + '?' + urlencode({'code': code, 'login': 1})
-    signup_url = SIGNUP_URL + '?' + urlencode({'next': back})
-    login_url = LOGIN_URL + '?' + urlencode({'next': back})
-
+    error = ''
     if request.method == 'POST':
         go = request.POST.get('go')
+        relation = request.POST.get('relation', '')
+        relation_text = request.POST.get('relation_text', '').strip()[:20]
+        post_code = normalize_code(request.POST.get('code', ''))[:20]
         # ④ 회원가입 · 로그인 버튼: 고른 관계를 세션에 맡기고 팀 공통 화면으로 보냄
         if go in ('signup', 'login'):
-            request.session['album_join'] = {
-                'code': request.POST.get('code', '').strip().upper(),
-                'relation': request.POST.get('relation', ''),
-                'relation_text': request.POST.get('relation_text', '').strip()[:20],
-            }
+            request.session['album_join'] = {'code': post_code, 'relation': relation, 'relation_text': relation_text}
             return redirect(signup_url if go == 'signup' else login_url)
-        # ⑤ 승인 요청 (모델 연결 후: 로그인 확인 → 코드 확인 → FamilyMember(status='wait') 만들기
-        #    · 거절됐던 줄이 있으면 새로 만들지 않고 그 줄을 다시 'wait' 로 (unique_together 때문)
-        #    → 부모 알림 → 세션의 album_join 지우기)
         if go == 'request':
-            request.session.pop('album_join', None)
-            return redirect('album:wait')   # A09 승인 대기
+            name = relation_text if relation == 'direct' else relation
+            if me is None:
+                return redirect(login_url)
+            if locked:                                                # 잠긴 동안은 승인 요청도 코드 확인 안 함 (reviewer 12/30)
+                error = f'여러 번 틀려서 {CODE_LOCK_MINUTES}분 동안 입력할 수 없어요. 잠시 뒤 다시 해 주세요.'
+            elif not name:
+                error = '아이와의 관계를 골라 주세요.'
+            elif backend.create_pending(me, post_code, name):
+                request.session.pop('album_join', None)
+                request.session.pop(JOIN_TRIES_KEY, None)
+                return redirect('album:wait')                         # A09 승인 대기 (✍ 부모 알림은 알림 앱 연결 뒤)
+            else:
+                error = '코드를 다시 확인해 주세요. 내 아이 가족 앨범에는 초대 코드로 들어올 수 없어요.'
+                if not backend.is_valid(post_code):                   # 틀린 코드면 POST 도 틀린 횟수에 셈
+                    tries['n'] = tries.get('n', 0) + 1
+                    if tries['n'] >= CODE_MAX_TRIES:
+                        tries['until'] = time.time() + CODE_LOCK_MINUTES * 60
+                        code_state, locked = 'locked', True
+                    request.session[JOIN_TRIES_KEY] = tries
+                    tries_left = max(CODE_MAX_TRIES - tries['n'], 0)
+            saved = {'code': post_code, 'relation': relation, 'relation_text': relation_text}
 
+    owner = ic.group.owner if ic else None
     context = {
         'code': code,
         'code_state': code_state,
         'from_link': from_link,
         'tries_left': tries_left,
+        'lock_minutes': CODE_LOCK_MINUTES,
         # ① 초대장: 코드가 맞을 때만 (틀린 코드로 남의 가족 이름을 알 수 없게)
         'invite': {
-            'from': '서아 엄마',
-            'group_name': EXAMPLE_GROUP_NAME,
-            'until': '12.18 21:00',
-        } if code_state == 'ok' else None,
+            'from': owner.nickname if owner else '부모',
+            'group_name': ic.group.name,
+            'until': f'{timezone.localtime(ic.expires_at):%m.%d %H:%M}',
+        } if ic else None,
         'relation_chips': RELATION_CHIPS,
         'relation_side': RELATION_SIDE,   # 템플릿에서 json_script 로 JS 에 넘김 (친가 · 외가 안내)
         'picked_relation': saved.get('relation', ''),        # 돌아왔을 때 다시 골라 둠
         'picked_relation_text': saved.get('relation_text', ''),
-        'logged_in': logged_in,
-        'user_name': '박○○' if logged_in else '',
+        'logged_in': me is not None,
+        'user_name': me.nickname if me else '',
         'signup_url': signup_url,
         'login_url': login_url,
+        'error': error,
     }
     response = render_page(request, 'album/family_join.html', context, show_sidebar=False)
     # 주소에 코드가 있으니, 다른 사이트로 갈 때는 주소(Referer)를 넘기지 않음
@@ -1540,128 +1494,173 @@ def family_join(request):
 
 # ─────────────────────────────────────────────
 # A09 승인 대기 (가족)  (주소: /album/wait/ — 번호 없이 로그인한 사람 기준으로 찾음)
-# ① 승인 대기 상태  ② 알림 안내 (큰 글씨)  ③ 요청 내용 (보낸 사람 · 관계 · 받는 사람 · 보낸 시각)
-# ④ 다시 확인하기 · 요청 취소 (확인 창)  — 권한 안내는 부모만 보는 A05 에만 둠
+# ① 승인 대기 상태  ② 알림 안내  ③ 요청 내용  ④ 다시 확인하기 · 요청 취소
 # 거절되면 같은 화면에서 안내 (이유는 보여주지 않음) → 새 코드 받아서 A07 로
-# 지금은 예시 데이터 (?state=no 이면 거절된 화면)
-# (모델 연결 후: FamilyMember.objects.filter(member=me).exclude(status='out') 의 가장 최근 줄
-#  → 'ok' 면 앨범 홈으로 · 없으면 A07 로 · 'wait' 동안 다른 앨범 화면은 이 화면으로 보냄)
+# 'wait' · 'no' 뿐인 사람이 다른 앨범 화면을 열면 access.album_access 가 이 화면으로 보냄
 # ─────────────────────────────────────────────
-# ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) fm = FamilyMember.objects.filter(member=me).exclude(status='out').order_by('-joined_at').first()
-#      없으면 A07 로 · status='ok' 면 앨범 홈으로 · 'no' 면 거절 화면 (state = fm.status)
-#   2) 요청 취소 POST: status='wait' 인 내 줄만 delete()
 def family_wait(request):
-    state = 'no' if request.GET.get('state') == 'no' else 'wait'
+    from django.utils import timezone
+    from .access import current_member
+    from .models import FamilyMember
+    me = current_member(request)
+    if me is None:
+        from allergy.access import login_url
+        return redirect(f"{login_url()}?{urlencode({'next': request.path})}")
+    fm = (FamilyMember.objects.filter(member=me).exclude(status='out')
+          .select_related('group__owner', 'group__child').order_by('-joined_at').first())
+    if fm is None:
+        return redirect('album:join')
+    if fm.status == 'ok' and fm.perm_album_view:
+        return redirect(reverse('album:home') + '?' + urlencode({'child_id': fm.group.child_id}))
 
     if request.method == 'POST':
-        go = request.POST.get('go')
-        if go == 'cancel':
-            # 요청 취소 (모델 연결 후: 내 'wait' 줄 지우기 → 부모 화면의 승인 대기에서도 사라짐)
+        if request.POST.get('go') == 'cancel' and fm.status == 'wait':
+            fm.delete()                                               # 부모 화면의 승인 대기에서도 사라짐
             return redirect('album:join')
-        # 다시 확인하기: 상태를 다시 읽어서 'ok' 면 앨범 홈으로 (지금은 그대로 다시 보여줌)
-        return redirect('album:wait')
+        return redirect('album:wait')                                 # 다시 확인하기
 
-    relation = '외할머니'
-    side = RELATION_SIDE.get(relation, 'other')
+    owner = fm.group.owner
     context = {
-        'state': state,
+        'state': {'no': 'no', 'ok': 'off'}.get(fm.status, 'wait'),     # off = 승인됐지만 부모가 '앨범 보기'를 끔
         'req': {
-            'from': '박○○',                     # 나 (가린 이름)
-            'relation': relation,
-            'side_name': dict(SIDE_CHOICES)[side],
-            'to': '서아 엄마',                   # 그룹을 만든 부모
-            'group_name': '서아네 가족',
-            'sent_at': '12.17 11:20',           # FamilyMember.joined_at
+            'from': me.nickname,
+            'relation': fm.relation,
+            'side_name': dict(SIDE_CHOICES).get(fm.side, '그 외'),
+            'to': owner.nickname if owner else '부모',
+            'group_name': fm.group.name,
+            'sent_at': f'{timezone.localtime(fm.joined_at):%m.%d %H:%M}',
         },
     }
     return render_page(request, 'album/family_wait.html', context, show_sidebar=False)
 
 
-# ─────────────────────────────────────────────
-# A06 오늘의 신문 (부모) · A06-1 신문 받아보기 (가족)
-# (주소: /album/news/<UUID>/ — 같은 주소에서 부모는 고치기 · 보내기, 가족은 읽기 전용 · /album/news/ 는 가장 최근 신문으로)
-# ※ 요구사항 정의서에서 '다음 버전 · 선택' 기능 → 지금은 화면 모양만, 기능은 필수 기능 뒤에 붙임
-# ① 호외 띠: 첫 순간이 생긴 날만  ② 헤드라인 · 본문 · 오늘의 사진 (AI 초안 → 부모가 고침)
-# ③ 오늘의 숫자: 수면 · 수유 (팀 생활기록) · 사진 수 · 내일 예보 (AI 예측)
-# ④ 오늘의 식단 (알레르기 앱 reaction · 참고용)  ⑤ 그때 오늘 (1년 · 100일 · 한 달 전, 앞뒤 3일)
-# ⑥ 연재 (같은 태그 사진을 날짜순 → '도전기')  ⑦ 아래 고정 버튼  ⑧ 지난 신문 · 월별 모아보기 PDF
-# - 데이터가 없는 칸은 숨김
-# - AI 초안을 만들 때 외부 AI 에는 글로 된 기록만 보냄 (사진은 보내지 않음)
-# - 신문마다 UUID: 여러 가족에 속한 할머니 · 아이가 둘인 부모도 헷갈리지 않고, 알림 링크가 정확히 그 한 부로 감
-# (모델 연결 후: Newspaper(public_id, child, day, headline, body, photo, caption, draft_source, sent_at …) — 12/22 확정 · 아이 + 날짜당 1부)
-# ─────────────────────────────────────────────
-def news_id(day):
-    """예시 신문 UUID (같은 날이면 항상 같은 값) → 실제는 Newspaper.public_id"""
-    return uuid.uuid5(uuid.NAMESPACE_URL, f'haruana-example-news/{day.isoformat()}')
-
-
-EXAMPLE_CHILD_NAME = '서아'
-# 예시 신문 4부 (날짜 순 · 사진이 있는 날만 신문이 생김)
-EXAMPLE_NEWS = {
-    date(2026, 12, 1): {
-        'headline': '할머니가 오신 날, 서아는 하루 종일 방긋',
-        'sent_at': '12.01 20:30',
-        'body': ['외할머니가 오신 날, 서아는 낯가림도 없이 할머니 품에서 한참을 웃었다.'],
-        'caption': '할머니 품에 안긴 서아 (사진 · 외할머니)',
-        'numbers': {'sleep': '13시간 10분', 'feed': 8, 'tomorrow': '오후 1시'},
-    },
-    date(2026, 12, 5): {
-        'headline': '목욕 대소동, 물장구 챔피언 등장',
-        'body': ['저녁 목욕 시간, 서아는 두 발로 물을 힘껏 차며 욕실을 물바다로 만들었다.'],
-        'caption': '물장구 직후의 서아 (사진 · 아빠)',
-        'numbers': {'sleep': '12시간 40분', 'feed': 7, 'tomorrow': '오전 11시'},
-    },
-    date(2026, 12, 2): {
-        'headline': '첫 이유식, 쌀미음 한 숟가락',
-        'sent_at': '12.02 21:05',
-        'body': ['서아가 처음으로 쌀미음을 먹었다. 첫 숟가락에 얼굴을 찡그렸지만 곧 입을 벌렸다.'],
-        'caption': '첫 숟가락을 먹는 서아 (사진 · 엄마)',
-        'numbers': {'sleep': '13시간', 'feed': 7, 'tomorrow': '오전 10시'},
-        'meals': [{'name': '쌀미음', 'amount': '30 mL', 'new': True, 'reaction': '반응 없음'}],
-    },
-    date(2026, 12, 7): {
-        'first': '첫 뒤집기',
-        'headline': '서아, 드디어 혼자 뒤집다',
-        'body': [
-            '오후 3시 12분, 거실 매트 위에서 서아가 처음으로 혼자 몸을 뒤집었다. '
-            '지켜보던 이모는 "숨도 못 쉬고 봤다"고 전했다.',
-            '뒤집은 뒤에는 한참 고개를 들고 주변을 둘러봤다. 엄마가 손뼉을 치자 서아는 '
-            '다시 한 번 뒤집기를 시도했지만, 이번에는 반쯤 돌다가 웃으며 멈췄다.',
-            '오늘은 낮잠도 세 번이나 푹 잤다. 저녁에는 아빠가 퇴근하자마자 '
-            '"뒤집기 다시 보여줘"라고 졸랐다는 후문이다.',
-        ],
-        'caption': '첫 뒤집기 직후의 서아 (사진 · 이모)',
-        'numbers': {'sleep': '6시간 20분', 'feed': 7, 'tomorrow': '오전 10시'},
-        'meals': [
-            {'name': '쌀미음 · 애호박', 'amount': '60 mL', 'new': False, 'reaction': ''},
-            {'name': '브로콜리', 'amount': '', 'new': True, 'reaction': '반응 없음'},
-            {'name': '보리차', 'amount': '40 mL', 'new': False, 'reaction': ''},
-        ],
-        'then': {'label': '100일 전', 'day': date(2026, 8, 29),
-                 'text': '처음으로 엄마 얼굴을 보고 웃은 날. 그때는 손바닥만 했는데, 오늘은 혼자 뒤집었어요.',
-                 'by': '엄마'},
-        'series': {'title': '뒤집기 도전기', 'items': [
-            {'no': 1, 'day': '12.01', 'text': '옆으로 반쯤 돌기 성공'},
-            {'no': 2, 'day': '12.04', 'text': '다리를 넘기다 다시 제자리'},
-            {'no': 3, 'day': '12.07', 'text': '드디어 혼자 뒤집기 성공!'},
-        ]},
-        'sent_at': '12.07 21:10',
-    },
-}
+# DB 연결 ④ (12/29) — Newspaper(아이 + 날짜당 1부) · 부모는 만들기 · 고치기 · 사진 바꾸기 · 보내기 / 가족은 보낸 신문만 읽기
+# - 잠 · 수유 · 내일 예보 · 식단 · 그때 오늘 · 연재 칸은 데이터 연결 전까지 숨김 (나은철 님 생활기록 · 알레르기 반응 기록)
+# - 외부 AI 에는 글자 기록만 (사진 · 알레르기 · 식단 · 가족 이름 안 보냄) → album/news_draft.py
 WEEKDAYS = '월화수목금토일'
+DRAFT_SESSION_KEY = 'news_draft'          # 'AI 초안 만들기' 결과 → 글 고치기 화면에 채움 ('글 저장' 전까지만)
+SCOPE_NAMES = {'private': '나만 보기', 'paternal': '친가만', 'maternal': '외가만'}
+# A06-1 식단을 가릴 때 문구 (알레르기 같은 의료 정보는 드러내지 않음) · 식단 칸은 반응 기록 연결 뒤에 보임
+MEAL_LOCK_TEXT = '식단은 부모가 열어 주면 볼 수 있어요'
 
 
-def find_example_news(public_id):
-    for day in EXAMPLE_NEWS:
-        if news_id(day) == public_id:
-            return day
-    return None
+def news_for(request, public_id):
+    """신문 주소 → (신문, AlbumAccess) · 부모 = 내 아이 신문 전부 / 승인된 가족 = 보낸 신문만 · 아니면 404"""
+    from .access import AlbumAccess, current_member, family_memberships
+    from .models import Newspaper
+    me = current_member(request)
+    paper = Newspaper.objects.select_related('child', 'photo').filter(public_id=public_id).first()
+    if me is None or paper is None:
+        raise Http404('신문을 찾을 수 없어요')
+    if paper.child.member_id == me.member_id:
+        return paper, AlbumAccess(me, paper.child, 'parent')
+    fm = next((f for f in family_memberships(me) if f.group.child_id == paper.child_id), None)
+    if fm is None or paper.sent_at is None:
+        raise Http404('신문을 찾을 수 없어요')                     # 아직 안 보낸 신문 · 다른 집 신문
+    return paper, AlbumAccess(me, paper.child, 'family', fm)
+
+
+def news_papers(acc):
+    """이 사람이 볼 수 있는 신문 (날짜순) · 가족은 보낸 신문만"""
+    from .models import Newspaper
+    qs = Newspaper.objects.filter(child=acc.child)
+    return (qs if acc.is_parent else qs.filter(sent_at__isnull=False)).order_by('day')
+
+
+def news_photo_ok(acc, photo):
+    """신문 사진으로 보여 줄 수 있나 (휴지통 · 검사 중 · 가족이 못 보는 사진이면 사진 없이)"""
+    from .access import visible_photos
+    return photo is not None and visible_photos(acc).filter(pk=photo.pk).exists()
+
+
+def paper_view(paper, acc):
+    """Newspaper → 신문 종이(_paper.html) 가 받는 모양"""
+    from django.utils import timezone
+    from .models import FirstMoment
+    first = FirstMoment.objects.filter(child=paper.child, day=paper.day).order_by('created_at').first()
+    url = reverse('album:photo_file', args=[paper.photo.public_id]) if news_photo_ok(acc, paper.photo) else ''
+    return {
+        'headline': paper.headline,
+        'body': [p for p in paper.body.split('\n') if p.strip()],
+        'caption': paper.caption if url else '',
+        'photo_url': url,
+        'first': first.name if first else '',                 # 호외: 첫 순간이 있는 날
+        'sent_at': timezone.localtime(paper.sent_at).strftime('%m.%d %H:%M') if paper.sent_at else '',
+        'meals': None, 'then': None, 'series': None,          # 데이터 연결 전까지 숨김
+    }
+
+
+def day_count(acc, day):
+    """그날 볼 수 있는 사진 수 (휴지통 빼고)"""
+    return len(photos_by_day(acc, day, day).get(day, []))
+
+
+def paper_numbers(acc, day):
+    """오늘의 숫자 — 지금은 사진 수만 (수면 · 수유 · 내일 예보는 나은철 님 생활기록 · AI 예측 연결 뒤)
+    ✍ 연결 예) {'label': '수면', 'value': '13시간', 'unit': ''} · {'label': '내일 예보', 'value': '오전 10시', 'unit': '쯤 졸림', 'ai': True}"""
+    return [{'label': '오늘 사진', 'value': day_count(acc, day), 'unit': '장'}]
+
+
+def news_records(acc, day):
+    """그날 기록(글자만) → AI 초안 재료 · 사진 · 알레르기 · 식단 · 가족 이름은 넣지 않음"""
+    from .models import DayMemo, FirstMoment
+    from .news_draft import photo_moments
+    first = FirstMoment.objects.filter(child=acc.child, day=day).order_by('created_at').first()
+    memo = DayMemo.objects.filter(child=acc.child, day=day).values_list('text', flat=True).first()
+    photos = [p for p in photos_by_day(acc, day, day).get(day, []) if p.review_status == 'pass']
+    rows = [photo_row(p, acc, i) for i, p in enumerate(photos, start=1)]
+    return {
+        'first': first.name if first else '',
+        'first_memo': first.memo if first else '',
+        'memo': memo or '',
+        'scenes': sorted({r[k] for r in rows for k in ('place_name', 'activity_name')} - {'미분류'}),
+        'sleep': '', 'feed': 0,                               # ✍ 나은철 님 생활기록 연결 뒤
+        'photo_count': len(rows),
+        'photo_moments': photo_moments([p.detail_scores for p in photos]),   # 우리 서버 분석 (글자만)
+    }
 
 
 def news_latest(request):
-    # 가장 최근 신문으로 (모델 연결 후: 지금 고른 아이의 최신 신문)
-    return redirect('album:news', public_id=news_id(max(EXAMPLE_NEWS)))
+    """가장 최근 신문으로 · 없으면 앨범 홈 (부모는 홈에서 '오늘 신문 만들기')"""
+    from .access import album_access
+    acc, go = album_access(request)
+    if go:
+        return go
+    paper = news_papers(acc).last()
+    return redirect('album:news', public_id=paper.public_id) if paper else redirect('album:home')
+
+
+def news_make(request):
+    """신문 만들기 (부모 · POST · day=YYYY-MM-DD) → 문장 틀 초안 + 그날 대표 사진(가족 모두 · 통과)으로 1부
+    이미 있으면 그 신문으로 · 외부 AI 는 부모가 'AI 초안 만들기'를 누를 때만"""
+    from django.utils import timezone
+    from .access import album_access, parent_required
+    from .models import Newspaper
+    from .news_draft import build_facts, clean, template_draft
+    acc, go = album_access(request)
+    if go:
+        return go
+    parent_required(acc)
+    if request.method != 'POST':
+        return redirect('album:home')
+    try:
+        day = date.fromisoformat(request.POST.get('day', ''))
+    except ValueError:
+        raise Http404
+    photos = photos_by_day(acc, day, day).get(day, [])
+    if day > timezone.localdate() or not photos:
+        raise Http404('사진이 있는 날만 신문을 만들 수 있어요')
+    paper = Newspaper.objects.filter(child=acc.child, day=day).first()
+    if paper is None:
+        facts = build_facts(news_records(acc, day), acc.child.name)
+        draft = clean(template_draft(facts), acc.child.name)
+        best = next((p for p in photos if p.photo_group and p.photo_group.best_photo_id == p.photo_id
+                     and p.visibility == 'family' and p.review_status == 'pass'), None)
+        best = best or next((p for p in photos if p.visibility == 'family' and p.review_status == 'pass'), None)
+        paper = Newspaper.objects.create(
+            child=acc.child, day=day, headline=draft['headline'][:60], body='\n'.join(draft['body']),
+            caption=draft['caption'][:60], photo=best, draft_source='template', created_by=acc.me)
+    return redirect('album:news', public_id=paper.public_id)
 
 
 # ─────────────────────────────────────────────
@@ -1672,201 +1671,143 @@ def news_latest(request):
 # - 식단 칸은 넣지 않음 (PDF 는 밖으로 옮겨질 수 있어서 알레르기 · 반응 기록은 빼기)
 # - 서버에서 PDF 를 만들지 않고 브라우저 인쇄로 저장 → 설치할 것 없음 · 한글 글꼴 그대로
 # ─────────────────────────────────────────────
-# ✍ 직접 쓸 부분 (모델 연결 후)
-#   1) 권한: 부모만 (is_parent(me, child) 아니면 403) · 가족은 A06-1 받은 신문 목록만
-#   2) 신문: Newspaper.objects.filter(child=child, day__year=y, day__month=m).order_by('day')
-#      (Newspaper 칸: public_id, child, day, headline, body(문단은 \n), photo, caption, draft_source, sent_at · 12/22 확정)
-#   3) 사진: paper.photo 가 비었거나 휴지통(deleted_at 있음)이면 사진 없이 (photo-empty 칸)
-#   4) 오늘 사진 수: Photo.objects.filter(child=child, taken_at__date=day, deleted_at=None).count()
-#   5) 첫 순간: FirstMoment.objects.filter(child=child, day__year=y, day__month=m).order_by('day')
 def news_month(request, ym):
+    from .access import album_access
+    from .models import FirstMoment
     try:
         y, m = (int(v) for v in ym.split('-'))
         first_day = date(y, m, 1)
     except ValueError:
         raise Http404('달이 올바르지 않아요')
-    if request.GET.get('as') == 'family':
-        raise Http404   # 가족은 못 봄 (실제는 403)
-
-    days = sorted(d for d in EXAMPLE_NEWS if (d.year, d.month) == (y, m))
-    if not days:
+    acc, go = album_access(request)
+    if go:
+        return go
+    if not acc.is_parent:
+        raise Http404                                          # 가족은 받은 신문만 (모아보기 · PDF 는 부모)
+    rows = list(news_papers(acc).filter(day__year=y, day__month=m).select_related('photo'))
+    if not rows:
         raise Http404('이 달은 신문이 없어요')
 
-    birth = EXAMPLE_BIRTH
+    birth = acc.child.birth_date
     papers = []
-    for page, d in enumerate(days, start=2):              # 1쪽은 표지
-        news = EXAMPLE_NEWS[d]
-        count = EXAMPLE_PHOTOS.get((d.year, d.month), {}).get(d.day, 0)
+    for page, paper in enumerate(rows, start=2):             # 1쪽은 표지
         papers.append({
-            'id': news_id(d), 'day': d, 'weekday': WEEKDAYS[d.weekday()],
-            'issue_no': (d - birth).days,                  # 호수 = 생후 일수 (A06 과 같게)
-            'news': news, 'page': page,
-            'numbers': [                                   # 지난 신문이라 '내일 예보'는 뺌
-                {'label': '수면', 'value': news['numbers']['sleep'], 'unit': ''},
-                {'label': '수유', 'value': news['numbers']['feed'], 'unit': '회'},
-                {'label': '오늘 사진', 'value': len(day_photos(request, d, count)), 'unit': '장'},
-            ],
+            'id': paper.public_id, 'day': paper.day, 'weekday': WEEKDAYS[paper.day.weekday()],
+            'issue_no': (paper.day - birth).days,              # 호수 = 생후 일수 (A06 과 같게)
+            'news': paper_view(paper, acc), 'page': page,
+            'numbers': paper_numbers(acc, paper.day),          # 지난 신문이라 '내일 예보'는 없음
         })
-
-    firsts = [{'name': r['name'], 'day': date.fromisoformat(r['day'])}
-              for r in firsts_all(request) if r['day'].startswith(f'{y:04d}-{m:02d}')]
-
+    last = date(y, m, calendar.monthrange(y, m)[1])
     context = {
-        'paper_name': f'{EXAMPLE_CHILD_NAME} 일보',
-        'child_name': EXAMPLE_CHILD_NAME,
+        'paper_name': f'{acc.child.name} 일보',
+        'child_name': acc.child.name,
         'month': first_day,
         'papers': papers,
-        'sent_count': sum(1 for p in papers if p['news'].get('sent_at')),
-        'draft_count': sum(1 for p in papers if not p['news'].get('sent_at')),
-        # 표지 '이달의 숫자' 사진 수 (휴지통 사진 뺌) → 모델 연결 후:
-        #   Photo.objects.filter(child=child, taken_at__year=y, taken_at__month=m, deleted_at=None).count()
-        'photo_count': sum(len(day_photos(request, date(y, m, dd), c))
-                           for dd, c in EXAMPLE_PHOTOS.get((y, m), {}).items()),
-        'age_from': (days[0] - birth).days + 1,           # 생후 일수 (태어난 날 = 1일)
-        'age_to': (days[-1] - birth).days + 1,
-        'firsts': sorted(firsts, key=lambda f: f['day']),
+        'sent_count': sum(1 for p in papers if p['news']['sent_at']),
+        'draft_count': sum(1 for p in papers if not p['news']['sent_at']),
+        'photo_count': sum(len(v) for v in photos_by_day(acc, first_day, last).values()),   # 휴지통 사진 뺌
+        'age_from': (rows[0].day - birth).days + 1,           # 생후 일수 (태어난 날 = 1일)
+        'age_to': (rows[-1].day - birth).days + 1,
+        'firsts': [{'name': f.name, 'day': f.day} for f in
+                   FirstMoment.objects.filter(child=acc.child, day__year=y, day__month=m).order_by('day')],
         'total_pages': len(papers) + 1,
-        'back_id': news_id(days[-1]),
+        'back_id': rows[-1].public_id,
     }
     return render_page(request, 'album/news_month.html', context, show_sidebar=False)
 
 
-# 예시: 사진 번호별 공개 범위 (나머지는 '가족 모두') → 실제는 Photo.visibility
-EXAMPLE_PHOTO_SCOPE = {3: '나만 보기', 8: '나만 보기', 11: '친가만'}
-# A06-1 식단을 가릴 때 문구 (알레르기 같은 의료 정보는 드러내지 않음)
-MEAL_LOCK_TEXT = '식단은 서아 엄마가 열어 주면 볼 수 있어요'
-
-
 # ─────────────────────────────────────────────
-# A06 AI 초안 ('초안 만들기' 버튼 · album/news_draft.py)
-# - 그날 글자 기록만 모아서 넘김 → 외부 AI 가 헤드라인 · 본문 · 사진 설명 초안 (실패하면 문장 틀)
-# - 모델 전까지 초안은 세션에: news_draft_<신문 public_id> = {headline, body, caption, source}
+# A06 오늘의 신문 (부모) · A06-1 신문 받아보기 (가족)  (주소: /album/news/<UUID>/)
+# 같은 주소에서 부모는 고치기 · 사진 바꾸기 · 보내기, 가족은 읽기 전용 (보낸 신문만)
 # ─────────────────────────────────────────────
-DRAFT_SESSION_KEY = 'news_draft'
-
-
-# ✍ 직접 쓸 부분: EXAMPLE_… 대신 DB 조회
-#   first      = FirstMoment.objects.filter(child=child, day=day).first()  → name · memo
-#   memo       = DayMemo.objects.filter(child=child, day=day).values_list('text', flat=True).first()
-#   photo_count = visible_photos(user, child).filter(taken_at__date=day).count()
-#   sleep · feed = 나은철님 생활기록 앱에서 그날 합계 (함수 이름은 나은철님께 확인)
-#   ※ 식단 · 알레르기는 넣지 않기 (외부로 안 보냄)
-def news_records(request, day, news):
-    """그날 기록(글자만) → AI 초안 재료"""
-    first = next((f for f in EXAMPLE_FIRST_MOMENTS if f['day'] == day), None)
-    count = EXAMPLE_PHOTOS.get((day.year, day.month), {}).get(day.day, 0)
-    photos = day_photos(request, day, count)
-    return {
-        'first': first['name'] if first else news.get('first', ''),
-        'first_memo': first['memo'] if first else '',
-        'memo': EXAMPLE_MEMOS.get(day, ''),
-        'scenes': sorted({p['place_name'] for p in photos} | {p['activity_name'] for p in photos}),
-        'sleep': news['numbers']['sleep'],
-        'feed': news['numbers']['feed'],
-        'photo_count': len(photos),
-        # 사진 속 모습 (우리 서버 분석 → 글자 · 사진은 안 보냄 · 12/24) · 지금 예시 값
-        # ✍ DB 연결 뒤: news_draft.photo_moments([p.detail_scores for p in 그날 사진(deleted_at=None, review_status='pass')])
-        'photo_moments': ['웃는 얼굴', '노는 모습'] if photos else [],
-    }
-
-
-# ✍ 직접 쓸 부분 (다음 버전 · 선택 기능이라 마지막에)
-#   1) 신문 찾기: news = get_object_or_404(Newspaper, public_id=public_id, child=child)   (12/22 칸 확정)
-#      만들기('신문 만들기'): Newspaper.objects.get_or_create(child=child, day=day, defaults={'created_by': me})
-#      잠 · 수유 · 식단은 저장 안 함 → 볼 때마다 생활기록에서 계산 (news_records 와 같은 자리)
-#   2) 부모 · 가족 구분: is_family = not is_parent(me, child) (지금 ?as=family 예시)
-#      가족은 sent_at 있는 신문만 · 식단은 perm_allergy_view=True 일 때만
-#   3) 사진 바꾸기: visibility='family' 인 사진만 받기 · 보내기: perm_album_view=True 가족에게 알림
-#   4) AI 초안(go=draft): news_records 를 DB 조회로 바꾸고, 세션 대신 Newspaper 에 저장
-#        news = Newspaper.objects.get(public_id=public_id, child=child)
-#        news.headline, news.body, news.caption = d['headline'], '\n'.join(d['body']), d['caption']
-#        news.draft_source = source; news.save()   # draft_source: 'ai' / 'template' · 초안 = sent_at 비어 있음
-#      보내기: news.sent_at = timezone.now(); news.save() → 알림은 이소윤님 알림 앱 함수로
-#      ※ 외부 AI 에는 글자 기록만 (사진 · 알레르기 · 식단 · 가족 이름 안 보냄) → album/news_draft.py
 def news_detail(request, public_id):
-    day = find_example_news(public_id)
-    if day is None:
-        raise Http404('신문을 찾을 수 없어요')   # 없는 신문 · 내 아이가 아닌 신문
-    news = EXAMPLE_NEWS[day]
-
-    # 부모면 A06 (고치기 · 보내기), 가족이면 A06-1 (읽기 전용) — 같은 주소, 같은 신문
-    # 예시: ?as=family 이면 가족 화면 (실제는 FamilyGroup.parents / FamilyMember 로 판단)
-    is_family = request.GET.get('as') == 'family'
-    if is_family and not news.get('sent_at'):
-        raise Http404('아직 보내지 않은 신문이에요')   # 가족은 보낸 신문만
-    # A06-1 ③ 식단: '쉬는 재료' 권한(perm_allergy_view, 기본 켜짐)이 있는 가족만
-    # 예시: ?perm=0 이면 부모가 끈 가족
-    can_see_meals = not is_family or request.GET.get('perm') != '0'
-    keep_q = '?' + urlencode({k: v for k, v in (('as', 'family'), ('perm', request.GET.get('perm')))
-                              if v}) if is_family else ''   # 미리보기용: 신문을 넘겨도 가족 화면 유지
-
-    # ⑧ 지난 · 다음 신문 (날짜 순 · 가족은 보낸 신문만)
-    days = sorted(d for d in EXAMPLE_NEWS if not is_family or EXAMPLE_NEWS[d].get('sent_at'))
-    i = days.index(day)
-    prev_day = days[i - 1] if i > 0 else None
-    next_day = days[i + 1] if i < len(days) - 1 else None
-    latest_sent = max(d for d in EXAMPLE_NEWS if EXAMPLE_NEWS[d].get('sent_at'))
-    month_list = [{'id': news_id(d), 'day': d, 'headline': EXAMPLE_NEWS[d]['headline'],
-                   'is_new': d == latest_sent, 'is_now': d == day}
-                  for d in reversed(days) if (d.year, d.month) == (day.year, day.month)]
-
-    # 그날 사진 (사진 바꾸기 창: '가족 모두' 사진만 고를 수 있음 → 가족이 못 보는 사진이 신문에 실리지 않게)
-    count = EXAMPLE_PHOTOS.get((day.year, day.month), {}).get(day.day, 0)
-    photos = day_photos(request, day, count)
-    for p in photos:
-        p['scope'] = EXAMPLE_PHOTO_SCOPE.get(p['no'], '')
-
+    from django.utils import timezone
+    from .access import family_group
+    from .models import FamilyMember
+    paper, acc = news_for(request, public_id)
+    day = paper.day
+    is_family = not acc.is_parent
     edit_mode = request.GET.get('edit') == '1' and not is_family
-    draft_key = f'{DRAFT_SESSION_KEY}_{public_id}'   # 모델 전 임시: 신문별 AI 초안
+    draft_key = f'{DRAFT_SESSION_KEY}_{public_id}'
+
+    # 그날 사진 (사진 바꾸기 창: '가족 모두' · 검사 통과 사진만 고를 수 있음 → 가족이 못 보는 사진이 신문에 안 실림)
+    photos = day_rows(acc, photos_by_day(acc, day, day).get(day, [])) if acc.is_parent else []
+    for p in photos:
+        p['is_best'] = paper.photo_id is not None and str(p['public_id']) == str(paper.photo.public_id)
+        p['scope'] = '검사 중' if p['review_status'] != 'pass' else SCOPE_NAMES.get(p['visibility'], '')
+
     if request.method == 'POST':
         if is_family:
-            raise Http404   # 가족은 고치기 · 보내기 불가 (실제는 403)
+            raise Http404                                      # 가족은 고치기 · 보내기 불가
         go = request.POST.get('go')
         if go == 'draft':
             # AI 초안 만들기 → 글 고치기 화면에 채워서 보여 줌 (부모가 고친 뒤 '글 저장')
-            draft, source = make_draft(news_records(request, day, news), EXAMPLE_CHILD_NAME)
+            draft, source = make_draft(news_records(acc, day), acc.child.name)
             request.session[draft_key] = {**draft, 'source': source}
             return redirect(reverse('album:news', args=[public_id]) + '?edit=1')
-        request.session.pop(draft_key, None)   # 저장 · 보내기 하면 초안은 끝
-        # 글 저장 · 사진 바꾸기 · 가족에게 보내기 (모델 연결 후 저장)
-        # 사진 바꾸기: visibility='family' 사진만 받음
-        # 보내기: 승인된 가족 중 '앨범 보기' 권한이 있는 사람에게만 → 알림
+        draft = request.session.pop(draft_key, None)
+        if go == 'save':
+            headline = request.POST.get('headline', '').strip()[:60]
+            body = [p.strip() for p in request.POST.get('body', '').replace('\r', '').split('\n') if p.strip()]
+            if headline and body:
+                paper.headline, paper.body = headline, '\n'.join(body)
+                if draft:
+                    paper.caption, paper.draft_source = draft.get('caption', '')[:60], draft.get('source', '')
+                paper.save()
+        elif go == 'photo':
+            pick = next((p for p in photos if str(p['public_id']) == request.POST.get('photo') and not p['scope']), None)
+            if pick:
+                from .models import Photo
+                paper.photo = Photo.objects.get(public_id=pick['public_id'])
+                paper.save(update_fields=['photo'])
+        elif go == 'send':
+            # 보내기: 승인된 가족 중 '앨범 보기' 권한이 있는 사람이 받은 신문으로 봄
+            # ✍ 알림은 이소윤 님 알림 앱 함수로 (팀 합친 뒤 연결)
+            paper.sent_at = timezone.now()
+            paper.save(update_fields=['sent_at'])
         return redirect('album:news', public_id=public_id)
 
     # AI 초안: 글 고치기 화면에서만 채움 · 그만두면(edit 없이 열면) 버림
-    draft = None
     if edit_mode:
         draft = request.session.get(draft_key)
     else:
-        request.session.pop(draft_key, None)
+        draft = request.session.pop(draft_key, None) and None
+    news = paper_view(paper, acc)
     if draft:
         news = {**news, 'headline': draft['headline'], 'body': draft['body'], 'caption': draft['caption']}
 
-    numbers = news['numbers']
+    # ⑧ 지난 · 다음 신문 (날짜 순 · 가족은 보낸 신문만)
+    papers = list(news_papers(acc))
+    i = next(k for k, p in enumerate(papers) if p.pk == paper.pk)
+    prev_p = papers[i - 1] if i > 0 else None
+    next_p = papers[i + 1] if i < len(papers) - 1 else None
+    sent = [p for p in papers if p.sent_at]
+    latest_sent = max(sent, key=lambda p: p.day) if sent else None
+    month_list = [{'id': p.public_id, 'day': p.day, 'headline': p.headline,
+                   'is_new': p is latest_sent, 'is_now': p.pk == paper.pk}
+                  for p in reversed(papers) if (p.day.year, p.day.month) == (day.year, day.month)]
+    family_count = FamilyMember.objects.filter(group=family_group(acc.child), status='ok', perm_album_view=True).count()
+    owner = acc.child.member
+
     context = {
         'news': news,
-        'paper_name': f'{EXAMPLE_CHILD_NAME} 일보',
+        'paper_name': f'{acc.child.name} 일보',
         'day': day,
         'weekday': WEEKDAYS[day.weekday()],
-        'issue_no': (day - EXAMPLE_BIRTH).days,   # 호수 = 생후 일수
-        'numbers': [
-            {'label': '수면', 'value': numbers['sleep'], 'unit': ''},
-            {'label': '수유', 'value': numbers['feed'], 'unit': '회'},
-            {'label': '오늘 사진', 'value': len(photos), 'unit': '장'},   # 휴지통 사진은 빼고 셈
-            {'label': '내일 예보', 'value': numbers['tomorrow'], 'unit': '쯤 졸림', 'ai': True},
-        ],
+        'issue_no': (day - acc.child.birth_date).days,         # 호수 = 생후 일수
+        'numbers': paper_numbers(acc, day),
         'photos': photos,
-        'prev': {'id': news_id(prev_day), 'day': prev_day, 'headline': EXAMPLE_NEWS[prev_day]['headline']} if prev_day else None,
-        'next': {'id': news_id(next_day), 'day': next_day} if next_day else None,
+        'prev': {'id': prev_p.public_id, 'day': prev_p.day, 'headline': prev_p.headline} if prev_p else None,
+        'next': {'id': next_p.public_id, 'day': next_p.day} if next_p else None,
         'month_list': month_list,
         'edit_mode': edit_mode,
-        'family_count': 4,   # 승인된 가족 수 (보내기 확인 창 · 함께 받은 가족)
+        'family_count': family_count,                         # 승인된 가족 수 (보내기 확인 창 · 함께 받은 가족)
         'news_id': public_id,
         # A06-1 (가족 화면)
         'is_family': is_family,
-        'keep_q': keep_q,
-        'sender': '서아 엄마',
-        'can_see_meals': can_see_meals,
+        'keep_q': '',
+        'sender': owner.nickname if owner else '부모',
+        'can_see_meals': not is_family or (acc.membership and acc.membership.perm_allergy_view),
         'meal_lock_text': MEAL_LOCK_TEXT,
         # AI 초안 (글 고치기 화면 위 안내 띠: 'ai' = AI 가 씀 · 'template' = 문장 틀로 씀)
         'draft_source': draft['source'] if draft else '',

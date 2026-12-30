@@ -8,7 +8,7 @@
   ⑤ 고른 사진 크게 (처음엔 베스트 컷, 누르면 A04 사진 상세)
   ⑥ 그날 사진 전체 (시간순, 가족이 올린 사진엔 이름)   ⑦ 사진 정보 · 태그 고치기
   - 여러 장 고르기(?select=1): 체크한 사진의 공개 범위 · 휴지통을 한 번에 (부모만)
-  - 지금은 views.py 의 예시 데이터로 모양만 확인
+  - 12/29 DB 연결 ②: 그날 실제 사진 · 하루 메모 · 태그 고치기 · 여러 장 공개 범위 / 휴지통 (부모만)
 {% endcomment %}
 
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
@@ -168,7 +168,7 @@ document.addEventListener('DOMContentLoaded', function () {
     <a href="{% url 'album:photo' current.public_id %}" class="polaroid day-photo">
       <span class="tape"></span>
       {% if current.is_best %}<span class="best-label">오늘의 베스트</span>{% endif %}
-      <span class="photo-empty">사진 자리<br><small>예시</small></span>
+      <img src="{{ current.image_url }}" alt="{{ current.time }} 사진" class="photo-img">
       <span class="day-photo-cap">{{ current.time }} · {{ current.activity_name }} <small>크게 보기 ›</small></span>
     </a>
 
@@ -186,19 +186,21 @@ document.addEventListener('DOMContentLoaded', function () {
       <div class="tag-row">
         <span class="tag-kind">장소</span>
         {% for code, name in places.items %}
-          <label class="tag-chip"><input type="radio" name="place" value="{{ code }}"{% if code == current.place %} checked{% endif %}>{{ name }}</label>
+          <label class="tag-chip"><input type="radio" name="place" value="{{ code }}"{% if code == current.place %} checked{% endif %}{% if not is_parent %} disabled{% endif %}>{{ name }}</label>
         {% endfor %}
       </div>
       <div class="tag-row">
         <span class="tag-kind">활동</span>
         {% for code, name in activities.items %}
-          <label class="tag-chip"><input type="radio" name="activity" value="{{ code }}"{% if code == current.activity %} checked{% endif %}>{{ name }}</label>
+          <label class="tag-chip"><input type="radio" name="activity" value="{{ code }}"{% if code == current.activity %} checked{% endif %}{% if not is_parent %} disabled{% endif %}>{{ name }}</label>
         {% endfor %}
       </div>
-      <div class="info-actions">
-        <small>고친 태그는 다음 분류를 더 잘하는 데 쓰여요</small>
-        <button type="submit" class="btn btn-primary btn-small">태그 저장</button>
-      </div>
+      {% if is_parent %}
+        <div class="info-actions">
+          <small>고친 태그는 다음 분류를 더 잘하는 데 쓰여요</small>
+          <button type="submit" class="btn btn-primary btn-small">태그 저장</button>
+        </div>
+      {% endif %}
     </form>
   </div>
 
@@ -230,7 +232,7 @@ document.addEventListener('DOMContentLoaded', function () {
           <li>
             <label class="day-thumb-item">
               <input type="checkbox" name="photos" value="{{ photo.public_id }}" class="pick">
-              <span class="thumb-img">예시</span>
+              <span class="thumb-img"><img src="{{ photo.thumb_url }}" alt="" loading="lazy"></span>
               <span class="thumb-time">{{ photo.time }}</span>
               {% if not photo.is_mine %}<span class="thumb-who">{{ photo.uploader }}</span>{% endif %}
             </label>
@@ -268,7 +270,7 @@ document.addEventListener('DOMContentLoaded', function () {
       {% for photo in photos %}
         <li>
           <a href="?scene={{ scene }}&p={{ photo.no }}" class="day-thumb-item{% if photo.no == current.no %} is-current{% endif %}">
-            <span class="thumb-img">예시</span>
+            <span class="thumb-img"><img src="{{ photo.thumb_url }}" alt="" loading="lazy"></span>
             {% if photo.is_best %}<span class="thumb-best">★</span>{% endif %}
             <span class="thumb-time">{{ photo.time }}</span>
             {% if not photo.is_mine %}<span class="thumb-who">{{ photo.uploader }}</span>{% endif %}
@@ -278,7 +280,7 @@ document.addEventListener('DOMContentLoaded', function () {
     </ol>
   {% endif %}
 
-  <p class="footnote">사진은 AI로 만든 예시 이미지예요 · 이름은 가족이 올린 사진에만 붙어요</p>
+  <p class="footnote">이름은 다른 가족이 올린 사진에만 붙어요</p>
 
   {% if is_parent %}
     <!-- ⑧ 베스트 고르는 기준 (보고 싶은 순간 · 스티커 보드 · 12/24) — 3개까지, 누른 순서 = 중요도 -->

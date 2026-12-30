@@ -412,6 +412,37 @@
 /* ⑤ 다 올렸어요 */
 .done-row { display: flex; justify-content: flex-end; }
 
+/* 실제 사진 (12/29 DB 연결 ②) · 작은 칸은 512px 사본 */
+.thumb-img, .sw-img, .day-thumb { overflow: hidden; }
+.thumb-img img, .sw-img img, .day-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* DB 연결 ③ (12/29): 휴지통 · 첫 순간 · 확인 필요 실제 사진 */
+.tr-img:has(img) { inset: 0; transform: none; top: 0; left: 0; }
+.tr-img img, .fm-ph img, .fm-pick span img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.fm-ph:has(img), .fm-pick span:has(img) { overflow: hidden; padding: 0; }
+/* DB 연결 ④ (12/29): 신문 실제 사진 · 홈 신문 만들기 칸 */
+.lead-photo .lead-img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.pick-cell .photo-empty:has(img) { position: relative; overflow: hidden; padding: 0; }
+.pick-cell .photo-empty img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pick-cell .photo-empty:has(img) small { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 4px; background: rgba(255,255,255,.88); font-size: 13px; }
+.pick-cell.is-locked img { opacity: .45; }
+.ah-news-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ah-news-make { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 20px; }
+.ah-news-make strong { display: block; font-size: 16px; }
+.ah-news-make small { font-size: 14px; color: #60665E; }
+.ah-news-make .btn { height: 44px; }
+.review-done { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 28px; border: 1px solid #E0E4DB; border-radius: 13px; background: #fff; }
+
+/* A02 실제 올리기 (12/29) */
+.dropzone.is-over { background: var(--soft-green); }                   /* 사진을 끌어 올려놓는 중 */
+.upload-item .thumb { overflow: hidden; }
+.upload-item .thumb img { width: 100%; height: 100%; object-fit: cover; }   /* 내 PC 안에서만 미리보기 */
+.upload-item.is-dup .state { background: var(--white); color: var(--gray-green); }
+button.state-text { width: 100%; padding: 0; background: none; border: 0; cursor: pointer; font: inherit; }
+.upload-empty { margin: 0; padding: 22px; text-align: center; font-size: 15px; color: var(--gray-green);
+  background: var(--white); border: 1px solid var(--line); border-radius: 13px; }
+.upload-msg { margin: 0; padding: 12px 16px; font-size: 15px; background: var(--soft-green); border-radius: 8px; }
+.upload-send { height: 44px; }
+
 /* ─────────────────────────────────────────────
    A08 확인이 필요한 사진
    ───────────────────────────────────────────── */

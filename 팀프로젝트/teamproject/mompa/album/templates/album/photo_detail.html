@@ -9,7 +9,7 @@
   ⑥ 사진 도구: 공개 범위(누르면 바로 저장) · 저장 · 태그 고치기 · 휴지통
   - 주소는 UUID (/album/photo/<public_id>/) → 다른 사진 번호를 짐작할 수 없음
   - 휴지통 확인 창은 JS 없이 CSS(:target)로 열고 닫음
-  - 지금은 views.py 의 예시 데이터로 모양만 확인
+  - 12/29 DB 연결 ②: 실제 사진 · 대표 바꾸기 · 공개 범위(부모만) · 저장 · 휴지통(부모 · 올린 본인)
 {% endcomment %}
 
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
@@ -23,27 +23,31 @@
 /* ─────────────────────────────────────────────
    A04 사진 상세: 공개 범위 칩을 누르면 바로 저장
    - 저장 버튼 없이, 누르는 순간 서버에 보내고 아래에 확인 문구를 띄움
-   - 지금은 서버 저장(POST 처리)이 없어서 문구만 바뀜
-     (모델 연결 후: fetch 로 같은 주소에 POST → 실패하면 원래 칩으로 되돌림)
+   - 누르면 같은 주소로 저장 (fetch POST · 12/29) → 실패하면 원래 칩으로 되돌림
    ───────────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', function () {
   const form = document.getElementById('visibility-form');
   const note = document.getElementById('visibility-note');
   if (!form || !note) return;
 
-  form.addEventListener('change', function (e) {
+  let saved = form.querySelector('[name=visibility]:checked');      // 실패하면 이 칩으로 되돌림
+  form.addEventListener('change', async function (e) {
     if (e.target.name !== 'visibility') return;
     const name = e.target.closest('label').textContent.trim();   // 고른 칩 이름 (예: 친가만)
-
-    // TODO 모델 연결 후 실제 저장
-    // fetch(location.href, { method: 'POST', body: new FormData(form) })
-
-    // 문구 만들기: 나만 보기 → '나만 보기로', 친가만 → '친가에게만 보이게', 가족 모두 → '가족 모두에게 보이게'
+    // 문구: 나만 보기 → '나만 보기로', 친가만 → '친가에게만 보이게', 가족 모두 → '가족 모두에게 보이게'
     let text;
     if (name === '나만 보기') text = '나만 보기로';
     else if (name.endsWith('만')) text = name.slice(0, -1) + '에게만 보이게';
     else text = name + '에게 보이게';
-    note.textContent = '✓ ' + text + ' 바꿨어요';
+    try {                                                          // 같은 주소로 저장 (12/29 DB 연결)
+      const res = await fetch(location.pathname, {method: 'POST', body: new FormData(form), credentials: 'same-origin'});
+      if (!res.ok) throw new Error(res.status);
+      saved = e.target;
+      note.textContent = '✓ ' + text + ' 바꿨어요';
+    } catch (err) {
+      if (saved) saved.checked = true;
+      note.textContent = '저장하지 못했어요. 잠시 뒤에 다시 눌러 주세요';
+    }
   });
 });
 </script>
@@ -71,7 +75,7 @@ document.addEventListener('DOMContentLoaded', function () {
       <figure class="polaroid stage-photo">
         <span class="tape"></span>
         {% if photo.is_best %}<span class="best-label">오늘의 베스트</span>{% endif %}
-        <div class="photo-empty">사진 자리<br><small>예시</small></div>
+        <img src="{{ photo.image_url }}" alt="{{ day_label }} {{ photo.time }} 사진" class="photo-img">
         <!-- ② 베스트 컷 이유 (대표 사진에만) -->
         {% if best_reason %}
           <figcaption class="best-reason">★ {{ best_reason }}</figcaption>
@@ -145,7 +149,7 @@ document.addEventListener('DOMContentLoaded', function () {
     {% for p in group %}
       <li>
         <a href="{% url 'album:photo' p.public_id %}" class="day-thumb-item{% if p.no == photo.no %} is-current{% endif %}">
-          <span class="thumb-img">예시</span>
+          <span class="thumb-img"><img src="{{ p.thumb_url }}" alt="" loading="lazy"></span>
           {% if p.no == group_best.no %}<span class="thumb-best">★ 대표</span>{% endif %}
           <span class="thumb-time">{{ p.time }}</span>
           {% if not p.is_mine %}<span class="thumb-who">{{ p.uploader }}</span>{% endif %}
@@ -154,7 +158,7 @@ document.addEventListener('DOMContentLoaded', function () {
     {% endfor %}
   </ol>
 
-  <p class="footnote">사진은 AI로 만든 예시 이미지예요 · 원본의 위치 정보는 저장 전에 지워요</p>
+  <p class="footnote">원본의 위치 정보는 저장 전에 지워요</p>
 
   <!-- 휴지통 확인 창 (주소 끝이 #trash-confirm 일 때만 보임) -->
   {% if can_trash %}

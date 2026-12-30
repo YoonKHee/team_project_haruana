@@ -8,7 +8,7 @@
   ③ 함께 보는 가족: 관계 · 친가/외가(side) · 승인일 · 마지막 방문 · 내보내기
   ④ 가족별 권한 스위치: 누르면 바로 저장 + 확인 문구 (album_family.js)
   ⑤ 권한 기본값 안내: 결과지 · 수치는 어떤 경우에도 부모만
-  - 지금은 views.py 의 예시 데이터로 모양만 확인
+  - DB 연결 ⑤ (12/29): 부모만 · 코드는 해시로만 저장 · 스위치 · 칩은 fetch 로 바로 저장
 {% endcomment %}
 
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
@@ -23,27 +23,47 @@
    A05 가족 관리
    - 권한 스위치 · 친가/외가 칩: 누르면 바로 저장 + 확인 문구
    - 코드 복사 버튼: 클립보드에 복사
-   - 지금은 서버 저장(POST 처리)이 없어서 문구만 바뀜
-     (모델 연결 후: fetch 로 POST → 실패하면 원래대로 되돌림)
+   - fetch 로 POST (12/29) → 실패하면 원래대로 되돌리고 안내
    ───────────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', function () {
   const note = document.getElementById('family-note');
+  const tokenInput = document.querySelector('input[name="csrfmiddlewaretoken"]');
+
+  function save(data) {
+    const body = new FormData();
+    Object.keys(data).forEach(function (k) { body.append(k, data[k]); });
+    return fetch(location.pathname, {
+      method: 'POST', body: body, credentials: 'same-origin',
+      headers: { 'X-CSRFToken': tokenInput ? tokenInput.value : '', 'X-Requested-With': 'fetch' },
+    }).then(function (res) { if (!res.ok) throw new Error(res.status); return res.json(); });
+  }
 
   // 권한 스위치
   document.querySelectorAll('.switch input').forEach(function (box) {
     box.addEventListener('change', function () {
       const who = box.closest('tr').dataset.relation;
-      // TODO 모델 연결 후 실제 저장: fetch(..., { method: 'POST', body: ... })
-      note.textContent = '✓ ' + who + ' · ' + box.dataset.perm + (box.checked ? ' 켰어요' : ' 껐어요');
+      save({ member: box.dataset.member, perm: box.name, value: box.checked ? '1' : '0' }).then(function () {
+        note.textContent = '✓ ' + who + ' · ' + box.dataset.perm + (box.checked ? ' 켰어요' : ' 껐어요');
+      }).catch(function () {
+        box.checked = !box.checked;
+        note.textContent = '저장하지 못했어요. 다시 눌러 주세요';
+      });
     });
   });
 
   // 친가 · 외가 · 그 외
   document.querySelectorAll('.side-chip input').forEach(function (radio) {
+    let before = radio.closest('td').querySelector('input:checked');
     radio.addEventListener('change', function () {
       const who = radio.closest('tr').dataset.relation;
       const name = radio.closest('label').textContent.trim();
-      note.textContent = '✓ ' + who + '님을 ' + name + '로 바꿨어요';
+      save({ member: radio.closest('tr').dataset.member, side: radio.value }).then(function () {
+        note.textContent = '✓ ' + who + '님을 ' + name + '로 바꿨어요';
+        before = radio;
+      }).catch(function () {
+        if (before) before.checked = true;
+        note.textContent = '저장하지 못했어요. 다시 눌러 주세요';
+      });
     });
   });
 
@@ -86,6 +106,8 @@ document.addEventListener('DOMContentLoaded', function () {
     </div>
   </div>
 
+  {% if message %}<p class="saved-note family-msg" role="status">✓ {{ message }}</p>{% endif %}
+
   <!-- ① 초대 코드 -->
   <div class="invite-card">
     <span class="note-label">가족 초대</span>
@@ -107,7 +129,7 @@ document.addEventListener('DOMContentLoaded', function () {
         </div>
       </div>
     {% else %}
-      <form method="post" class="invite-form">
+      <form method="post" action="{% url 'album:family' %}" class="invite-form">
         {% csrf_token %}
         <div>
           <p class="invite-status">
@@ -124,8 +146,8 @@ document.addEventListener('DOMContentLoaded', function () {
             {% endfor %}
           </div>
         </div>
-        <!-- 예시: 실제는 POST 로 새 코드를 만들고 ?new=1 화면처럼 한 번만 보여줌 -->
-        <a href="?new=1" class="btn btn-primary btn-small">새 코드 만들기</a>
+        <!-- POST 로 새 코드를 만들고 ?new=1 화면에서 한 번만 보여줌 -->
+        <button type="submit" name="make_code" value="1" class="btn btn-primary btn-small">새 코드 만들기</button>
       </form>
       <small class="invite-hint">새 코드를 만들면 전에 만든 코드는 바로 막혀요</small>
     {% endif %}
@@ -135,7 +157,7 @@ document.addEventListener('DOMContentLoaded', function () {
   {% if pending %}
     <div class="section-head"><h3>승인 기다리는 가족 <small>{{ pending|length }}명</small></h3></div>
     {% for p in pending %}
-      <form method="post" class="pending-row">
+      <form method="post" action="{% url 'album:family' %}" class="pending-row">
         {% csrf_token %}
         <input type="hidden" name="member" value="{{ p.id }}">
         <span class="pending-dot"></span>
@@ -165,7 +187,7 @@ document.addEventListener('DOMContentLoaded', function () {
     </thead>
     <tbody>
       {% for m in members %}
-        <tr data-relation="{{ m.relation }}">
+        <tr data-relation="{{ m.relation }}" data-member="{{ m.id }}">
           <td class="col-who">
             <strong>{{ m.relation }}</strong> <span class="muted">{{ m.name }}</span>
             <!-- 친가 · 외가 · 그 외 (관계로 자동, 틀리면 눌러서 바꿈) -->
@@ -201,12 +223,12 @@ document.addEventListener('DOMContentLoaded', function () {
     </ul>
   </div>
 
-  <p class="footnote">이름은 가린 예시예요 · 초대 코드는 DB에 해시로만 저장해요</p>
+  <p class="footnote">초대 코드는 DB에 해시로만 저장해요 · 승인 알림은 팀 알림 기능과 연결할 예정이에요</p>
 
   <!-- 내보내기 확인 창 (가족마다, A04 와 같은 방식) -->
   {% for m in members %}
     <div id="out-{{ m.id }}" class="modal" role="dialog" aria-labelledby="out-title-{{ m.id }}">
-      <form method="post" class="modal-box">
+      <form method="post" action="{% url 'album:family' %}" class="modal-box">
         {% csrf_token %}
         <input type="hidden" name="out" value="{{ m.id }}">
         <h3 id="out-title-{{ m.id }}">{{ m.relation }}님을 내보낼까요?</h3>

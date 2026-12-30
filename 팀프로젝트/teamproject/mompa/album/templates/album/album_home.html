@@ -6,7 +6,7 @@
   - 팀 공통 home/base.html 의 content 블록(왼쪽 본문, 넓은 PC 최대 818px)에 들어가는 화면
   - 헤더 · 우측 아이 프로필/육아 요약 · 푸터는 base.html이 그림 (여기서 다시 만들지 않음)
   - 흰 카드 + 얇은 테두리(#E0E4DB, 13px) · Pretendard · 선 아이콘
-  - 지금은 views.py의 예시 데이터로 모양만 확인 (모델 연결은 나중에)
+  - 12/29 DB 연결 ②: 오늘 사진 · 베스트 컷 · 이번 달 필름은 실제 사진 (신문 카드는 ④ 에서)
 {% endcomment %}
 
 {% block title %}mompa(맘빠) | 앨범{% endblock %}
@@ -32,7 +32,7 @@
     </a>
   </nav>
 
-  <div class="ah-row{% if not news %} no-news{% endif %}">
+  <div class="ah-row{% if not news and not can_make_news %} no-news{% endif %}">
 
     <!-- ①~④ 오늘의 베스트 컷 -->
     <article class="ah-card ah-best">
@@ -41,9 +41,9 @@
         {% if best.image_url %}
           <img src="{{ best.image_url }}" alt="오늘의 베스트 컷">
         {% else %}
-          <div class="ah-empty">{% include 'album/_icon.html' with name='album' %}<small>예시</small></div>
+          <div class="ah-empty">{% include 'album/_icon.html' with name='album' %}<small>오늘 사진이 아직 없어요</small></div>
         {% endif %}
-        <figcaption>{{ best.date }} {{ best.time }} · {{ best.place }}</figcaption>
+        {% if best %}<figcaption>{{ best.date }} {{ best.time }}{% if best.place %} · {{ best.place }}{% endif %}</figcaption>{% endif %}
         <!-- ③ 첫 순간 도장: 오늘 첫 순간 사진이 있을 때만 -->
         {% if first_moment %}
           <span class="ah-stamp"><strong>{{ first_moment.name }}</strong>{{ first_moment.date }}</span>
@@ -53,13 +53,16 @@
       <div class="ah-best-text">
         <span class="ah-chip">{% if best.is_user_pick %}내가 고른 한 장{% else %}오늘 고른 한 장{% endif %}</span>
         <h2>오늘의 베스트 컷</h2>
-        {% if best.is_user_pick %}
+        {% if not best %}
+          <p>오늘 찍은 사진을 올리면<br>가장 잘 나온 한 장을 골라 드려요.</p>
+          <a href="{% url 'album:upload' %}" class="ah-outline">{% include 'album/_icon.html' with name='upload' %} 사진 업로드</a>
+        {% elif best.is_user_pick %}
           <p>비슷한 사진 {{ best.group_size }}장 중에서<br>직접 고른 한 장이에요.</p>
         {% else %}
           <p>비슷한 사진 {{ best.group_size }}장 중에서<br>가장 잘 나온 한 장을 골랐어요.</p>
         {% endif %}
         <!-- ② 이 묶음에서 다른 컷 고르기 → 작은 창 #swap-best (묶음이 2장 이상일 때만) -->
-        {% if best.group_size > 1 %}
+        {% if is_parent and best.group_size > 1 %}
           <a href="#swap-best" class="ah-outline">{% include 'album/_icon.html' with name='swap' %} 다른 컷으로 바꾸기</a>
         {% endif %}
 
@@ -83,7 +86,7 @@
           <strong class="ah-news-name">{{ news.paper_name }}</strong>
           <span class="ah-news-meta">{{ news.date }} · 제{{ news.issue_no }}호</span>
           <span class="ah-news-body">
-            <span class="ah-news-photo">예시</span>
+            <span class="ah-news-photo">{% if news.thumb_url %}<img src="{{ news.thumb_url }}" alt="">{% endif %}</span>
             <span>
               <strong>{{ news.headline }}</strong>
               <span class="ah-news-lead">{{ news.lead }}</span>
@@ -94,6 +97,13 @@
             <span class="ah-news-go">신문 펼쳐 보기 ›</span>
           </span>
         </a>
+      {% elif can_make_news %}
+        <form method="post" action="{% url 'album:news_make' %}" class="ah-card ah-news-make">
+          {% csrf_token %}
+          <input type="hidden" name="day" value="{{ today_iso }}">
+          <span><strong>오늘의 신문</strong><small>오늘 사진과 기록으로 신문 초안을 만들어요</small></span>
+          <button type="submit" class="btn btn-outline">오늘 신문 만들기</button>
+        </form>
       {% endif %}
 
       <!-- ⑥ 정리할 사진 (A08 확인이 필요한 사진으로) -->
@@ -131,7 +141,6 @@
     </div>
   </article>
 
-  <p class="ah-foot">사진은 AI로 만든 예시 이미지예요 · 이름 · 숫자도 예시</p>
 
   <!-- ② 다른 컷으로 바꾸기 창 (주소가 #swap-best 일 때만 보임 · 사진은 숨긴 radio 칩) -->
   <div id="swap-best" class="modal" role="dialog" aria-labelledby="swap-title">
@@ -145,7 +154,7 @@
             <input type="radio" name="photo" value="{{ p.public_id }}"{% if p.is_best %} checked{% endif %}>
             {% if p.is_best %}<span class="sw-badge">★ 지금 대표</span>{% endif %}
             {% if p.is_ai_best %}<span class="sw-badge sw-ai">AI 추천</span>{% endif %}
-            <span class="sw-img">예시</span>
+            <span class="sw-img"><img src="{{ p.thumb_url }}" alt="{{ p.time }} 사진" loading="lazy"></span>
             <span class="sw-meta">{{ p.time }}<small>{{ p.uploader }}</small></span>
           </label>
         {% endfor %}

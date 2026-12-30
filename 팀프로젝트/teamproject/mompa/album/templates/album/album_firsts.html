@@ -78,7 +78,7 @@ document.addEventListener('DOMContentLoaded', function () {
     {% for f in wall %}
       <article class="fm-pol" id="first-{{ f.id }}" style="--r: {{ f.tilt }}deg">
         {% if f.photo %}
-          <a href="{% url 'album:photo' f.photo %}" class="fm-ph">사진 자리<small>예시</small></a>
+          <a href="{% url 'album:photo' f.photo %}" class="fm-ph"><img src="{{ f.thumb_url }}" alt="{{ f.name }} 사진" loading="lazy"></a>
         {% else %}
           <div class="fm-ph is-none"><strong>{{ f.name }}</strong><small>사진 없이 남긴 순간</small></div>
         {% endif %}
@@ -119,7 +119,7 @@ document.addEventListener('DOMContentLoaded', function () {
         {% for p in recent %}
           <label class="fm-pick">
             <input type="radio" name="photo" value="{{ p.public_id }}">
-            <span>예시</span>
+            <span><img src="{{ p.thumb_url }}" alt="" loading="lazy"></span>
             <small>{{ p.day|date:"n.j" }} {{ p.time }}</small>
           </label>
         {% endfor %}

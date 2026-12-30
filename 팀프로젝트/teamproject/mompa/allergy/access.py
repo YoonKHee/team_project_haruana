@@ -11,7 +11,8 @@ from django.http import Http404
 from django.shortcuts import redirect
 from django.urls import NoReverseMatch, reverse
 
-DEV_EMAIL = 'demo@example.com'      # 혼자 판 시연 계정 (12/29 · dev_login · DEBUG 일 때만)
+DEV_EMAIL = 'demo@example.com'
+DEV_FAMILY_EMAIL = 'demo-family@example.com'      # 혼자 판 시연 계정 (12/29 · dev_login · DEBUG 일 때만)
 
 
 def team_url(name, fallback='allergy:dev_login'):
@@ -89,9 +90,17 @@ def dev_login(request):
     from datetime import date
     from child.models import Child
     from member.models import Member
-    me, _ = Member.objects.get_or_create(email=DEV_EMAIL, defaults={
-        'password': '!', 'nickname': '시연엄마', 'signup_type': 'mother'})     # '!' = 비밀번호로는 못 들어감
-    if not Child.objects.filter(member=me).exists():
+    if request.GET.get('who') == 'family':                     # ?who=family → 시연 가족(할머니) · 아이 없음 (가족 초대 확인용)
+        me, _ = Member.objects.get_or_create(email=DEV_FAMILY_EMAIL, defaults={
+            'password': '!', 'nickname': '시연할머니', 'signup_type': 'family'})
+    else:
+        me, _ = Member.objects.get_or_create(email=DEV_EMAIL, defaults={
+            'password': '!', 'nickname': '시연엄마', 'signup_type': 'mother'})     # '!' = 비밀번호로는 못 들어감
+    if request.GET.get('who') != 'family' and not Child.objects.filter(member=me).exists():
         Child.objects.create(member=me, name='예시', birth_date=date(2025, 5, 1), gender='female')
     request.session['session_id'] = str(me.member_id)
+    from django.utils.http import url_has_allowed_host_and_scheme
+    nxt = request.GET.get('next', '')
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}):   # 우리 사이트 주소만 (앨범 등)
+        return redirect(nxt)
     return redirect('allergy:home')

@@ -2,9 +2,9 @@
 {% load static %}
 
 {% comment %}
-  A02 사진 담기
-  - 지금은 views.py의 예시 데이터로 모양만 확인
-  - 실제 업로드(파일 보내기 · 진행 표시)는 모델 연결 후 자바스크립트로 추가
+  A02 사진 담기 (12/29 DB 연결 ①)
+  - 고르면 아래 JS 가 한 장씩 올림 (fetch) → 사진마다 완료 · 이미 있음 · 실패(다시 올리기) · 진행 막대
+  - JS 가 꺼진 브라우저: '올리기' 버튼으로 여러 장 한 번에 (form)
   - 베스트 컷 이유 AI 동의 전에는 외부 AI(OpenAI)로 보내지 않음 (ALB-004 · 12/24 시안 5)
 {% endcomment %}
 
@@ -22,7 +22,7 @@
     <a href="{% url 'album:home' %}" class="back-btn" aria-label="앨범 홈으로">‹</a>
     <div>
       <h2>사진 담기</h2>
-      <p>{{ total }}장 골랐어요 · {{ done_count }}장 올라갔어요</p>
+      <p id="upload-summary">사진을 골라 주세요</p>
     </div>
   </div>
 
@@ -64,67 +64,48 @@
     </form>
   {% endif %}
 
-  <!-- 공개 범위: 이번에 올리는 사진 전체에 적용 (부모만 보임 · 가족은 자기 그룹으로 자동)
-       검사에 걸린 사진은 여기서 고른 것과 상관없이 '나만 보기'로 멈춤 (A08) -->
-  {% if is_parent %}
-    <div class="upload-scope">
-      <span class="upload-scope-label">이번에 올리는 사진은 누구에게?</span>
-      <div class="scope-chips">
-        <label class="tag-chip"><input type="radio" name="visibility" value="family" checked>가족 모두</label>
-        {% for g in sides %}
-          <label class="tag-chip"><input type="radio" name="visibility" value="{{ g.code }}">{{ g.name }}만</label>
-        {% endfor %}
-        <label class="tag-chip"><input type="radio" name="visibility" value="private">나만 보기</label>
-      </div>
-    </div>
-  {% endif %}
+  {% if upload_msg %}<p class="upload-msg">{{ upload_msg }}</p>{% endif %}
 
-  <!-- ① 사진 고르기 (여러 장 · 끌어 놓기) -->
-  <div class="dropzone">
-    <span class="dropzone-icon">{% include 'album/_icon.html' with name='upload' %}</span>
-    <div class="dropzone-text">
-      <strong>사진을 여기로 끌어 놓거나, 눌러서 여러 장 고르세요</strong>
-      <small>jpg · png · heic · 한 장에 10MB까지 · 고른 순서대로 번호가 붙어요</small>
-    </div>
-    <!-- label을 누르면 숨겨 둔 파일 선택창이 열림 -->
-    <label class="btn btn-outline btn-small" for="photo-input">사진 고르기</label>
-    <input type="file" id="photo-input" name="images" multiple accept=".jpg,.jpeg,.png,.heic">
-  </div>
+  <form method="post" action="{% url 'album:upload' %}" enctype="multipart/form-data" id="upload-form" class="upload-form">
+    {% csrf_token %}
 
-  <!-- ③ 사진별 상태 -->
-  <ol class="upload-grid">
-    {% for item in items %}
-      <li class="upload-item is-{{ item.state }}">
-        <span class="num">{{ forloop.counter }}</span>
-        <div class="thumb">
-          {% if item.state == 'uploading' %}
-            <span class="ring"></span>
-          {% else %}
-            예시
-          {% endif %}
+    <!-- 공개 범위: 이번에 올리는 사진 전체에 적용 (부모만 보임 · 가족은 자기 쪽으로 자동)
+         검사에 걸린 사진은 여기서 고른 것과 상관없이 '나만 보기'로 멈춤 (A08) -->
+    {% if is_parent %}
+      <div class="upload-scope">
+        <span class="upload-scope-label">이번에 올리는 사진은 누구에게?</span>
+        <div class="scope-chips">
+          <label class="tag-chip"><input type="radio" name="visibility" value="family" checked>가족 모두</label>
+          {% for g in sides %}
+            <label class="tag-chip"><input type="radio" name="visibility" value="{{ g.code }}">{{ g.name }}만</label>
+          {% endfor %}
+          <label class="tag-chip"><input type="radio" name="visibility" value="private">나만 보기</label>
         </div>
-        {% if item.state == 'done' %}
-          <span class="state">✓</span>
-        {% elif item.state == 'fail' %}
-          <span class="state">!</span>
-        {% endif %}
-        <span class="state-text">
-          {% if item.state == 'done' %}완료
-          {% elif item.state == 'uploading' %}올리는 중
-          {% elif item.state == 'wait' %}대기
-          {% else %}{% include 'album/_icon.html' with name='retry' %} 다시 올리기{% endif %}
-        </span>
-      </li>
-    {% endfor %}
-  </ol>
+      </div>
+    {% endif %}
+
+    <!-- ① 사진 고르기 (여러 장 · 끌어 놓기) -->
+    <div class="dropzone" id="dropzone">
+      <span class="dropzone-icon">{% include 'album/_icon.html' with name='upload' %}</span>
+      <div class="dropzone-text">
+        <strong>사진을 여기로 끌어 놓거나, 눌러서 여러 장 고르세요</strong>
+        <small>jpg · png · heic · 한 장에 {{ max_mb }}MB까지 · 고른 순서대로 번호가 붙어요</small>
+      </div>
+      <!-- label을 누르면 숨겨 둔 파일 선택창이 열림 -->
+      <label class="btn btn-outline btn-small" for="photo-input">사진 고르기</label>
+      <input type="file" id="photo-input" name="images" multiple accept=".jpg,.jpeg,.png,.heic,.heif,image/jpeg,image/png,image/heic,image/heif">
+      <noscript><button type="submit" class="btn btn-primary btn-small upload-send">올리기</button></noscript>
+    </div>
+  </form>
+
+  <!-- ③ 사진별 상태 (JS 가 채움) -->
+  <ol class="upload-grid" id="upload-grid" aria-live="polite"></ol>
+  <p class="upload-empty" id="upload-empty">아직 고른 사진이 없어요</p>
 
   <!-- ④ 전체 진행 -->
-  <div class="progress">
-    <div class="progress-bar"><span style="width: {{ percent }}%"></span></div>
-    <p>
-      <strong>{{ done_count }} / {{ total }}장</strong> 올라갔어요
-      {% if fail_count %}· {{ fail_count }}장은 다시 시도해 주세요{% endif %}
-    </p>
+  <div class="progress" id="upload-progress" hidden>
+    <div class="progress-bar"><span id="upload-bar" style="width: 0%"></span></div>
+    <p id="upload-count"></p>
   </div>
 
   <!-- ② 자동 처리 안내 -->
@@ -142,7 +123,124 @@
     <a href="{% url 'album:day' done_day %}" class="btn btn-primary">다 올렸어요 · 오늘 사진 보러 가기</a>
   </div>
 
-  <p class="footnote">사진은 AI로 만든 예시 이미지예요</p>
-
 </section>
 {% endblock content %}
+
+{% block extra_js %}
+<script>
+/* A02 사진 한 장씩 올리기 (12/29) — 사진은 우리 서버로만 · 미리보기는 내 PC 안에서만 (createObjectURL) */
+(function () {
+  const form = document.getElementById('upload-form');
+  const input = document.getElementById('photo-input');
+  const zone = document.getElementById('dropzone');
+  const grid = document.getElementById('upload-grid');
+  const empty = document.getElementById('upload-empty');
+  const progress = document.getElementById('upload-progress');
+  const bar = document.getElementById('upload-bar');
+  const count = document.getElementById('upload-count');
+  const summary = document.getElementById('upload-summary');
+  const MAX = {{ max_mb }} * 1024 * 1024;
+  const EXT = /\.(jpe?g|png|heic|heif)$/i;
+  const LABEL = {wait: '대기', uploading: '올리는 중', done: '완료', dup: '이미 있는 사진', fail: '다시 올리기'};
+  const MARK = {done: '✓', dup: '=', fail: '!'};
+  const items = [];
+  let running = false;
+
+  function paint(it) {
+    it.li.className = 'upload-item is-' + it.state;
+    it.mark.textContent = MARK[it.state] || '';
+    it.mark.hidden = !MARK[it.state];
+    const retry = it.state === 'fail' && !it.bad;      // 연결 문제만 다시 올리기 (형식 · 크기 · 못 읽음은 다시 해도 같음)
+    it.text.textContent = it.state === 'fail' ? (it.msg || '실패') + (retry ? ' · 다시 올리기' : '') : LABEL[it.state];
+    it.text.disabled = !retry;
+    const ok = items.filter(x => x.state === 'done' || x.state === 'dup').length;
+    const again = items.filter(x => x.state === 'fail' && !x.bad).length;
+    const cant = items.filter(x => x.state === 'fail' && x.bad).length;
+    bar.style.width = (items.length ? Math.round(ok * 100 / items.length) : 0) + '%';
+    count.innerHTML = '<strong>' + ok + ' / ' + items.length + '장</strong> 올라갔어요'
+      + (again ? ' · ' + again + '장은 다시 시도해 주세요' : '') + (cant ? ' · ' + cant + '장은 올릴 수 없는 파일이에요' : '');
+    summary.textContent = items.length + '장 골랐어요 · ' + ok + '장 올라갔어요';
+  }
+
+  function add(file) {
+    const li = document.createElement('li');
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = items.length + 1;
+    const thumb = document.createElement('div');
+    thumb.className = 'thumb';
+    if (/^image\/(jpeg|png)$/.test(file.type)) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = URL.createObjectURL(file);
+      img.onload = () => URL.revokeObjectURL(img.src);
+      img.onerror = () => { URL.revokeObjectURL(img.src); thumb.textContent = '사진'; };   // 사진이 아닌 파일
+      thumb.appendChild(img);
+    } else {
+      thumb.textContent = '사진';
+    }
+    const mark = document.createElement('span');
+    mark.className = 'state';
+    const text = document.createElement('button');
+    text.type = 'button';
+    text.className = 'state-text';
+    li.append(num, thumb, mark, text);
+    grid.appendChild(li);
+    const it = {file, li, mark, text, state: 'wait', msg: ''};
+    if (!EXT.test(file.name)) { it.state = 'fail'; it.msg = 'jpg · png · heic 만'; it.bad = true; }
+    else if (file.size > MAX) { it.state = 'fail'; it.msg = '{{ max_mb }}MB 넘음'; it.bad = true; }
+    text.addEventListener('click', () => {           // 실패한 사진만 다시 (형식 · 크기 문제는 다시 올려도 같아서 안 함)
+      if (it.state !== 'fail' || it.bad) return;
+      it.state = 'wait'; paint(it); run();
+    });
+    items.push(it);
+    paint(it);
+  }
+
+  async function send(it) {
+    const data = new FormData();
+    data.append('csrfmiddlewaretoken', form.querySelector('[name=csrfmiddlewaretoken]').value);
+    const scope = form.querySelector('[name=visibility]:checked');
+    if (scope) data.append('visibility', scope.value);
+    data.append('image', it.file);
+    it.state = 'uploading'; paint(it);
+    try {
+      const res = await fetch(form.action, {method: 'POST', body: data, headers: {'X-Requested-With': 'fetch'}, credentials: 'same-origin'});
+      if (res.ok) {
+        const got = await res.json();
+        it.state = got.state; it.msg = got.msg || '';
+        it.bad = got.state === 'fail';               // 서버가 거절한 파일 (형식 · 크기 · 못 읽음)
+      } else {
+        it.state = 'fail'; it.msg = '잠시 뒤에';      // 서버 오류 · 로그인 풀림 등 → 다시 올리기
+      }
+    } catch (e) {
+      it.state = 'fail'; it.msg = '연결이 끊겼어요';
+    }
+    paint(it);
+  }
+
+  async function run() {
+    if (running) return;
+    running = true;
+    let it;
+    while ((it = items.find(x => x.state === 'wait'))) await send(it);   // 한 장씩 차례로
+    running = false;
+  }
+
+  function pick(files) {
+    if (!files || !files.length) return;
+    empty.hidden = true;
+    progress.hidden = false;
+    Array.from(files).forEach(add);
+    input.value = '';                              // 같은 사진을 다시 골라도 change 가 일어나게
+    run();
+  }
+
+  input.addEventListener('change', () => pick(input.files));
+  ['dragenter', 'dragover'].forEach(n => zone.addEventListener(n, e => { e.preventDefault(); zone.classList.add('is-over'); }));
+  ['dragleave', 'drop'].forEach(n => zone.addEventListener(n, () => zone.classList.remove('is-over')));
+  zone.addEventListener('drop', e => { e.preventDefault(); pick(e.dataTransfer.files); });
+  form.addEventListener('submit', e => e.preventDefault());   // JS 가 있으면 form 은 안 씀 (noscript 버튼만)
+})();
+</script>
+{% endblock extra_js %}

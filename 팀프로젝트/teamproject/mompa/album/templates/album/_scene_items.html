@@ -10,7 +10,7 @@
     <div class="sc-grid">
       {% for p in g.photos %}
         <a href="{% url 'album:photo' p.public_id %}" class="sc-photo">
-          <span class="thumb-img">사진 자리{% if p.is_best %}<b class="sc-best">베스트</b>{% endif %}</span>
+          <span class="thumb-img"><img src="{{ p.thumb_url }}" alt="{{ g.label }} {{ p.time }} 사진" loading="lazy">{% if p.is_best %}<b class="sc-best">베스트</b>{% endif %}</span>
           <span class="sc-time">{{ p.time }}{% if not p.is_mine %} · {{ p.uploader }}{% endif %}</span>
         </a>
       {% endfor %}

@@ -13,7 +13,7 @@
   6) PurgeTrashTests    휴지통 자동 삭제 명령: 기본은 보기만 · 보관 30일
 
 - 외부 AI 는 절대 부르지 않음: 이 파일 전체에서 news_draft.ai_draft 를 가짜로 바꿔 둠 (키가 있는 PC 에서도 돈이 안 나감)
-- 지금은 예시 데이터 · 세션 기준 (날짜 · 사진 수는 views.EXAMPLE_… 에서 읽음)
+- 12/29 DB 연결: 로그인 + 그린 사진(DbPhotos) 기준 · 가족 · 공개 범위 · 휴지통 · 신문 권한
 - ✍ 모델 연결 후
     · 회원 · 아이 · 가족 그룹을 setUp 에서 만들고 self.client.force_login(member)
     · 휴지통: 세션 대신 Photo.deleted_at 으로 확인  예) self.assertIsNotNone(Photo.objects.get(public_id=pid).deleted_at)
@@ -27,6 +27,7 @@
 """
 import json
 from io import StringIO
+import os
 import re
 import uuid
 from datetime import date, timedelta
@@ -54,14 +55,6 @@ def tearDownModule():
 PHOTO_LINK = re.compile(r'/album/photo/([0-9a-f-]{36})/')
 
 
-def photo_day():
-    """예시 데이터에서 오늘 이전 · 사진 있는 날 하나"""
-    today = date.today()
-    for (y, m), days in sorted(views.EXAMPLE_PHOTOS.items()):
-        for d, n in sorted(days.items()):
-            if n >= 2 and date(y, m, d) <= today:
-                return date(y, m, d)
-    raise AssertionError('예시 사진이 있는 날이 없음')
 
 
 # ── 1) 신문 AI 보안 ─────────────────────────────────
@@ -95,40 +88,100 @@ class NewsAiSafetyTests(TestCase):
         self.assertLessEqual(len(draft['headline']), news_draft.HEADLINE_MAX)
 
     def test_draft_button_sends_only_text_facts(self):
+        """신문 'AI 초안 만들기' → 외부 AI 로 가는 건 글자 기록뿐 (12/29 DB 신문 · 사진 · 아이 이름 · 가족 이름 없음)"""
+        import shutil
+        import tempfile
+        from datetime import datetime, time
+        from django.core.files.base import ContentFile
+        from django.utils import timezone
+        from album.models import DayMemo, FirstMoment, Newspaper, Photo
+        media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media, True)
         sent = []
 
         def spy(facts):                     # AI 에 실제로 넘어가는 내용을 붙잡음 (밖으로는 안 나감)
             sent.append(facts)
             return None
 
-        latest = self.client.get(reverse('album:news_latest'))
-        url = latest['Location']
-        with mock.patch.object(news_draft, 'ai_draft', side_effect=spy):
-            res = self.client.post(url, {'go': 'draft'})
-        self.assertEqual(res.status_code, 302)
-        self.assertEqual(len(sent), 1)
-        self.assertLessEqual(set(sent[0]), self.ALLOWED)
-        self.assertNotIn(views.EXAMPLE_CHILD_NAME, json.dumps(sent[0], ensure_ascii=False))
-        page = self.client.get(res['Location'])
-        self.assertContains(page, '기본 문장 초안')                     # AI 가 안 되면 화면은 문장 틀로
+        me, child = login_member(self.client)
+        day = timezone.localdate()
+        with override_settings(MEDIA_ROOT=media, ALBUM_JOBS_SYNC=True), \
+                mock.patch('album.photo_jobs.can_inspect', return_value=False):
+            ph = Photo(child=child, uploader=me, review_status='pass',
+                       taken_at=timezone.make_aware(datetime.combine(day, time(9))))
+            ph.image.save('a.jpg', ContentFile(jpeg_bytes()), save=False)
+            ph.save()
+            FirstMoment.objects.create(child=child, name='첫 뒤집기', day=day, created_by=me)
+            DayMemo.objects.create(child=child, day=day, text='할머니랑 산책')
+            self.client.post(reverse('album:news_make'), {'day': day.isoformat()})
+            url = reverse('album:news', args=[Newspaper.objects.get().public_id])
+            with mock.patch.object(news_draft, 'ai_draft', side_effect=spy):
+                res = self.client.post(url, {'go': 'draft'})
+            self.assertEqual(res.status_code, 302)
+            self.assertEqual(len(sent), 1)
+            self.assertLessEqual(set(sent[0]), self.ALLOWED)
+            text = json.dumps(list(sent[0].values()), ensure_ascii=False)              # 값만 (키 '하루 메모' 에 아이 이름 '하루' 가 겹침)
+            self.assertNotIn(child.name, text)
+            self.assertNotIn(me.nickname, text)
+            self.assertIn('첫 뒤집기', text)
+            page = self.client.get(res['Location'])
+            self.assertContains(page, '기본 문장 초안')                     # AI 가 안 되면 화면은 문장 틀로
 
 
 # ── 2) 휴지통 ───────────────────────────────────────
-class TrashTests(TestCase):
+
+
+class DbPhotos:
+    """로그인한 부모 + 지난 날 사진 n장 (그린 사진 · 임시 MEDIA_ROOT) — DB 연결 ② 테스트 공통 (12/29)"""
+    DAY = date(2026, 12, 7)
+    COUNT = 3
+
+    def setUp(self):
+        import shutil
+        import tempfile
+        from datetime import datetime, time
+        from django.core.files.base import ContentFile
+        from django.utils import timezone
+        from album.models import Photo, PhotoGroup
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, True)
+        over = override_settings(MEDIA_ROOT=self.media, ALBUM_JOBS_SYNC=True)
+        over.enable()
+        self.addCleanup(over.disable)
+        for name in ('album.photo_jobs.can_inspect', 'album.photo_jobs.can_group'):
+            patch = mock.patch(name, return_value=False)                            # AI 없이 (빠르게 · CLIP 안 받음)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.me, self.child = login_member(self.client)
+        self.group = PhotoGroup.objects.create(child=self.child, group_date=self.DAY)
+        self.photos = []
+        for i in range(self.COUNT):
+            ph = Photo(child=self.child, uploader=self.me, review_status='pass', photo_group=self.group,
+                       taken_at=timezone.make_aware(datetime.combine(self.DAY, time(9 + i, 0))))
+            ph.image.save(f'{ph.public_id}.jpg', ContentFile(jpeg_bytes((i * 40, 90, 120))), save=False)
+            ph.thumbnail.save(f'{ph.public_id}.jpg', ContentFile(jpeg_bytes((i * 40, 90, 120), (160, 120))), save=False)
+            ph.save()
+            self.photos.append(ph)
+        self.group.best_photo = self.photos[0]
+        self.group.save()
+
+    def day_url(self):
+        return reverse('album:day', args=[self.DAY.isoformat()])
+
+
+class TrashTests(DbPhotos, TestCase):
     def test_trash_hide_restore(self):
-        day = photo_day()
-        day_url = reverse('album:day', args=[day.isoformat()])
-        ids = PHOTO_LINK.findall(self.client.get(day_url).content.decode())
+        from album.models import Photo
+        ids = PHOTO_LINK.findall(self.client.get(self.day_url()).content.decode())
         self.assertTrue(ids)
         pid = ids[-1]
-        # 사진 상세 → 휴지통으로
+        # 사진 상세 → 휴지통으로 (DB deleted_at · 휴지통 화면은 ③ 에서 DB 로)
         res = self.client.post(reverse('album:photo', args=[pid]), {'trash': pid})
-        self.assertRedirects(res, reverse('album:trash'))
-        self.assertNotIn(pid, self.client.get(day_url).content.decode())     # 날짜별에서 숨김
-        self.assertIn(pid, self.client.get(reverse('album:trash')).content.decode())
-        # 되살리기
-        self.client.post(reverse('album:trash'), {'action': 'restore', 'photo': pid})
-        self.assertIn(pid, self.client.get(day_url).content.decode())
+        self.assertRedirects(res, reverse('album:trash'), fetch_redirect_response=False)
+        self.assertNotIn(pid, self.client.get(self.day_url()).content.decode())     # 날짜별에서 숨김
+        self.assertEqual(self.client.get(reverse('album:photo', args=[pid])).status_code, 404)
+        Photo.objects.filter(public_id=pid).update(deleted_at=None)                  # 되살리기 (③ 휴지통 화면)
+        self.assertIn(pid, self.client.get(self.day_url()).content.decode())
 
     def test_trash_only_accepts_trashed_ids(self):
         # 휴지통에 없는 번호로 '바로 지우기' 를 보내도 아무것도 안 지움
@@ -146,19 +199,18 @@ class FamilySideTests(TestCase):
         self.assertEqual(views.RELATION_SIDE.get('이웃', 'other'), 'other')       # 표에 없으면 '그 외'
         self.assertEqual(set(views.RELATION_SIDE.values()), {'paternal', 'maternal'})
 
-    def test_wait_page_shows_side(self):
-        self.assertContains(self.client.get(reverse('album:wait')), '외가')
 
 
 # ── 4) 주소 규칙 ───────────────────────────────────
-class UrlRuleTests(TestCase):
+class UrlRuleTests(DbPhotos, TestCase):
     PAGES = ['home', 'calendar', 'scenes', 'firsts', 'trash', 'family']
 
     def test_no_auto_increment_ids_in_links(self):
         # /album/photo/3/ 처럼 숫자 번호만 있는 주소가 있으면 안 됨 (UUID public_id 만)
-        bad = re.compile(r'href="/album/(?:photo|news|member|family|group)/\d+/')
-        for name in self.PAGES + ['day']:
-            url = reverse('album:day', args=[photo_day().isoformat()]) if name == 'day' else reverse(f'album:{name}')
+        bad = re.compile(r'(?:href|src)="/album/(?:photo|news|member|family|group)/\d+/')
+        for name in self.PAGES + ['day', 'photo']:
+            url = (self.day_url() if name == 'day' else reverse('album:photo', args=[self.photos[0].public_id])
+                   if name == 'photo' else reverse(f'album:{name}'))
             with self.subTest(page=name):
                 self.assertIsNone(bad.search(self.client.get(url).content.decode()))
 
@@ -172,32 +224,236 @@ class UrlRuleTests(TestCase):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 404)
 
-    def test_family_cannot_open_unsent_news(self):
-        unsent = [d for d, n in views.EXAMPLE_NEWS.items() if not n.get('sent_at')]
-        if not unsent:
-            self.skipTest('예시에 안 보낸 신문이 없음')
-        url = reverse('album:news', args=[views.news_id(unsent[0])])
-        self.assertEqual(self.client.get(url).status_code, 200)                    # 부모는 봄
-        self.assertEqual(self.client.get(url + '?as=family').status_code, 404)     # 가족은 보낸 신문만
-
 
 # ── 5) 화면 열림 ───────────────────────────────────
 class PagesOpenTests(TestCase):
     def test_pages_200(self):
-        urls = [reverse(f'album:{n}') for n in
-                ('home', 'upload', 'review', 'calendar', 'scenes', 'firsts', 'trash', 'family', 'join', 'wait')]
-        urls += [reverse('album:day', args=[photo_day().isoformat()]),
-                 reverse('album:news_month', args=[date.today().strftime('%Y-%m')])]
+        urls = [reverse('album:join')]
         for url in urls:
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 200)
-        res = self.client.get(reverse('album:news_latest'), follow=True)          # 최근 신문으로 이동
+        login_member(self.client)                                                   # DB 연결 화면 (12/29 · 로그인 필요)
+        for n in ('upload', 'home', 'calendar', 'review', 'scenes', 'firsts', 'trash', 'family'):
+            with self.subTest(page=n):
+                self.assertEqual(self.client.get(reverse(f'album:{n}')).status_code, 200)
+
+    def test_db_pages_need_login(self):
+        for n in ('home', 'calendar', 'upload', 'review', 'scenes', 'firsts', 'trash', 'family', 'wait'):
+            with self.subTest(page=n):
+                self.assertEqual(self.client.get(reverse(f'album:{n}')).status_code, 302)
+
+
+# ── DB 연결 ① 사진 담기 (12/29) ─────────────────────
+def login_member(client, email='mom@example.com', child_name='하루'):
+    """회원 + 아이 1명 만들고 이 브라우저(client)를 로그인 상태로"""
+    from child.models import Child
+    from member.models import Member
+    me = Member.objects.create(email=email, password='!', nickname=email.split('@')[0], signup_type='mother')
+    child = Child.objects.create(member=me, name=child_name, birth_date=date(2026, 9, 16), gender='female')
+    session = client.session
+    session['session_id'] = str(me.member_id)
+    session.save()
+    return me, child
+
+
+def jpeg_bytes(color=(200, 120, 90), size=(640, 480), when=None, gps=False):
+    """그린 사진 (실제 사진 아님) · when 이면 EXIF 찍은 시간 · gps 면 GPS 칸"""
+    from io import BytesIO
+    from PIL import Image
+    im = Image.new('RGB', size, color)
+    ex = Image.Exif()
+    if when:
+        ex[306] = when.strftime('%Y:%m:%d %H:%M:%S')
+    if gps:
+        from PIL.TiffImagePlugin import IFDRational
+        ex[0x8825] = {1: 'N', 2: (IFDRational(37), IFDRational(30), IFDRational(0))}
+    out = BytesIO()
+    im.save(out, 'JPEG', exif=ex)
+    return out.getvalue()
+
+
+def upfile(data, name='a.jpg', kind='image/jpeg'):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    return SimpleUploadedFile(name, data, content_type=kind)
+
+
+@override_settings(ALBUM_JOBS_SYNC=True)
+class UploadDbTests(TestCase):
+    """A02 실제 올리기 · 사진 파일 주소 · 가족 권한 (그린 사진 · 임시 MEDIA_ROOT)"""
+
+    def setUp(self):
+        import shutil
+        import tempfile
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, True)
+        over = override_settings(MEDIA_ROOT=self.media)
+        over.enable()
+        self.addCleanup(over.disable)
+        patch = mock.patch('album.photo_jobs.can_inspect', return_value=False)    # AI 없는 PC 와 같게 (CLIP 안 받음)
+        patch.start()
+        self.addCleanup(patch.stop)
+        try:                                                                        # 묶기(opencv)는 그대로 · CLIP 만 끔
+            from album.ml import scene
+            clip = mock.patch.object(scene, 'available', return_value=False)
+            clip.start()
+            self.addCleanup(clip.stop)
+        except ImportError:
+            pass
+        self.me, self.child = login_member(self.client)
+
+    def post(self, data, client=None, **extra):
+        return (client or self.client).post(reverse('album:upload'), dict({'image': upfile(data)}, **extra),
+                                            HTTP_X_REQUESTED_WITH='fetch')
+
+    def test_login_needed(self):
+        from django.test import Client
+        res = Client().get(reverse('album:upload'))
+        self.assertEqual(res.status_code, 302)
+        self.assertIn('next=%2Falbum%2Fupload%2F', res['Location'])
+
+    def test_upload_saves_copy_thumb_and_date(self):
+        from datetime import datetime
+        from PIL import Image
+        from album.models import Photo, PhotoGroup
+        res = self.post(jpeg_bytes(size=(2000, 1500), when=datetime(2026, 12, 20, 9, 30), gps=True),
+                        visibility='maternal')
+        self.assertEqual(res.json(), {'state': 'done', 'msg': ''})
+        p = Photo.objects.get()
+        self.assertEqual((p.child, p.uploader, p.visibility, p.review_status), (self.child, self.me, 'maternal', 'checking'))
+        self.assertEqual(timezone_day(p.taken_at), date(2026, 12, 20))
+        with Image.open(p.thumbnail.path) as th:
+            self.assertLessEqual(max(th.size), 512)
+        with Image.open(p.image.path) as im:
+            self.assertNotIn(0x8825, im.getexif())                                     # GPS 지움
+        self.assertEqual(str(p.public_id), p.image.name.split('/')[-1][:-4])          # 파일 이름 = UUID
+        g = PhotoGroup.objects.get()                                                    # AI 없어도 그날 한 묶음
+        self.assertEqual((g.group_date, g.best_photo), (date(2026, 12, 20), p))
+
+    def test_duplicate_and_bad_files(self):
+        data = jpeg_bytes()
+        self.assertEqual(self.post(data).json()['state'], 'done')
+        self.assertEqual(self.post(data).json(), {'state': 'dup', 'msg': '이미 있는 사진이에요'})
+        bad = self.client.post(reverse('album:upload'), {'image': upfile(b'not image', 'x.jpg')},
+                               HTTP_X_REQUESTED_WITH='fetch').json()
+        self.assertEqual(bad, {'state': 'fail', 'msg': '사진을 읽지 못했어요'})
+        txt = self.client.post(reverse('album:upload'), {'image': upfile(b'x', 'x.txt', 'text/plain')},
+                               HTTP_X_REQUESTED_WITH='fetch').json()
+        self.assertEqual(txt['state'], 'fail')
+        with mock.patch('album.photo_jobs.UPLOAD_MAX_MB', 0):
+            self.assertIn('MB', self.post(jpeg_bytes(color=(1, 2, 3))).json()['msg'])
+
+    def test_wrong_visibility_becomes_family(self):
+        from album.models import Photo
+        self.post(jpeg_bytes(), visibility='everyone')
+        self.assertEqual(Photo.objects.get().visibility, 'family')
+
+    def test_no_js_form(self):
+        from album.models import Photo
+        res = self.client.post(reverse('album:upload'), {'images': [upfile(jpeg_bytes((1, 1, 1))),
+                                                                    upfile(jpeg_bytes((9, 9, 9)))]})
+        self.assertRedirects(res, reverse('album:upload'), fetch_redirect_response=False)
+        self.assertEqual(Photo.objects.count(), 2)
+        self.assertContains(self.client.get(reverse('album:upload')), '2장 올렸어요')
+
+    def test_file_url_rules(self):
+        from django.test import Client
+        from album.models import FamilyGroup, FamilyMember, Photo
+        self.post(jpeg_bytes())
+        p = Photo.objects.get()
+        url = reverse('album:photo_file', args=[p.public_id])
+        res = self.client.get(url + '?size=thumb')
+        self.assertEqual((res.status_code, res['Cache-Control']), (200, 'private, max-age=3600'))
+        self.assertEqual(Client().get(url).status_code, 404)                          # 로그인 안 함
+        other = Client()
+        gm, _ = login_member(other, 'gm@example.com', '남')
+        self.assertEqual(other.get(url).status_code, 404)                              # 다른 집
+        group = FamilyGroup.objects.get(child=self.child)
+        fm = FamilyMember.objects.create(group=group, member=gm, relation='외할머니', side='maternal', status='ok')
+        self.assertEqual(other.get(url).status_code, 404)                              # 가족이어도 검사 중 사진은 안 보임
+        Photo.objects.update(review_status='pass')
+        self.assertEqual(other.get(url).status_code, 200)                              # 통과 + 가족 모두
+        Photo.objects.update(visibility='paternal')
+        self.assertEqual(other.get(url).status_code, 404)                              # 친가만 → 외가는 못 봄
+        Photo.objects.update(visibility='maternal')
+        self.assertEqual(other.get(url).status_code, 200)
+        fm.status = 'out'
+        fm.save()
+        self.assertEqual(other.get(url).status_code, 404)                              # 내보낸 가족
+        self.assertEqual(self.client.get(f'/media/{p.image.name}').status_code, 404)  # media 주소로 바로는 못 봄
+
+    def test_family_upload_needs_permission_and_uses_side(self):
+        from django.test import Client
+        from album.models import FamilyGroup, FamilyMember, Photo
+        self.client.get(reverse('album:upload'))                                       # 그룹 만들어짐
+        gm_client = Client()
+        gm, _ = login_member(gm_client, 'gp@example.com', '남')
+        _.delete()                                                                     # 할아버지는 자기 아이 없음
+        fm = FamilyMember.objects.create(group=FamilyGroup.objects.get(child=self.child), member=gm,
+                                         relation='친할아버지', side='paternal', status='ok')
+        self.assertEqual(gm_client.get(reverse('album:upload')).status_code, 404)    # 올리기 권한 없음
+        fm.perm_album_upload = True
+        fm.save()
+        res = gm_client.get(reverse('album:upload'))
         self.assertEqual(res.status_code, 200)
+        self.assertNotContains(res, 'name="visibility"')                               # 가족은 공개 범위 안 고름
+        self.assertEqual(self.post(jpeg_bytes((5, 5, 5)), client=gm_client, visibility='private').json()['state'], 'done')
+        p = Photo.objects.get()
+        self.assertEqual((p.child, p.uploader, p.visibility), (self.child, gm, 'paternal'))
+
+    def test_inspect_when_ai_ready(self):
+        from album.models import Photo, PhotoTag
+        got = {'review_status': 'flagged', 'review_reason': 'exposure', 'scene': 'bath', 'scene_conf': 0.9,
+               'face_score': 0.5, 'sharpness': 120.0}
+        with mock.patch('album.photo_jobs.can_inspect', return_value=True), \
+                mock.patch('album.ml.pipeline.inspect', return_value=got, create=True):
+            try:
+                import album.ml.pipeline  # noqa: F401
+            except ImportError:
+                self.skipTest('opencv 없음')
+            self.post(jpeg_bytes())
+        p = Photo.objects.get()
+        self.assertEqual((p.review_status, p.review_reason), ('flagged', 'exposure'))
+        self.assertTrue(PhotoTag.objects.filter(photo=p, kind='activity', code='bath', is_auto=True).exists())
+
+    def test_regroup_keeps_user_pick(self):
+        from album import photo_jobs
+        from album.models import Photo, PhotoGroup
+        self.post(jpeg_bytes((1, 1, 1)))
+        self.post(jpeg_bytes((2, 2, 2)))
+        day = photo_jobs.photo_day(Photo.objects.first())
+        g = PhotoGroup.objects.get()
+        last = Photo.objects.order_by('-photo_id').first()
+        g.best_photo, g.is_user_pick = last, True                                       # 부모가 직접 고름
+        g.save()
+        with mock.patch('album.photo_jobs.can_group', return_value=False):
+            photo_jobs.regroup_day(self.child, day)
+        g.refresh_from_db()
+        self.assertEqual((g.best_photo, PhotoGroup.objects.count()), (last, 1))
+
+    def test_recheck_command_without_ai(self):
+        from io import StringIO
+        from django.core.management import call_command
+        self.post(jpeg_bytes())
+        out = StringIO()
+        call_command('album_recheck', stdout=out)
+        self.assertIn('검사 중 1장은 그대로', out.getvalue())
+
+
+def timezone_day(dt):
+    from django.utils import timezone
+    return timezone.localtime(dt).date()
 
 
 @override_settings(ALBUM_REASON_GPT=True)
 class PhotoConsentTests(TestCase):
-    """12/24 A02 베스트 컷 이유 AI 동의 카드 (시안 5) · 지금은 세션 임시 저장 · GPT 를 켰을 때만 카드가 보임"""
+    """A02 베스트 컷 이유 AI 동의 카드 · FamilyGroup 에 저장 (12/29) · GPT 를 켰을 때만 카드가 보임"""
+
+    def setUp(self):
+        self.me, self.child = login_member(self.client)
+
+    def group(self):
+        from album.models import FamilyGroup
+        return FamilyGroup.objects.get(child=self.child)
 
     @override_settings(ALBUM_REASON_GPT=False)
     def test_hidden_when_gpt_off(self):
@@ -207,17 +463,28 @@ class PhotoConsentTests(TestCase):
         up = reverse('album:upload')
         self.assertContains(self.client.get(up), 'class="ai-flow"')               # 처음엔 보임
         self.client.post(reverse('album:photo_consent'), {'consent': 'yes'})
-        self.assertTrue(self.client.session['ai_photo_consent'])
+        self.assertTrue(self.group().ai_photo_consent)
         self.assertNotContains(self.client.get(up), 'class="ai-flow"')            # 고른 뒤엔 안 보임
 
     def test_no_and_wrong_value(self):
         url = reverse('album:photo_consent')
         self.assertRedirects(self.client.post(url, {'consent': 'no'}), reverse('album:upload'))
-        self.assertIs(self.client.session['ai_photo_consent'], False)
+        g = self.group()
+        self.assertEqual((g.ai_photo_consent, g.ai_photo_consent_at is not None), (False, True))   # 거절도 '물어봤음'
         self.client.post(url, {'consent': 'maybe'})                                 # 이상한 값은 무시
-        self.assertIs(self.client.session['ai_photo_consent'], False)
         self.client.get(url)                                                         # GET 은 저장 안 함
-        self.assertIs(self.client.session['ai_photo_consent'], False)
+        self.assertEqual(self.group().ai_photo_consent_at, g.ai_photo_consent_at)
+
+    def test_family_cannot_answer(self):
+        from django.test import Client
+        from album.models import FamilyMember
+        self.client.get(reverse('album:upload'))
+        other = Client()
+        gm, kid = login_member(other, 'gm2@example.com', '남')
+        kid.delete()
+        FamilyMember.objects.create(group=self.group(), member=gm, relation='외할머니', status='ok')
+        self.assertEqual(other.post(reverse('album:photo_consent'), {'consent': 'yes'}).status_code, 404)
+        self.assertIsNone(self.group().ai_photo_consent_at)
 
 # ── 6) 휴지통 자동 삭제 명령 (12/22 · 보관 30일) ─────
 class PurgeTrashTests(TestCase):
@@ -917,15 +1184,18 @@ class MlDetailTests(TestCase):
         self.assertEqual(D.reason(dict(a, outdoor=.8), b, w), D.TEXT['outdoor'])
 
 
-class BestMomentsTests(TestCase):
-    """A03-1 베스트 고르는 기준 (보고 싶은 순간 · 12/24)"""
-    DAY = '2026-12-07'
+class BestMomentsTests(DbPhotos, TestCase):
+    """A03-1 베스트 고르는 기준 (보고 싶은 순간 · 12/24) · FamilyGroup.bestcut_moments 에 저장 (12/29)"""
 
     def _day(self):
-        return self.client.get(reverse('album:day', args=[self.DAY]))
+        return self.client.get(self.day_url())
 
     def _post(self, **data):
-        return self.client.post(reverse('album:best_moments'), dict({'day': self.DAY}, **data))
+        return self.client.post(reverse('album:best_moments'), dict({'day': self.DAY.isoformat()}, **data))
+
+    def saved(self):
+        from album.models import FamilyGroup
+        return FamilyGroup.objects.get(child=self.child).bestcut_moments
 
     def test_modal_default(self):
         r = self._day()
@@ -937,34 +1207,33 @@ class BestMomentsTests(TestCase):
 
     def test_save_order(self):
         r = self._post(order='feeling,play,sleep', moment=['play', 'sleep', 'feeling'])
-        self.assertRedirects(r, reverse('album:day', args=[self.DAY]), fetch_redirect_response=False)
-        self.assertEqual(self.client.session['best_moments'], ['feeling', 'play', 'sleep'])   # 누른 순서 그대로
+        self.assertRedirects(r, self.day_url(), fetch_redirect_response=False)
+        self.assertEqual(self.saved(), ['feeling', 'play', 'sleep'])                # 누른 순서 그대로
         self.assertContains(self._day(), 'name="order" value="feeling,play,sleep"')
 
     def test_bad_values(self):
         self._post(order='nope,smile,smile,eye,play,sleep', moment=['nope', 'sleep', 'play', 'eye', 'smile', 'smile'])
-        self.assertEqual(self.client.session['best_moments'], ['smile', 'eye', 'play'])       # 모르는 값 · 겹침 빼고 3개까지
-        self._post(order='smile,eye', moment=['feeling'])                                     # JS 없음: 숨은 order 가 옛값이어도 체크가 기준
-        self.assertEqual(self.client.session['best_moments'], ['feeling'])
-        self._post(order='', moment=['eat', 'held'])                                          # order 가 비면 칸 순서
-        self.assertEqual(self.client.session['best_moments'], ['eat', 'held'])
+        self.assertEqual(self.saved(), ['smile', 'eye', 'play'])                    # 모르는 값 · 겹침 빼고 3개까지
+        self._post(order='smile,eye', moment=['feeling'])                            # JS 없음: 숨은 order 가 옛값이어도 체크가 기준
+        self.assertEqual(self.saved(), ['feeling'])
+        self._post(order='', moment=['eat', 'held'])                                 # order 가 비면 칸 순서
+        self.assertEqual(self.saved(), ['eat', 'held'])
 
     def test_reset_and_empty(self):
         self._post(order='eat', moment=['eat'])
         self._post(reset='1', order='eat', moment=['eat'])
-        self.assertNotIn('best_moments', self.client.session)
+        self.assertEqual(self.saved(), [])
         self._post(order='eat', moment=['eat'])
-        self._post(order='eat')                                                               # 하나도 체크 안 함 → 기본
-        self.assertNotIn('best_moments', self.client.session)
+        self._post(order='eat')                                                      # 하나도 체크 안 함 → 기본
+        self.assertEqual(self.saved(), [])
 
     def test_bad_day_and_get(self):
         r = self.client.post(reverse('album:best_moments'), {'day': 'x', 'order': 'eat', 'moment': 'eat'})
         self.assertRedirects(r, reverse('album:calendar'), fetch_redirect_response=False)
-        self.client.session.flush() if hasattr(self.client.session, 'flush') else None
-        self.client.logout()                                                                  # 세션 비우기
-        r = self.client.get(reverse('album:best_moments') + '?order=eat')                     # GET 은 저장 안 함
+        self._post(reset='1')
+        r = self.client.get(reverse('album:best_moments') + '?order=eat&moment=eat')  # GET 은 저장 안 함
         self.assertRedirects(r, reverse('album:calendar'), fetch_redirect_response=False)
-        self.assertNotIn('best_moments', self.client.session)
+        self.assertEqual(self.saved(), [])
 
     def test_pick_best_passes_moments(self):
         from album.ml import bestcut as B, detail as D
@@ -1211,3 +1480,517 @@ class SceneEncodeCacheTests(TestCase):
                 mock.patch.object(scene, '_trait_text', return_value=None):      # lru_cache 에 None 이 남지 않게
             self.assertIsNone(scene._encode(np.zeros((8, 8, 3), np.uint8)))
             self.assertEqual(scene.traits(np.zeros((8, 8, 3), np.uint8), 'image'), {})
+
+
+class ViewDbTests(DbPhotos, TestCase):
+    """DB 연결 ② (12/29): 홈 · 달력 · 날짜별 · 상세 · 다운로드 (그린 사진)"""
+
+    def family(self, side='maternal', **perm):
+        """승인된 외가 가족 브라우저 (자기 아이 없음)"""
+        from django.test import Client
+        from album.access import family_group
+        from album.models import FamilyMember
+        c = Client()
+        gm, kid = login_member(c, 'gm@example.com', '남')
+        kid.delete()
+        FamilyMember.objects.create(group=family_group(self.child), member=gm, relation='외할머니', side=side,
+                                    status='ok', **perm)
+        return c, gm
+
+    def test_home_today_best_swap_and_reset(self):
+        from django.utils import timezone
+        from album.models import Photo, PhotoGroup
+        today = timezone.localdate()
+        g = PhotoGroup.objects.create(child=self.child, group_date=today)
+        Photo.objects.filter(pk__in=[p.pk for p in self.photos[:2]]).update(
+            taken_at=timezone.now(), photo_group=g)
+        g.best_photo = self.photos[0]
+        g.save()
+        res = self.client.get(reverse('album:home'))
+        self.assertContains(res, reverse('album:photo_file', args=[self.photos[0].public_id]))
+        self.assertContains(res, 'href="#swap-best"')
+        self.client.post(reverse('album:home'), {'action': 'pick', 'photo': str(self.photos[1].public_id)})
+        g.refresh_from_db()
+        self.assertEqual((g.best_photo, g.is_user_pick), (self.photos[1], True))
+        self.assertContains(self.client.get(reverse('album:home')), '내가 고른 한 장')
+        self.client.post(reverse('album:home'), {'action': 'pick', 'photo': str(self.photos[2].public_id)})   # 다른 묶음 사진은 무시
+        g.refresh_from_db()
+        self.assertEqual(g.best_photo, self.photos[1])
+        self.client.post(reverse('album:home'), {'action': 'reset'})
+        self.assertFalse(PhotoGroup.objects.filter(child=self.child, group_date=today, is_user_pick=True).exists())
+
+    def test_home_empty_today(self):
+        res = self.client.get(reverse('album:home'))
+        self.assertContains(res, '오늘 사진이 아직 없어요')
+        self.assertNotContains(res, 'href="#swap-best"')
+
+    def test_calendar_counts_and_thumb(self):
+        res = self.client.get(reverse('album:calendar') + '?ym=2026-12')
+        self.assertContains(res, f'{self.COUNT}장')
+        self.assertContains(res, reverse('album:photo_file', args=[self.photos[0].public_id]) + '?size=thumb')
+
+    def test_day_memo_tags_visibility(self):
+        from album.models import DayMemo, Photo, PhotoTag
+        url = self.day_url()
+        self.client.post(url, {'memo': '처음으로 뒤집었어요'})
+        self.assertEqual(DayMemo.objects.get(child=self.child).text, '처음으로 뒤집었어요')
+        self.assertContains(self.client.get(url), '처음으로 뒤집었어요')
+        self.client.post(url, {'memo': ''})                                          # 빈 칸 → 지우기
+        self.assertFalse(DayMemo.objects.exists())
+        self.client.post(url, {'photo': '2', 'place': 'out', 'activity': 'meal'})
+        tags = {t.kind: (t.code, t.is_auto, t.edited) for t in PhotoTag.objects.filter(photo=self.photos[1])}
+        self.assertEqual(tags, {'place': ('out', False, True), 'activity': ('meal', False, True)})
+        self.client.post(url, {'photos': [str(self.photos[0].public_id), str(uuid.uuid4())], 'visibility': 'private'})
+        self.assertEqual(list(Photo.objects.order_by('photo_id').values_list('visibility', flat=True)),
+                         ['private', 'family', 'family'])
+
+    def test_day_404_and_prev_next(self):
+        from datetime import datetime, time
+        from django.core.files.base import ContentFile
+        from django.utils import timezone
+        from album.models import Photo
+        self.assertEqual(self.client.get(reverse('album:day', args=['2026-12-08'])).status_code, 404)
+        ph = Photo(child=self.child, uploader=self.me, review_status='pass',
+                   taken_at=timezone.make_aware(datetime.combine(date(2026, 12, 9), time(8))))
+        ph.image.save('x.jpg', ContentFile(jpeg_bytes()), save=False)
+        ph.save()
+        self.assertContains(self.client.get(self.day_url()), reverse('album:day', args=['2026-12-09']))
+
+    def test_family_sees_only_passed_and_side(self):
+        from album.models import Photo
+        Photo.objects.filter(pk=self.photos[0].pk).update(review_status='checking')
+        Photo.objects.filter(pk=self.photos[1].pk).update(visibility='paternal')
+        c, _ = self.family()
+        html = c.get(self.day_url()).content.decode()
+        self.assertNotIn(str(self.photos[0].public_id), html)                       # 검사 중
+        self.assertNotIn(str(self.photos[1].public_id), html)                       # 친가만
+        self.assertIn(str(self.photos[2].public_id), html)
+        self.assertNotIn('name="memo"', html)                                        # 가족은 메모 · 태그 못 고침
+        self.assertNotIn('태그 저장', html)
+        self.assertEqual(c.post(self.day_url(), {'memo': 'x'}).status_code, 404)
+        self.assertEqual(c.get(reverse('album:photo', args=[self.photos[0].public_id])).status_code, 404)
+
+    def test_detail_make_best_visibility_trash(self):
+        from album.models import Photo
+        p = self.photos[2]
+        url = reverse('album:photo', args=[p.public_id])
+        res = self.client.get(url)
+        self.assertContains(res, reverse('album:photo_file', args=[p.public_id]))
+        self.client.post(url, {'make_best': str(p.public_id)})
+        self.group.refresh_from_db()
+        self.assertEqual((self.group.best_photo, self.group.is_user_pick), (p, True))
+        self.client.post(url, {'visibility': 'maternal'})
+        p.refresh_from_db()
+        self.assertEqual(p.visibility, 'maternal')
+        self.client.post(url, {'trash': str(p.public_id)})
+        p.refresh_from_db()
+        self.assertIsNotNone(p.deleted_at)
+        from album.models import PhotoGroup                                          # 고른 대표가 휴지통 → 그날 다시 묶기
+        g = PhotoGroup.objects.get(child=self.child, group_date=self.DAY)
+        self.assertEqual((g.best_photo, g.is_user_pick), (self.photos[0], False))
+
+    def test_family_detail_and_download_rules(self):
+        from album.models import Photo
+        c, gm = self.family(perm_album_upload=True)
+        p = self.photos[0]
+        url = reverse('album:photo', args=[p.public_id])
+        res = c.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertNotContains(res, 'photo_download')
+        self.assertEqual(c.get(reverse('album:photo_download', args=[p.public_id])).status_code, 404)   # 남이 올린 사진
+        c.post(url, {'make_best': str(p.public_id), 'visibility': 'private', 'trash': str(p.public_id)})
+        p.refresh_from_db()
+        self.assertEqual((p.visibility, p.deleted_at), ('family', None))            # 가족은 못 바꿈 · 못 지움
+        Photo.objects.filter(pk=p.pk).update(uploader=gm)
+        self.assertEqual(c.get(reverse('album:photo_download', args=[p.public_id])).status_code, 200)   # 내가 올린 사진
+
+    def test_download_name_and_file(self):
+        p = self.photos[0]
+        res = self.client.get(reverse('album:photo_download', args=[p.public_id]))
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('attachment', res['Content-Disposition'])
+        self.assertIn('2026-12-07_09-00.jpg', res['Content-Disposition'])
+        self.assertTrue(b''.join(res.streaming_content).startswith(b'\xff\xd8'))    # JPEG
+
+
+
+class Step3DbTests(DbPhotos, TestCase):
+    """DB 연결 ③ (12/29): 확인 필요 · 휴지통 · 장면별 · 첫 순간"""
+    COUNT = 4
+
+    family = ViewDbTests.family
+
+    def test_review_choices_and_later(self):
+        from album.models import Photo
+        for p, why in zip(self.photos[:3], ('exposure', 'no_face', 'blurry')):
+            Photo.objects.filter(pk=p.pk).update(review_status='flagged', review_reason=why)
+        url = reverse('album:review')
+        res = self.client.get(url)
+        self.assertContains(res, '3장 남았어요')
+        self.assertContains(res, reverse('album:photo_file', args=[self.photos[0].public_id]))
+        a, b, c = (str(p.public_id) for p in self.photos[:3])
+        self.client.post(url, {'photo': a, 'later': '1'})                           # 나중에 → 맨 뒤로 · 그대로 flagged
+        html = self.client.get(url).content.decode()
+        self.assertLess(html.index(b), html.index(a))
+        self.client.post(url, {'photo': b, 'choice': 'share'})
+        self.client.post(url, {'photo': c, 'choice': 'delete'})
+        self.client.post(url, {'photo': a, 'choice': 'private'})
+        got = {str(p.public_id): (p.review_status, p.visibility, p.deleted_at is not None) for p in Photo.objects.all()}
+        self.assertEqual(got[a], ('pass', 'private', False))
+        self.assertEqual(got[b], ('pass', 'family', False))
+        self.assertEqual(got[c][2], True)
+        self.assertContains(self.client.get(url), '확인할 사진이 없어요')
+
+    def test_review_family_404(self):
+        c, _ = self.family()
+        self.assertEqual(c.get(reverse('album:review')).status_code, 404)
+
+    def test_trash_restore_and_delete(self):
+        import os
+        from django.utils import timezone
+        from album.models import FirstMoment, Photo
+        p1, p2 = self.photos[1], self.photos[2]
+        FirstMoment.objects.create(child=self.child, photo=p2, name='첫 웃음', day=self.DAY, created_by=self.me)
+        Photo.objects.filter(pk__in=[p1.pk, p2.pk]).update(deleted_at=timezone.now(), deleted_by=self.me)
+        url = reverse('album:trash')
+        res = self.client.get(url)
+        self.assertContains(res, '30일 남음')
+        thumb = reverse('album:photo_file', args=[p1.public_id]) + '?size=thumb&amp;trash=1'
+        self.assertContains(res, thumb)
+        self.assertEqual(self.client.get(thumb.replace('&amp;', '&')).status_code, 200)   # 휴지통 썸네일
+        self.client.post(url, {'action': 'restore', 'photo': [str(p1.public_id)]})
+        p1.refresh_from_db()
+        self.assertIsNone(p1.deleted_at)
+        path = p2.image.path
+        self.client.post(url, {'action': 'delete', 'photo': [str(p2.public_id), str(self.photos[0].public_id)]})
+        self.assertFalse(Photo.objects.filter(pk=p2.pk).exists())                    # 파일까지
+        self.assertFalse(os.path.exists(path))
+        self.assertTrue(Photo.objects.filter(pk=self.photos[0].pk, deleted_at=None).exists())   # 휴지통 밖 사진은 무시
+        self.assertIsNone(FirstMoment.objects.get().photo)                           # 첫 순간은 사진 없이 남음
+
+    def test_trash_family_own_only(self):
+        from django.utils import timezone
+        from album.models import Photo
+        c, gm = self.family()
+        Photo.objects.filter(pk=self.photos[0].pk).update(deleted_at=timezone.now(), deleted_by=gm)
+        Photo.objects.filter(pk=self.photos[1].pk).update(deleted_at=timezone.now(), deleted_by=self.me)
+        html = c.get(reverse('album:trash')).content.decode()
+        self.assertIn(str(self.photos[0].public_id), html)
+        self.assertNotIn(str(self.photos[1].public_id), html)                       # 부모가 지운 사진은 안 보임
+        f = reverse('album:photo_file', args=[self.photos[1].public_id]) + '?trash=1'
+        self.assertEqual(c.get(f).status_code, 404)
+        c.post(reverse('album:trash'), {'action': 'delete', 'photo': [str(self.photos[1].public_id)]})
+        self.assertTrue(Photo.objects.filter(pk=self.photos[1].pk).exists())
+
+    def test_trash_old_hidden(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from album.models import Photo
+        Photo.objects.filter(pk=self.photos[0].pk).update(deleted_at=timezone.now() - timedelta(days=31), deleted_by=self.me)
+        self.assertNotContains(self.client.get(reverse('album:trash')), str(self.photos[0].public_id))
+
+    def test_scenes_folders(self):
+        from album.models import PhotoTag
+        PhotoTag.objects.create(photo=self.photos[0], kind='place', code='out', name='외출')
+        PhotoTag.objects.create(photo=self.photos[0], kind='activity', code='meal', name='식사')
+        PhotoTag.objects.create(photo=self.photos[1], kind='place', code='out', name='외출')
+        PhotoTag.objects.create(photo=self.photos[2], kind='activity', code='bath', name='목욕')
+        url = reverse('album:scenes')
+        res = self.client.get(url)                                                   # 처음: 가장 많은 폴더 (외출 2장)
+        self.assertEqual((res.context['place'], res.context['act'], res.context['count']), ('out', 'all', 2))
+        res = self.client.get(url + '?place=out&act=meal')
+        self.assertEqual(res.context['count'], 1)
+        self.assertContains(res, reverse('album:photo_file', args=[self.photos[0].public_id]))
+        res = self.client.get(url + '?place=all&act=etc')                           # 목욕 → 기타 폴더
+        self.assertEqual(res.context['count'], 1)
+
+    def test_scenes_no_tags_shows_all(self):
+        res = self.client.get(reverse('album:scenes'))
+        self.assertEqual((res.context['place'], res.context['act'], res.context['count']), ('all', 'all', self.COUNT))
+
+    def test_firsts_add_edit_delete(self):
+        from album.models import FirstMoment
+        url = reverse('album:firsts')
+        p = self.photos[0]
+        self.assertContains(self.client.get(url), reverse('album:photo_file', args=[p.public_id]))   # 고를 사진
+        self.client.post(url, {'action': 'add', 'name': '첫 뒤집기', 'day': self.DAY.isoformat(), 'memo': '야호',
+                               'photo': str(p.public_id)})
+        fm = FirstMoment.objects.get()
+        self.assertEqual((fm.name, fm.day, fm.photo, fm.created_by), ('첫 뒤집기', self.DAY, p, self.me))
+        self.assertContains(self.client.get(url), '첫 뒤집기')
+        self.client.post(url, {'action': 'edit', 'id': str(fm.public_id), 'name': '첫 웃음', 'day': self.DAY.isoformat()})
+        fm.refresh_from_db()
+        self.assertEqual(fm.name, '첫 웃음')
+        res = self.client.post(url, {'action': 'add', 'name': '', 'day': self.DAY.isoformat()})
+        self.assertRedirects(res, url + '#add-first', fetch_redirect_response=False)
+        self.client.post(url, {'action': 'add', 'name': '첫 이', 'day': '2026-12-08', 'photo': 'nope'})
+        self.assertIsNone(FirstMoment.objects.get(name='첫 이').photo)                 # 이상한 사진 값 → 사진 없이
+        self.client.post(url, {'action': 'delete', 'id': str(fm.public_id)})
+        self.assertFalse(FirstMoment.objects.filter(pk=fm.pk).exists())
+        self.assertTrue(type(p).objects.filter(pk=p.pk).exists())                    # 사진은 그대로
+
+    def test_firsts_family_view_only(self):
+        from album.models import FirstMoment, Photo
+        FirstMoment.objects.create(child=self.child, photo=self.photos[0], name='첫 옹알이', day=self.DAY, created_by=self.me)
+        Photo.objects.filter(pk=self.photos[0].pk).update(visibility='paternal')
+        c, _ = self.family()
+        res = c.get(reverse('album:firsts'))
+        self.assertContains(res, '첫 옹알이')
+        self.assertNotContains(res, str(self.photos[0].public_id))                  # 외가는 친가 사진 못 봄 → 사진 없이
+        self.assertNotContains(res, 'href="#add-first"')
+        self.assertEqual(c.post(reverse('album:firsts'), {'action': 'add', 'name': 'x', 'day': self.DAY.isoformat()}).status_code, 404)
+
+
+
+class NewsDbTests(DbPhotos, TestCase):
+    """DB 연결 ④ (12/29): 신문 만들기 · 고치기 · 사진 바꾸기 · 보내기 · 가족은 보낸 신문만 · 월별 모아보기"""
+
+    family = ViewDbTests.family
+
+    def make(self, day=None):
+        from album.models import Newspaper
+        self.client.post(reverse('album:news_make'), {'day': (day or self.DAY).isoformat()})
+        return Newspaper.objects.get(child=self.child, day=day or self.DAY)
+
+    def test_make_once_with_best_photo(self):
+        paper = self.make()
+        self.assertEqual((paper.photo, paper.draft_source, paper.sent_at), (self.photos[0], 'template', None))
+        self.assertTrue(paper.headline and paper.body)
+        self.make()                                                                   # 두 번 눌러도 1부
+        from album.models import Newspaper
+        self.assertEqual(Newspaper.objects.count(), 1)
+        res = self.client.get(reverse('album:news', args=[paper.public_id]))
+        self.assertContains(res, paper.headline)
+        self.assertContains(res, reverse('album:photo_file', args=[self.photos[0].public_id]))
+        self.assertContains(res, '초안 · 아직 안 보냄')
+        self.assertRedirects(self.client.get(reverse('album:news_latest')),
+                             reverse('album:news', args=[paper.public_id]), fetch_redirect_response=False)
+
+    def test_make_rules(self):
+        self.assertEqual(self.client.post(reverse('album:news_make'), {'day': '2026-12-08'}).status_code, 404)   # 사진 없는 날
+        self.assertEqual(self.client.post(reverse('album:news_make'), {'day': 'x'}).status_code, 404)
+        c, _ = self.family()
+        self.assertEqual(c.post(reverse('album:news_make'), {'day': self.DAY.isoformat()}).status_code, 404)
+        self.assertRedirects(self.client.get(reverse('album:news_latest')), reverse('album:home'),
+                             fetch_redirect_response=False)                        # 신문이 없으면 홈으로
+
+    def test_save_photo_send(self):
+        from album.models import Photo
+        paper = self.make()
+        url = reverse('album:news', args=[paper.public_id])
+        self.client.post(url, {'go': 'save', 'headline': '새 제목', 'body': '첫 문단\r\n\r\n둘째 문단'})
+        paper.refresh_from_db()
+        self.assertEqual((paper.headline, paper.body), ('새 제목', '첫 문단\n둘째 문단'))
+        self.client.post(url, {'go': 'save', 'headline': '', 'body': 'x'})          # 빈 제목은 저장 안 함
+        paper.refresh_from_db()
+        self.assertEqual(paper.headline, '새 제목')
+        Photo.objects.filter(pk=self.photos[1].pk).update(visibility='private')
+        self.client.post(url, {'go': 'photo', 'photo': str(self.photos[1].public_id)})   # 나만 보기 사진 → 안 바뀜
+        paper.refresh_from_db()
+        self.assertEqual(paper.photo, self.photos[0])
+        self.client.post(url, {'go': 'photo', 'photo': str(self.photos[2].public_id)})
+        paper.refresh_from_db()
+        self.assertEqual(paper.photo, self.photos[2])
+        self.client.post(url, {'go': 'send'})
+        paper.refresh_from_db()
+        self.assertIsNotNone(paper.sent_at)
+
+    def test_family_sent_only(self):
+        paper = self.make()
+        url = reverse('album:news', args=[paper.public_id])
+        c, _ = self.family()
+        self.assertEqual(c.get(url).status_code, 404)                                # 안 보낸 신문
+        self.client.post(url, {'go': 'send'})
+        res = c.get(url)
+        self.assertContains(res, paper.headline)
+        self.assertContains(res, '신문을 보냈어요')
+        self.assertNotContains(res, 'name="go" value="save"')
+        self.assertEqual(c.post(url, {'go': 'send'}).status_code, 404)              # 가족은 못 고침
+        self.assertEqual(c.get(reverse('album:news_month', args=['2026-12'])).status_code, 404)
+        other = self.client_class()
+        login_member(other, 'other@example.com', '남')
+        self.assertEqual(other.get(url).status_code, 404)                            # 다른 집
+
+    def test_family_hidden_photo_not_in_paper(self):
+        from album.models import Photo
+        paper = self.make()
+        self.client.post(reverse('album:news', args=[paper.public_id]), {'go': 'send'})
+        Photo.objects.filter(pk=self.photos[0].pk).update(visibility='paternal')    # 신문 뒤에 친가만으로 바꿈
+        c, _ = self.family()
+        self.assertNotContains(c.get(reverse('album:news', args=[paper.public_id])), str(self.photos[0].public_id))
+
+    def test_month_and_home_card(self):
+        from django.utils import timezone
+        from album.models import FirstMoment, Photo
+        paper = self.make()
+        FirstMoment.objects.create(child=self.child, name='첫 뒤집기', day=self.DAY, created_by=self.me)
+        res = self.client.get(reverse('album:news_month', args=['2026-12']))
+        self.assertContains(res, paper.headline)
+        self.assertContains(res, '첫 뒤집기')
+        self.assertEqual(self.client.get(reverse('album:news_month', args=['2026-11'])).status_code, 404)
+        today = timezone.localdate()                                                 # 홈: 오늘 사진 있음 → 만들기 버튼
+        Photo.objects.filter(pk=self.photos[1].pk).update(taken_at=timezone.now())
+        home = self.client.get(reverse('album:home'))
+        self.assertContains(home, '오늘 신문 만들기')
+        today_paper = self.make(today)
+        home = self.client.get(reverse('album:home'))
+        self.assertNotContains(home, '오늘 신문 만들기')
+        self.assertContains(home, reverse('album:news', args=[today_paper.public_id]))
+
+
+
+class FamilyDbTests(TestCase):
+    """DB 연결 ⑤ (12/29): 초대 코드 → 가족 참여 → 승인 대기 → 승인 · 권한 · 친가/외가 · 내보내기"""
+
+    def setUp(self):
+        from django.test import Client
+        self.me, self.child = login_member(self.client)
+        self.gm = Client()
+        self.grandma, kid = login_member(self.gm, 'gm@example.com', '남')
+        kid.delete()
+
+    def make_code(self, expires='24h'):
+        res = self.client.post(reverse('album:family'), {'make_code': '1', 'expires': expires})
+        self.assertRedirects(res, reverse('album:family') + '?new=1', fetch_redirect_response=False)
+        page = self.client.get(res['Location'])
+        code = re.search(r'HARU-[A-Z0-9]{4}-[A-Z0-9]{2}', page.content.decode()).group(0)
+        return code, page
+
+    def join(self, code, relation='외할머니'):
+        return self.gm.post(reverse('album:join'), {'go': 'request', 'code': code, 'relation': relation})
+
+    def fm(self):
+        from album.models import FamilyMember
+        return FamilyMember.objects.get(member=self.grandma)
+
+    def test_code_shown_once_and_hashed(self):
+        from album.models import InviteCode
+        code, page = self.make_code()
+        self.assertEqual(page['Cache-Control'], 'no-store')
+        self.assertNotContains(self.client.get(reverse('album:family') + '?new=1'), code)   # 새로고침 → 안 보임
+        ic = InviteCode.objects.get()
+        self.assertNotEqual(ic.code_hash, code)
+        self.assertNotIn(code, ic.code_hash)
+        code2, _ = self.make_code('1h')                                              # 새 코드 → 전 코드는 막힘
+        self.assertEqual(InviteCode.objects.filter(is_active=True).count(), 1)
+        self.assertContains(self.gm.get(reverse('album:join') + '?code=' + code2), '초대했어요')
+        self.assertNotContains(self.gm.get(reverse('album:join') + '?code=' + code), '초대했어요')
+
+    def test_join_wait_approve_flow(self):
+        code, _ = self.make_code()
+        res = self.gm.get(reverse('album:join') + '?code=' + code.lower())          # 소문자도 됨
+        self.assertContains(res, f'{self.me.nickname}가 초대했어요')
+        self.assertContains(res, '하루네 가족')
+        self.assertRedirects(self.join(code), reverse('album:wait'), fetch_redirect_response=False)
+        fm = self.fm()
+        self.assertEqual((fm.status, fm.side, fm.relation), ('wait', 'maternal', '외할머니'))
+        self.assertContains(self.gm.get(reverse('album:wait')), '외가')
+        self.assertRedirects(self.gm.get(reverse('album:home')), reverse('album:wait'),
+                             fetch_redirect_response=False)                         # 대기 중 → 앨범 대신 대기 화면
+        self.assertContains(self.client.get(reverse('album:family')), '외할머니')     # 부모: 승인 기다리는 가족
+        self.client.post(reverse('album:family'), {'member': str(fm.public_id), 'decide': 'ok'})
+        fm.refresh_from_db()
+        self.assertEqual((fm.status, fm.perm_album_view, fm.perm_allergy_view, fm.perm_album_upload),
+                         ('ok', True, True, False))
+        self.assertIsNotNone(fm.approved_at)
+        self.assertRedirects(self.gm.get(reverse('album:wait')),
+                             reverse('album:home') + f'?child_id={self.child.pk}', fetch_redirect_response=False)
+        self.assertEqual(self.gm.get(reverse('album:home')).status_code, 200)
+        fm.refresh_from_db()
+        self.assertIsNotNone(fm.last_seen_at)                                        # 마지막 방문
+
+    def test_reject_cancel_and_owner(self):
+        code, _ = self.make_code()
+        self.join(code)
+        self.client.post(reverse('album:family'), {'member': str(self.fm().public_id), 'decide': 'no'})
+        self.assertContains(self.gm.get(reverse('album:wait')), '승인 요청 결과')    # 거절 안내 (이유 없음)
+        code2, _ = self.make_code()
+        self.join(code2, '이모')                                                     # 새 코드 → 다시 대기
+        self.assertEqual(self.fm().status, 'wait')
+        self.gm.post(reverse('album:wait'), {'go': 'cancel'})                        # 요청 취소 → 줄 지움
+        from album.models import FamilyMember
+        self.assertFalse(FamilyMember.objects.filter(member=self.grandma).exists())
+        res = self.client.post(reverse('album:join'), {'go': 'request', 'code': code2, 'relation': '이모'})
+        self.assertContains(res, '코드를 다시 확인해 주세요')                         # 부모 본인은 못 들어감
+
+    def test_perm_side_out_fetch(self):
+        code, _ = self.make_code()
+        self.join(code)
+        fm = self.fm()
+        url = reverse('album:family')
+        self.client.post(url, {'member': str(fm.public_id), 'decide': 'ok'})
+        h = {'HTTP_X_REQUESTED_WITH': 'fetch'}
+        r = self.client.post(url, {'member': str(fm.public_id), 'perm': 'perm_album_upload', 'value': '1'}, **h)
+        self.assertEqual(r.json(), {'ok': True, 'on': True})
+        r = self.client.post(url, {'member': str(fm.public_id), 'perm': 'status', 'value': '1'}, **h)   # 아무 칸이나 못 바꿈
+        self.assertEqual(r.status_code, 400)
+        self.client.post(url, {'member': str(fm.public_id), 'side': 'paternal'}, **h)
+        fm.refresh_from_db()
+        self.assertEqual((fm.perm_album_upload, fm.side, fm.status), (True, 'paternal', 'ok'))
+        self.assertEqual(self.client.post(url, {'member': str(uuid.uuid4()), 'side': 'other'}, **h).status_code, 404)
+        self.client.post(url, {'out': str(fm.public_id)})
+        fm.refresh_from_db()
+        self.assertEqual(fm.status, 'out')
+        self.assertRedirects(self.gm.get(reverse('album:home')), reverse('allergy:dev_login'),
+                             fetch_redirect_response=False)                         # 아이도 가족도 없음 → 아이 등록(혼자 판: 시연)
+
+    def test_family_cannot_manage(self):
+        code, _ = self.make_code()
+        self.join(code)
+        self.client.post(reverse('album:family'), {'member': str(self.fm().public_id), 'decide': 'ok'})
+        self.assertEqual(self.gm.get(reverse('album:family')).status_code, 404)
+        self.assertEqual(self.gm.post(reverse('album:family'), {'make_code': '1'}).status_code, 404)
+
+    def test_wrong_code_lock(self):
+        for i in range(5):
+            res = self.gm.get(reverse('album:join'), {'code': f'HARU-XXXX-X{i}', 'typed': '1'})
+        self.assertContains(res, '10분 동안 입력할 수 없어요')
+        code, _ = self.make_code()
+        res = self.gm.get(reverse('album:join'), {'code': code, 'typed': '1'})
+        self.assertNotContains(res, '확인된 코드예요')                                # 잠긴 동안은 맞는 코드도 안 봄
+        self.assertNotContains(res, '하루네 가족')
+
+
+    def test_post_counts_wrong_code(self):
+        """승인 요청(POST)으로도 틀린 코드는 횟수에 셈 · 잠기면 맞는 코드도 안 받음 (reviewer 12/30)"""
+        for i in range(5):
+            res = self.gm.post(reverse('album:join'), {'go': 'request', 'code': f'HARU-XXXX-X{i}', 'relation': '이모'})
+        self.assertContains(res, '10분 동안 입력할 수 없어요')
+        code, _ = self.make_code()
+        self.join(code)
+        from album.models import FamilyMember
+        self.assertFalse(FamilyMember.objects.filter(member=self.grandma).exists())
+
+    def test_album_view_off_shows_notice(self):
+        code, _ = self.make_code()
+        self.join(code)
+        fm = self.fm()
+        self.client.post(reverse('album:family'), {'member': str(fm.public_id), 'decide': 'ok'})
+        self.client.post(reverse('album:family'), {'member': str(fm.public_id), 'perm': 'perm_album_view', 'value': '0'},
+                         HTTP_X_REQUESTED_WITH='fetch')
+        self.assertContains(self.gm.get(reverse('album:wait')), '앨범 보기가 꺼져 있어요')
+        self.assertRedirects(self.gm.get(reverse('album:home')), reverse('album:wait'), fetch_redirect_response=False)
+
+
+class PrivateMediaTests(TestCase):
+    """/media/ 아래 아기 사진 · 알레르기 사진 폴더는 돌려 쓴 주소로도 안 열림 (reviewer 12/30)"""
+
+    def test_bypass_paths_404(self):
+        import shutil
+        import tempfile
+        from django.http import Http404
+        from django.test import RequestFactory
+        from mompa.urls import media_file
+        media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media, True)
+        for folder in ('photo', 'allergy', 'etc'):
+            os.makedirs(os.path.join(media, folder))
+            with open(os.path.join(media, folder, 'a.jpg'), 'wb') as f:
+                f.write(b'x')
+        rf = RequestFactory()
+        with override_settings(MEDIA_ROOT=media):
+            for path in ('photo/a.jpg', '/photo/a.jpg', './photo/a.jpg', 'x/../photo/a.jpg', 'PHOTO/a.jpg',
+                         'Allergy/a.jpg', 'photo\\a.jpg', 'photo'):
+                with self.subTest(path=path), self.assertRaises(Http404):
+                    media_file(rf.get('/media/' + path), path)
+            self.assertEqual(media_file(rf.get('/media/etc/a.jpg'), 'etc/a.jpg').status_code, 200)   # 다른 파일은 그대로

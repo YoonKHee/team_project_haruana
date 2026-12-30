@@ -1,3 +1,0 @@
-.env
-# 통합(임시 · 12/28): 저장소 .gitignore 의 data/ 규칙 예외 — schedule 마이그레이션 0002 가 이 csv 를 읽음
-!schedule/data/
